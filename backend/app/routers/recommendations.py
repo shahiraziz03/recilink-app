@@ -26,8 +26,9 @@ def get_popular_ingredients(session: Session = Depends(get_neo4j)):
     Dynamically generated — gets smarter as more recipes are added.
     """
     query = """
-        MATCH (i:Ingredient)-[c:CO_OCCURS]->()
-        RETURN i.name AS ingredient, sum(c.frequency) AS total_frequency
+        MATCH (i:CanonicalIngredient)
+        WHERE i.recipe_count IS NOT NULL
+        RETURN i.name AS ingredient, i.recipe_count AS total_frequency
         ORDER BY total_frequency DESC
         LIMIT 10
     """
@@ -46,10 +47,13 @@ def search_ingredients(q: str = "", session: Session = Depends(get_neo4j)):
     
     q_norm = normalize_title(q)
     query = """
-        MATCH (i:Ingredient)
+        // Match the clean English name, or any raw (often Malay) spelling that maps to it,
+        // so typing "santan" finds "coconut milk".
+        MATCH (i:CanonicalIngredient)
         WHERE toLower(i.name) CONTAINS toLower($q)
+           OR any(a IN coalesce(i.aliases, []) WHERE a STARTS WITH toLower($q))
         RETURN i.name AS ingredient
-        ORDER BY i.name ASC
+        ORDER BY coalesce(i.recipe_count, 0) DESC, i.name ASC
         LIMIT 10
     """
     results = session.run(query, q=q_norm).data()
@@ -123,7 +127,7 @@ def suggest_groceries(data: IngredientsInput, session: Session = Depends(get_neo
     normalized_inputs = [normalize_title(ing) for ing in data.ingredients if normalize_title(ing)]
 
     grocery_query = """
-        MATCH (i1:Ingredient)-[c:CO_OCCURS]->(i2:Ingredient)
+        MATCH (i1:CanonicalIngredient)-[c:CO_OCCURS]->(i2:CanonicalIngredient)
         WHERE i1.name IN $ingredients
         AND NOT i2.name IN $ingredients
         WITH i2.name AS suggested_ingredient,
@@ -148,7 +152,7 @@ def get_cooccurrences(ingredient_name: str, session: Session = Depends(get_neo4j
     """
     normalized_ing = normalize_title(ingredient_name)
     query = """
-        MATCH (i1:Ingredient {name: $name})-[c:CO_OCCURS]->(i2:Ingredient)
+        MATCH (i1:CanonicalIngredient {name: $name})-[c:CO_OCCURS]->(i2:CanonicalIngredient)
         RETURN i2.name AS ingredient, c.frequency AS frequency
         ORDER BY frequency DESC
         LIMIT 5

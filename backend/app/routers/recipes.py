@@ -8,6 +8,7 @@ from datetime import datetime
 from app.db.session import get_db
 from app.db.neo4j import get_neo4j, driver, run_neo4j, run_neo4j_transaction, normalize_title
 from app.models.recipe import Recipe
+from app.services import canonical_ingredients
 from app.models.user import User
 from app.models.social import SavedRecipe, Comment
 from app.core.security import create_access_token, get_current_user_dep
@@ -155,38 +156,39 @@ async def match_recipes(
     data: IngredientMatchRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Find recipes the user can almost cook — missing only 1–3 ingredients."""
-    user_ings = {i.lower().strip() for i in data.ingredients if i.strip()}
-    if not user_ings:
+    """Find recipes the user can almost cook — missing only 1–3 ingredients.
+
+    Both sides are compared as canonical ingredients (see services/canonical_ingredients),
+    so "santan" in the pantry covers "2 cawan santan pekat" in a recipe, and "egg" no
+    longer covers "eggplant". Ranked by fewest missing, then by share of the recipe covered.
+    """
+    pantry = {c for c in (canonical_ingredients.pantry_item(i) for i in data.ingredients) if c}
+    if not pantry:
         return []
 
     result = await db.execute(select(Recipe))
     recipes = result.scalars().all()
 
-    suggestions: List[MatchSuggestion] = []
+    scored = []
     for recipe in recipes:
-        recipe_ings: List[str] = [str(i) for i in (recipe.ingredients or [])]
+        needed = canonical_ingredients.recipe_ingredients(recipe.ingredients)
+        if not needed:
+            continue
+        missing = [ing for ing in needed if ing not in pantry]
 
-        missing = [
-            ing for ing in recipe_ings
-            if not any(
-                u in ing.lower() or ing.lower() in u
-                for u in user_ings
-            )
-        ]
-
-        max_missing = 5 if len(user_ings) <= 2 else 3
+        max_missing = 5 if len(pantry) <= 2 else 3
         if 1 <= len(missing) <= max_missing:
-            suggestions.append(MatchSuggestion(
+            coverage = (len(needed) - len(missing)) / len(needed)
+            scored.append((len(missing), -coverage, MatchSuggestion(
                 id=recipe.id,
                 title=recipe.title,
                 image_url=recipe.image_url,
                 missing_ingredients=missing,
                 missing_count=len(missing),
-            ))
+            )))
 
-    suggestions.sort(key=lambda x: x.missing_count)
-    return suggestions[:12]
+    scored.sort(key=lambda t: (t[0], t[1]))
+    return [s for _, _, s in scored[:12]]
 
 
 @router.post("/can-cook", response_model=List[CanCookSuggestion])
@@ -194,9 +196,9 @@ async def can_cook_recipes(
     data: IngredientMatchRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Find recipes the user can cook right now — every ingredient is covered by their pantry."""
-    user_ings = {i.lower().strip() for i in data.ingredients if i.strip()}
-    if not user_ings:
+    """Find recipes the user can cook right now — every canonical ingredient is in the pantry."""
+    pantry = {c for c in (canonical_ingredients.pantry_item(i) for i in data.ingredients) if c}
+    if not pantry:
         return []
 
     result = await db.execute(select(Recipe))
@@ -204,24 +206,13 @@ async def can_cook_recipes(
 
     suggestions: List[CanCookSuggestion] = []
     for recipe in recipes:
-        recipe_ings: List[str] = [str(i) for i in (recipe.ingredients or [])]
-        if not recipe_ings:
-            continue
-
-        missing = [
-            ing for ing in recipe_ings
-            if not any(
-                u in ing.lower() or ing.lower() in u
-                for u in user_ings
-            )
-        ]
-
-        if len(missing) == 0:
+        needed = canonical_ingredients.recipe_ingredients(recipe.ingredients)
+        if needed and all(ing in pantry for ing in needed):
             suggestions.append(CanCookSuggestion(
                 id=recipe.id,
                 title=recipe.title,
                 image_url=recipe.image_url,
-                ingredient_count=len(recipe_ings),
+                ingredient_count=len(needed),
             ))
 
     suggestions.sort(key=lambda x: x.ingredient_count, reverse=True)
