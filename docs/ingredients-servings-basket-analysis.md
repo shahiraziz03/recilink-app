@@ -2,6 +2,8 @@
 
 _Analysis only. No code was changed._
 
+> **Update 21 Nov 2026:** part of this has been done differently from the plan below. Instead of a `recipe_ingredients` SQL table, raw ingredient names are mapped to canonical ingredients in Neo4j (`(:Ingredient)-[:NORMALIZES_TO]->(:CanonicalIngredient)`) by `backend/scripts/normalize_ingredients.py`, and `/recipes/match` and `/recipes/can-cook` now compare canonical names (no more substring matching). Quantities are stripped, not parsed, so servings scaling and the server-side basket are still open. See `backend/scripts/README.md#ingredient-normalisation`.
+
 ---
 
 ## 1. Current State
@@ -36,7 +38,7 @@ There is **no** `ingredients`, `recipe_ingredients`, `pantry_items`, or basket/c
 | `Recipe -[:CONTAINS]-> Ingredient` | — | Many-to-many |
 | `Ingredient -[:CO_OCCURS]-> Ingredient` | `frequency INT` | Used for grocery suggestions |
 
-Ingredient names in Neo4j come from `recipes.ingredients` JSON — plain strings, lowercased, no normalization beyond that.
+Ingredient names in Neo4j come from `recipes.ingredients` JSON — plain strings, lowercased, no normalization beyond that. **Update 21 Nov 2026:** each raw `Ingredient` now has a `NORMALIZES_TO` edge to a `CanonicalIngredient`; `CO_OCCURS` is rebuilt between canonical ingredients (the raw-level edges did not exist).
 
 ### Shopping list & Pantry — current state
 
@@ -67,7 +69,7 @@ Both live **entirely in AsyncStorage on the device**. There is no backend table.
 | `GET /api/v1/recipes/{id}` | Recipe detail |
 | `POST /api/v1/recipes/` | Create recipe (writes to PostgreSQL + Neo4j) |
 | `PUT /api/v1/recipes/{id}` | Update recipe |
-| `POST /api/v1/recipes/match` | Recipes missing 1-3 ingredients (substring match against pantry) |
+| `POST /api/v1/recipes/match` | Recipes missing 1-3 ingredients (canonical-ingredient match against pantry; was substring) |
 | `POST /api/v1/recipes/can-cook` | Recipes where all ingredients are in pantry |
 | `GET /api/v1/recommendations/ingredients/search?q=` | Neo4j ingredient autocomplete |
 | `GET /api/v1/recommendations/popular-ingredients` | Top-10 by co-occurrence |
@@ -91,7 +93,7 @@ Both live **entirely in AsyncStorage on the device**. There is no backend table.
 | Servings adjuster / scaling | Does not exist anywhere |
 | Step amount placeholders | Does not exist |
 | Basket (server-side) | Does not exist |
-| Missing-ingredients logic with canonical IDs | Does not exist (only substring matching on raw names) |
+| Missing-ingredients logic with canonical IDs | Canonical *names* via Neo4j mapping (21 Nov 2026); no SQL canonical IDs |
 
 ---
 
@@ -113,6 +115,8 @@ Neo4j `Recipe` nodes use `name = title` (string). If you merge `recipes_ka` into
 **Collision:** After a direct SQL merge, `recipes_ka` rows will have no Neo4j counterpart → Jaccard similarity, co-occurrence, and feed personalization won't know about these 74 recipes.
 
 ### 2c. `/recipes/match` and `/recipes/can-cook` use substring matching on `recipes.ingredients`
+
+**Update 21 Nov 2026:** resolved — both endpoints now map each line to a canonical ingredient (`app/services/canonical_ingredients.py`). The drift risk below still applies if a `recipe_ingredients` table is added later.
 
 These endpoints iterate over `recipes.ingredients` (string array) and do substring containment against pantry item names. If you move to a `recipe_ingredients` join table but keep `recipes.ingredients` as-is for backward compatibility, these endpoints continue to work — but they will never use quantities, units, or canonical IDs. They will drift from the new tables.
 

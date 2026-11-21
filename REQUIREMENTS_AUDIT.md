@@ -5,6 +5,8 @@
 **Branch:** `ktest`  
 **Codebase:** React Native (Expo) mobile app + FastAPI backend + Neo4j knowledge graph
 
+> **Update 21 Nov 2026:** this audit is a 16 Oct snapshot. Since then ingredient matching was reworked: raw ingredient text is normalised to `CanonicalIngredient` nodes (`backend/scripts/normalize_ingredients.py`), `/recipes/match` and `/recipes/can-cook` compare canonical ingredients instead of substrings, and `CO_OCCURS` was rebuilt between canonical ingredients (it had 0 edges on 21 Nov, and `DishConcept` nodes did not exist, so `POST /recommendations/recipes` returned nothing). Rows affected are marked below.
+
 ---
 
 ## 1. Architecture Summary
@@ -15,7 +17,7 @@
 | Web frontend | React + Vite (login/register/home only — landing page, NOT full app) | `frontend-web/src/` |
 | REST API | FastAPI (Python), async SQLAlchemy, JWT via PyJWT + bcrypt | `backend/app/` |
 | Relational DB | PostgreSQL (tables: users, profiles, recipes, posts, saved_recipes, comments, follows) | `backend/app/models/` |
-| Knowledge graph | Neo4j (nodes: Recipe, Ingredient; edges: CONTAINS, CO_OCCURS) | `backend/app/db/neo4j.py`, `routers/recommendations.py` |
+| Knowledge graph | Neo4j (nodes: Recipe, Ingredient, CanonicalIngredient; edges: CONTAINS, NORMALIZES_TO, CO_OCCURS between canonical ingredients) | `backend/app/db/neo4j.py`, `routers/recommendations.py` |
 | Auth | JWT Bearer (24h TTL) stored in AsyncStorage; no server-side revocation | `backend/app/core/security.py` |
 | Image storage | **None** — cover photos stored as local device URIs, not uploaded to cloud | `frontend-mobile/src/screens/PostScreen.tsx:119` |
 
@@ -256,7 +258,7 @@ Navigation structure (mobile): `Login → Register → [Main: Home | Community |
 | 3. User selects ingredients on hand | 🟡 | Via the "My Pantry" section in `ShoppingListScreen.tsx:256–330` |
 | 4. Optional dietary preferences | ❌ | Dietary preferences from UC-6 are **never passed** to any recommendation API call |
 | 5. Submit request | 🟡 | Implicit — pantry update triggers fetchSuggestions (`ShoppingListScreen.tsx:141`) |
-| 6. Request to recommendation engine | 🟡 | `ShoppingListScreen.tsx:170` calls `POST /recipes/match` (PostgreSQL ingredient substring match). **Not the Neo4j-based recommendation engine.** The `POST /recommendations/recipes` endpoint (Neo4j ingredient matching + Jaccard similarity) at `recommendations.py:56–107` is never called from the frontend. |
+| 6. Request to recommendation engine | 🟡 | `ShoppingListScreen.tsx:170` calls `POST /recipes/match` (PostgreSQL ingredient substring match). **Not the Neo4j-based recommendation engine.** **Update 21 Nov 2026:** now matches canonical ingredients resolved through the Neo4j `NORMALIZES_TO` mapping; ranked by fewest missing, then coverage. The `POST /recommendations/recipes` endpoint (Neo4j ingredient matching + Jaccard similarity) at `recommendations.py:56–107` is never called from the frontend. |
 | **Alt:** No dietary preferences → proceeds without | 🟡 | Implicitly true, but dietary preferences are never checked |
 | **Exc:** No ingredients selected → error | ❌ | `ShoppingListScreen.tsx:153–154` silently returns empty array — **no error message shown to user** |
 
@@ -284,7 +286,7 @@ Navigation structure (mobile): `Login → Register → [Main: Home | Community |
 |---|---|---|
 | 1. Grocery Suggestion page | 🟡 | **No dedicated page** — grocery suggestions embedded in `ShoppingListScreen` ("Almost Ready to Cook" section) |
 | 2. Analyses user's current ingredient list FROM THEIR PROFILE | 🟡 | Pantry stored in **AsyncStorage** (`PANTRY_KEY`) — not in the user's DB profile. The `Profile.frequently_used_ingredients` column (`user.py:33`) exists but is never populated. **There is no spec-defined UC to build a pantry/ingredient list** — this is an undocumented prerequisite. |
-| 3. Identifies missing ingredients using knowledge graph | 🟡 | Uses `POST /recipes/match` (PostgreSQL substring matching), not the Neo4j `POST /recommendations/grocery` endpoint (`recommendations.py:110–131`) which uses CO_OCCURS relationships. |
+| 3. Identifies missing ingredients using knowledge graph | 🟡 | **Update 21 Nov 2026:** missing ingredients are canonical names from the graph mapping. Originally: uses `POST /recipes/match` (PostgreSQL substring matching), not the Neo4j `POST /recommendations/grocery` endpoint (`recommendations.py:110–131`) which uses CO_OCCURS relationships. |
 | 4. Ranks by number of recipes they would unlock | 🟡 | `/recipes/match` sorts by `missing_count` (ascending). Backend `/recommendations/grocery` ranks by `CO_OCCURS.frequency` sum — but this endpoint is unused by the frontend. |
 | 5. Prioritised list displayed | ✅ | `ShoppingListScreen.tsx:396–480` |
 | 6. User views suggestions | ✅ | |
@@ -397,7 +399,7 @@ The app contains **three different recommendation mechanisms**, only one of whic
 
 | Mechanism | Where | Tech | Spec alignment |
 |---|---|---|---|
-| `/recipes/match` (ShoppingListScreen "Almost Ready to Cook") | Frontend ✅ | PostgreSQL substring matching | Partial — ingredient matching works but uses DB not graph |
+| `/recipes/match` (ShoppingListScreen "Almost Ready to Cook") | Frontend ✅ | Canonical-ingredient set matching via Neo4j mapping (updated 21 Nov 2026; was substring) | Partial — matching now graph-backed, ranking is set difference, not graph traversal |
 | `/recommendations/recipes` (Neo4j ingredient match + Jaccard) | Frontend ❌ (endpoint exists, never called) | Neo4j Cypher, Jaccard similarity | Closest to spec's UC-14 intent |
 | `/recommendations/recipes/{id}/similar` (SimilarRecipesScreen) | Frontend ✅ (from recipe detail only) | Neo4j Jaccard similarity | Fulfills a recommendation use case but not UC-14 as described |
 

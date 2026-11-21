@@ -6,3 +6,39 @@
 - `sync_neo4j.py` — manual Neo4j sync utility
 - `undo_jeremy.py` — reverses Jeremy test user seed and resets recipe ownership
 - `clean_orphans.py` — cleans up orphaned user recipes across PostgreSQL and Neo4j
+- `normalize_ingredients.py` — maps raw Malay/English ingredient text to canonical ingredients (see below)
+
+## Ingredient normalisation
+
+Scraped recipe ingredients are free text such as `"setengah kotak santan sambung masak ha dah siap kita"`.
+`normalize_ingredients.py` maps each raw `Ingredient` node to a clean `CanonicalIngredient`
+(`"coconut milk"`) in four stages. The rules live in `app/services/ingredient_normalizer.py`,
+shared with the live API.
+
+1. **Strip quantities**: numbers, fractions and units in both languages (`cawan`, `sudu`, `kotak`, `tbsp`, `g`).
+2. **Cut chatter**: drop everything after words like `dan`, `lepas`, `kemudian`, `utk` (instructions, ads).
+3. **Look up**: the longest known phrase wins. Malay dictionary keys may match anywhere (Malay puts the
+   main noun first: *ayam peha*). English vocabulary terms must end the text (English puts it last:
+   *rice vinegar* is a vinegar).
+4. **Fuzzy match**: typos at ≥ 85% similarity, only if ≥ 4 letters, same first letter and, for
+   multi-word names, a similar last word (stops *coconut oil → coconut milk*). Otherwise the cleaned
+   text is kept (≤ 3 words) or flagged `review`.
+
+```bash
+cd backend
+python scripts/normalize_ingredients.py           # dry run: stats + sample, writes scripts/ingredient_mapping.json
+python scripts/normalize_ingredients.py --apply   # writes to Neo4j
+```
+
+`--apply` replaces any previous mapping and writes:
+- `(:Ingredient)-[:NORMALIZES_TO]->(:CanonicalIngredient {name, aliases, recipe_count})`
+- `(:CanonicalIngredient)-[:CO_OCCURS {frequency}]->(:CanonicalIngredient)`, both directions,
+  frequency = recipes containing both
+
+Raw `Ingredient` nodes are never modified. Re-run `--apply` after importing a batch of recipes so the
+graph features (popular ingredients, co-occurrence, grocery suggestions) include them. Pantry matching
+normalises unseen ingredients on the fly, so it works without a re-run.
+
+Results on 21 Nov 2026 (556 recipes): 2,937 raw → 650 canonical ingredients; single-recipe
+ingredients 75% → 52%; 10,840 co-occurring pairs; 53 entries flagged for review. Accuracy has
+not been measured yet (planned: hand-label 50 random mappings).

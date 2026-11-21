@@ -8,6 +8,7 @@ ReciLink is a full-stack web and mobile application that allows users to:
 - 🔍 Discover and explore recipes from a curated dataset
 - 📤 Share their own recipes with the community
 - 🔐 Register and log in securely with JWT authentication
+- 🥥 See what they can cook from their pantry, with bilingual (Malay/English) ingredient normalisation, so "santan" matches "coconut milk"
 
 ---
 
@@ -119,6 +120,11 @@ We utilize a dual-database setup (SQL + Graph). To ensure the records and graph 
 * **Manual Mode (Data Seeding & Graph Generation):**
   * SQL Seeding: The backend runs `seed_recipes.py` on startup automatically to seed baseline data.
   * Graph Seeding: Populate the Neo4j database from `dummy_recipes.json` by running the notebook located at `recilink-app/notebooks/recilinkdummy_graph.ipynb`.
+* **Normalise ingredients (after seeding or importing recipes):**
+  Maps raw ingredient text to canonical ingredients and rebuilds the ingredient co-occurrence graph used by Profile insights, grocery suggestions and pantry search. See [`backend/scripts/README.md`](backend/scripts/README.md#ingredient-normalisation).
+  ```bash
+  python scripts/normalize_ingredients.py --apply
+  ```
 
 #### 8. Start the server
 ```bash
