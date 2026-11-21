@@ -148,9 +148,23 @@ def lookup(text: str, vocab: set[str]) -> str | None:
 
 
 # ---------------------------------------------------------------- stage 4
+def _plausible_typo(text: str, candidate: str) -> bool:
+    """Guards against look-alike words that are different foods:
+    "ice"->"rice" (too short), "mustard"->"custard" (first letter differs),
+    "coconut oil"->"coconut milk" (main noun, the last word, differs)."""
+    if len(text) < 4 or text[0] != candidate[0]:
+        return False
+    tw, cw = text.split(), candidate.split()
+    if len(tw) > 1 and len(cw) > 1:
+        return difflib.SequenceMatcher(None, tw[-1], cw[-1]).ratio() >= 0.75
+    return True
+
+
 def fuzzy_match(text: str, vocab: set[str]) -> str | None:
-    hits = difflib.get_close_matches(text, vocab, n=1, cutoff=FUZZY_CUTOFF)
-    return hits[0] if hits else None
+    for hit in difflib.get_close_matches(text, vocab, n=3, cutoff=FUZZY_CUTOFF):
+        if _plausible_typo(text, hit):
+            return hit
+    return None
 
 
 # ---------------------------------------------------------------- pipeline

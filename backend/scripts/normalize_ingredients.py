@@ -88,6 +88,9 @@ def main():
     with driver.session() as s:
         s.run("CREATE CONSTRAINT canonical_name IF NOT EXISTS "
               "FOR (c:CanonicalIngredient) REQUIRE c.name IS UNIQUE").consume()
+        # re-runs replace the previous mapping (only touches what this script created)
+        s.run("MATCH (:Ingredient)-[x:NORMALIZES_TO]->(:CanonicalIngredient) DELETE x").consume()
+        s.run("MATCH (c:CanonicalIngredient) DETACH DELETE c").consume()
         for i in range(0, len(pairs), 500):
             s.run("""UNWIND $pairs AS p
                      MATCH (i:Ingredient {name: p.raw})

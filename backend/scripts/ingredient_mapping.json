@@ -700,8 +700,8 @@
   "recipes": 1
  },
  "mustard powder": {
-  "canonical": "custard powder",
-  "method": "fuzzy",
+  "canonical": "mustard powder",
+  "method": "kept",
   "recipes": 1
  },
  "clams": {
@@ -1385,8 +1385,8 @@
   "recipes": 3
  },
  "ice": {
-  "canonical": "rice",
-  "method": "fuzzy",
+  "canonical": "ice",
+  "method": "kept",
   "recipes": 1
  },
  "pea": {
@@ -1545,8 +1545,8 @@
   "recipes": 1
  },
  "coconut oil": {
-  "canonical": "coconut milk",
-  "method": "fuzzy",
+  "canonical": "coconut oil",
+  "method": "kept",
   "recipes": 1
  },
  "white bread": {
@@ -4070,8 +4070,8 @@
   "recipes": 1
  },
  "1/2 cawan chocolate chips Khas untuk tahun 2025, BSN SSP memperkenalkan Cabutan Musim Perayaan. Dengan simpanan baru minimum RM500 dalam BSN SSP, korang berpeluang menang RM20,000 setiap bulan. Untuk bulan Mac ini, Cabutan Perayaan bersempena dengan Hari Raya Aidilfitri akan diadakan! Jangan lupa simpan dengan BSN sekarang! Tertakluk terma dan syarat.  Kempen berakhir 31 Disember 2025": {
-  "canonical": "chocolate chips",
-  "method": "fuzzy",
+  "canonical": "chocolate chips khas",
+  "method": "kept",
   "recipes": 1
  },
  "4 tangkai serai": {
@@ -11370,8 +11370,8 @@
   "recipes": 2
  },
  "1sk vanilla esen": {
-  "canonical": "vanilla essence",
-  "method": "fuzzy",
+  "canonical": "vanilla esen",
+  "method": "kept",
   "recipes": 1
  },
  "1sk jus lemon": {
