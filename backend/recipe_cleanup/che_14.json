@@ -1,0 +1,157 @@
+{
+  "deletes": [],
+  "updates": {
+    "302": {
+      "title": "Omelette Ramen",
+      "ingredients": ["1 pack carbonara-flavour instant ramen", "2 eggs", "Sausages", "Cheese", "Mayonnaise", "Spicy carbonara sauce", "Dried seaweed, shredded", "Sesame seeds"],
+      "steps": [
+        "Boil the ramen and mix it with its seasoning.",
+        "Fry the sausages until cooked and set aside.",
+        "Beat the eggs with a little ramen seasoning and pour into the pan to make a soft omelette.",
+        "Before it sets completely, add the ramen, cheese and sausages on top, fold it in half and press lightly.",
+        "Drizzle with mayonnaise and carbonara sauce and sprinkle with seaweed and sesame seeds."
+      ]
+    },
+    "303": {
+      "title": "Dendeng Batokok (Pounded Beef with Chilli Sambal)",
+      "ingredients": ["1 kg beef tenderloin", "2 inch ginger", "5 cloves garlic", "1 tbsp coriander seeds", "2 stalks lemongrass", "Coconut water", "Bay leaves and kaffir lime leaves (optional)", "Salt and seasoning powder", "Oil, for frying", "For the sambal: 4 large shallots or red onions", "7–8 red bird's eye chillies", "3 large red chillies", "Tamarind paste"],
+      "steps": [
+        "Blend the ginger, garlic and coriander seeds.",
+        "Boil the beef with the paste, lemongrass, coconut water, salt and seasoning powder (and bay and kaffir lime leaves) for 15–20 minutes until tender. Keep the stock.",
+        "Coarsely chop the shallots and chillies in a chopper.",
+        "Slice the beef thinly and pound each slice flat with a pestle.",
+        "Fry the beef in hot oil until crisp.",
+        "In the same oil, fry the chilli mixture until slightly golden, then add a ladle of beef stock, a little tamarind paste, salt and seasoning powder.",
+        "Toss the fried beef in the sambal."
+      ]
+    },
+    "304": {
+      "title": "Ayam Masak Lemak Cili Padi",
+      "ingredients": ["1/2 chicken", "8–10 green and red bird's eye chillies", "4 inch fresh turmeric", "1 turmeric leaf, plus extra sliced", "2 stalks lemongrass, bruised", "Potatoes, cut (optional)", "1 dried tamarind slice (asam keping)", "1 box coconut milk", "Salt and seasoning powder"],
+      "steps": [
+        "Blend the chillies and turmeric with water.",
+        "In a pot, combine the chicken, turmeric leaf, lemongrass, blended paste, tamarind slice and potatoes.",
+        "Cook until the chicken shrinks and releases its juices.",
+        "Add half the coconut milk and cook on low heat, stirring constantly so it doesn't split, until the potatoes are soft.",
+        "Season with salt and seasoning powder and sprinkle with sliced turmeric leaf."
+      ]
+    },
+    "305": {
+      "title": "Caramel Banana with Gula Melaka Sauce",
+      "ingredients": ["Ripe bananas (pisang emas or pisang berangan)", "3 tbsp butter", "1/3 cup water", "2 tbsp gula Melaka (palm sugar)", "1/3 small box coconut milk", "2 tbsp cornflour mixed with water", "A pinch of salt"],
+      "steps": [
+        "Flatten the bananas slightly with a spoon.",
+        "Melt 2 tbsp butter and cook the bananas, turning, until caramelised and golden. Set aside.",
+        "Melt 1 tbsp butter, add the water and gula Melaka and let it melt.",
+        "Add the coconut milk, then the cornflour slurry, and cook until slightly thick. Add a pinch of salt.",
+        "Drizzle the sauce over the bananas."
+      ]
+    },
+    "306": {
+      "title": "Tahu Walik (Tofu Puffs Stuffed with Cireng)",
+      "ingredients": ["Fried tofu puffs", "1 1/2 cups tapioca flour", "2 tbsp plain flour", "Spring onion, red chilli and shallots, cut", "Salt and seasoning powder", "Garlic powder", "1/2 cup hot water", "Oil, for frying", "Chilli sauce, to serve"],
+      "steps": [
+        "Cut each tofu puff in half and turn it inside out to make a cup. Keep the tofu filling.",
+        "Mix the tapioca flour, plain flour, tofu filling, spring onion, chilli, shallots, salt, seasoning powder and garlic powder.",
+        "Add 1/2 cup hot water and mix into a thick, sticky dough.",
+        "Just before serving, fill the tofu cups generously with the dough. Fry them fresh or the filling turns chewy.",
+        "Fry in hot oil, turning, until golden brown. Serve with chilli sauce."
+      ]
+    },
+    "307": {
+      "title": "Sambal Ikan with Masak Lemak Labu (Pumpkin in Coconut Gravy)",
+      "ingredients": ["Fish (red snapper, kembung or barramundi)", "Oil, for frying", "2 handfuls dried chillies", "4 cloves garlic", "2 inch ginger", "2 large shallots or red onions", "2 inch palm sugar (or 1 tbsp sugar)", "A little tamarind paste", "1/2 onion, sliced", "2 tbsp tomato sauce", "2 tbsp oyster sauce", "Salt and seasoning powder", "For the masak lemak: 1/3 shallot, sliced", "2 inch ginger, sliced", "1 turmeric leaf, knotted", "2 stalks lemongrass, bruised", "1 box coconut milk", "Water", "Pumpkin, cut", "Glass noodles (suhun), soaked", "Prawns, peeled", "Red and green chillies, sliced", "Long beans, cut"],
+      "steps": [
+        "Fry the fish until golden and crispy.",
+        "Blend the dried chillies, garlic, ginger and shallots with water.",
+        "Fry the paste in the leftover oil with the palm sugar until the oil separates.",
+        "Add the tamarind paste and onion, then the tomato sauce, oyster sauce, a little water, salt and seasoning powder.",
+        "Toss in the fried fish.",
+        "For the masak lemak, put the shallot, ginger, turmeric leaf, lemongrass, half the coconut milk and some water in a pot, add the pumpkin and cook until soft.",
+        "Add the glass noodles, salt, prawns and the remaining coconut milk and cook for 2–3 minutes.",
+        "Add the chillies and long beans. The gravy thickens as it cools."
+      ]
+    },
+    "308": {
+      "title": "Thai-Style Grilled Beef with Dipping Sauce",
+      "ingredients": ["Beef striploin (or tenderloin or brisket)", "4 coriander roots, plus 2 for the sauce", "3–5 cloves garlic, plus 3–5 for the sauce", "1 tbsp oyster sauce, plus 1 for the sauce", "Sweet soy sauce", "Thai fish sauce", "7–10 bird's eye chillies", "Lime juice", "1 tbsp Thai palm sugar"],
+      "steps": [
+        "Pound 4 coriander roots with 3–5 cloves garlic.",
+        "Mix the beef with the paste, a little oyster sauce, sweet soy sauce and fish sauce, and marinate for 10–20 minutes.",
+        "For the sauce, pound 2 coriander roots, 3–5 cloves garlic and the chillies, then mix with lime juice, fish sauce, 1 tbsp oyster sauce and the palm sugar.",
+        "Cook the beef in an air fryer at 190°C for 10 minutes.",
+        "Slice and serve with the dipping sauce."
+      ]
+    },
+    "309": {
+      "title": "Rice Cooker Nasi Goreng Kampung with Grilled Ayam Masak Merah",
+      "ingredients": ["2 bird's eye chillies", "2 cloves garlic", "2 cups rice, washed", "1 pack kampung fried rice seasoning", "Water", "4 tbsp cooking oil, divided", "Boneless chicken thighs", "Ayam masak merah seasoning powder", "Spring onion and red chilli, cut"],
+      "steps": [
+        "Pound the chillies and garlic.",
+        "Put the rice, pounded chillies and garlic, fried rice seasoning, water and 2 tbsp oil in a rice cooker and cook as normal.",
+        "Mix the chicken with the masak merah seasoning and 2 tbsp oil. Marinate for 15 minutes if you have time.",
+        "Cook the chicken in an air fryer at 180°C for 10 minutes.",
+        "Fluff the rice, place the chicken on top with spring onion and chilli, cover and leave for 5 minutes."
+      ]
+    },
+    "310": {
+      "title": "Rendang Kerang (Cockle Rendang)",
+      "ingredients": ["2 kg cockles, boiled", "2 handfuls dried chillies", "2 large shallots or red onions", "6 cloves garlic", "3 inch galangal", "3 inch ginger", "3 inch fresh turmeric", "2 stalks lemongrass, cut", "2 tbsp palm sugar", "1 tbsp each fennel seeds, cumin seeds and coriander seeds", "1 1/2 boxes coconut milk", "1/2 tsp tamarind paste", "1 tbsp kerisik (toasted coconut paste)", "Turmeric leaf, sliced", "Salt and seasoning powder"],
+      "steps": [
+        "Blend the dried chillies, shallots, garlic, galangal, ginger, turmeric and lemongrass with water.",
+        "Fry the paste with 2 tbsp palm sugar until the oil separates.",
+        "Dry-toast the fennel, cumin and coriander seeds, then grind them.",
+        "Add the ground spices, 1 box coconut milk and the tamarind paste, and cook.",
+        "Add the kerisik, sliced turmeric leaf, salt and seasoning powder.",
+        "When it darkens, add the remaining coconut milk.",
+        "Turn off the heat and stir in the boiled cockles so they stay tender and juicy. Serve with ketupat or lemang."
+      ]
+    },
+    "311": {
+      "title": "Chocolate Panna Cotta",
+      "ingredients": ["4 tsp gelatine", "4 tbsp warm water", "1 1/2 cups full cream milk", "1/2 cup whipping cream", "5 tbsp sugar", "1 1/2 cups dark chocolate (coins or bar)"],
+      "steps": [
+        "Stir the gelatine into the warm water and let it bloom for 15 minutes.",
+        "Heat the milk, cream and sugar until small bubbles form at the edge. Don't let it boil.",
+        "Turn off the heat and stir in the chocolate until melted.",
+        "Stir in the gelatine, then strain into cups for a smoother texture.",
+        "Chill for 30 minutes to 1 hour.",
+        "Dip the cups in warm water for a few seconds and turn out onto a plate."
+      ]
+    },
+    "312": {
+      "title": "Roti Jala with Gulai Ayam",
+      "ingredients": ["Chicken, cut small", "Potatoes", "2 stalks lemongrass", "Four-spice mix (star anise, cinnamon, cloves, cardamom)", "1/2 shallot or red onion, sliced", "3–4 cloves garlic", "2 inch ginger", "4 chillies", "2 sprigs curry leaves", "2 tbsp meat curry powder", "1 tbsp chilli powder", "1/2 tbsp coriander powder", "Water", "1 box coconut milk", "A little tamarind paste", "Salt and seasoning powder", "For the roti jala: 3 cups water", "2 tbsp cooking oil", "1 egg", "3/4 box coconut milk", "3 cups plain flour", "A little turmeric powder"],
+      "steps": [
+        "Fry the lemongrass and four-spice mix, then the shallot, garlic, ginger, chillies and curry leaves until fragrant.",
+        "Add the curry powder, chilli powder and coriander powder, then water a little at a time 2–3 times until the oil separates.",
+        "Add the chicken and potatoes and cook until the chicken shrinks.",
+        "Add water to the level of the chicken, half the coconut milk, a little tamarind paste, salt and seasoning powder, then the rest of the coconut milk.",
+        "For the roti jala, blend the water, oil, egg, coconut milk, flour, salt and turmeric until smooth, then strain.",
+        "Drizzle the batter in a lacy pattern onto a hot pan, cook until set, then fold or roll up.",
+        "Serve the roti jala with the gulai."
+      ]
+    },
+    "313": {
+      "title": "Kari Sotong (Squid Curry)",
+      "ingredients": ["1/2 kg squid, cleaned", "2 sprigs curry leaves", "1/2 onion, sliced", "1/2 tomato", "4 cloves garlic", "2 inch ginger, pounded", "1 tsp fennel seeds", "3 tbsp fish curry powder mixed with a little water", "1 small box coconut milk", "1/2 tsp tamarind paste", "Water", "Salt and seasoning powder", "Okra and tomato"],
+      "steps": [
+        "Fry the curry leaves, onion, tomato, garlic, ginger and fennel seeds until fragrant.",
+        "Add the curry paste and fry, adding water 2–3 times, until the oil separates.",
+        "Add half the coconut milk and a little tamarind paste.",
+        "Add the squid and cook until it curls, then add a little water and the rest of the coconut milk.",
+        "Season with salt and seasoning powder, and add the okra and tomato."
+      ]
+    },
+    "314": {
+      "title": "Apam Balik Nipis (Thin Crispy Folded Pancake)",
+      "ingredients": ["2 tbsp plain flour", "1 cup rice flour", "4 tbsp cornflour", "1/2 tsp baking soda", "4–5 tbsp sugar", "1 egg", "1/2 cup water", "A pinch of salt", "Creamed corn", "Ground peanuts", "Sugar", "Chocolate rice (optional)"],
+      "steps": [
+        "Mix the flours, baking soda, sugar, egg, water and salt into a smooth batter.",
+        "Pour a thin layer into a hot non-stick pan and swirl it out. The thinner it is, the crunchier.",
+        "Top with creamed corn, ground peanuts, sugar and chocolate rice.",
+        "Fold it in half and serve straight away."
+      ]
+    }
+  }
+}

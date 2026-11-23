@@ -1,0 +1,146 @@
+{
+  "deletes": [],
+  "updates": {
+    "155": {
+      "title": "Apam Balik Coklat (Chocolate Folded Pancake)",
+      "ingredients": ["4 cups plain flour", "1 tsp baking powder", "1/2 tsp baking soda", "1/2 cup sugar", "2 tbsp butter blend, melted, plus extra for topping", "1 1/2 cups evaporated milk", "1 1/2 cups water", "1 egg", "1 small capful vanilla essence", "Yellow food colouring (optional)", "Chocolate malt powder", "Creamed corn", "Ground peanuts"],
+      "steps": [
+        "Mix the flour, baking powder, baking soda and sugar.",
+        "Add the melted butter blend, evaporated milk, water, egg, vanilla and food colouring, and stir into a smooth batter.",
+        "Pour the batter into a non-stick pan and cook on low heat until bubbles form on top.",
+        "Sprinkle generously with chocolate malt powder and ground peanuts, then add a little butter blend and some creamed corn.",
+        "Fold the pancake in half and serve."
+      ]
+    },
+    "156": {
+      "title": "Otak-Otak Ikan (Terengganu Style)",
+      "ingredients": ["200 g fish fillet (e.g. mackerel)", "2 handfuls grated coconut", "2 shallots or red onions", "1 inch ginger", "1 inch galangal", "4 cloves garlic", "1 small bowl dried chillies", "2 tbsp fish curry powder", "1/2 tsp salt", "1/2 tsp MSG (optional)", "2 tbsp palm sugar (gula merah)", "1 tsp tamarind paste", "1 bunch banana leaves", "Oil", "Toothpicks or satay sticks"],
+      "steps": [
+        "Blend the dried chillies, shallots, ginger, galangal and garlic with a little water.",
+        "Mix the blended paste into the fish with the grated coconut, palm sugar, tamarind paste, curry powder, salt and MSG.",
+        "Soften the banana leaves over heat and brush them with oil.",
+        "Spread the fish mixture on a banana leaf, fold it up and pin the ends with a toothpick.",
+        "Cook the parcels on a grill pan or over charcoal on low heat, turning them now and then, until cooked."
+      ]
+    },
+    "157": {
+      "title": "Ayam Goreng Belacan with Glass Noodle Soup",
+      "ingredients": ["1 whole chicken, cut into pieces", "8–10 bird's eye chillies", "2 inch belacan (shrimp paste)", "4 cloves garlic", "1/2 shallot or red onion", "1 egg", "6 tbsp rice flour", "Kaffir lime leaves, sliced", "Seasoning powder", "Oil, for frying", "1 handful dried anchovies (ikan bilis)", "1 inch ginger, sliced", "3 cloves garlic, sliced", "1/2 shallot or red onion, sliced", "2 cups water", "Carrot", "Glass noodles (suhun), soaked for 15 minutes", "Fish balls", "White pepper", "Salt", "Spring onion"],
+      "steps": [
+        "Coarsely blend the chillies, belacan, 4 cloves garlic and half shallot.",
+        "Mix the chicken with the blended paste, 1 egg, 6 tbsp rice flour, sliced kaffir lime leaves and a little seasoning powder. Marinate for at least 30 minutes.",
+        "Fry the chicken over medium heat until golden, then drain on kitchen towel.",
+        "For the soup, sauté the anchovies, sliced ginger, garlic and shallot until golden.",
+        "Add 2 cups water and the carrot and bring to a boil until the carrot softens.",
+        "Add the soaked glass noodles and fish balls, then season with white pepper, salt and seasoning powder.",
+        "Top with spring onion and serve with the fried chicken."
+      ]
+    },
+    "158": {
+      "title": "Air Fryer Dark Chocolate Soft Cookies",
+      "ingredients": ["1 ladle unsalted butter", "1/3 cup granulated sugar", "3/4 cup brown sugar", "1 egg (grade A)", "2 egg yolks", "1 small capful vanilla essence", "2 cups plain flour", "3/4 tsp baking soda", "A pinch of salt", "Milk chocolate chips", "Dark chocolate, chopped"],
+      "steps": [
+        "Melt the butter (browning it slightly is fine) and let it cool to room temperature.",
+        "Stir in the granulated sugar and brown sugar, then add the egg, egg yolks and vanilla.",
+        "In another bowl, mix the flour, baking soda and salt, then combine with the wet mixture.",
+        "Fold in the chocolate chips and chopped dark chocolate.",
+        "Scoop the dough onto parchment paper, press a few chunks of dark chocolate on top and rest for 15 minutes.",
+        "Bake in an air fryer at 170°C for 7 minutes. If using an oven, preheat to 170°C first."
+      ]
+    },
+    "159": {
+      "title": "Ayam Bakar Sambal (Air Fryer Grilled Sambal Chicken)",
+      "ingredients": ["Boneless chicken thigh (chicken chop cut)", "Instant sambal", "Sweet soy sauce", "Salt", "A little sugar", "Oil", "Calamansi or lime, to serve"],
+      "steps": [
+        "Mix the chicken with instant sambal, sweet soy sauce, a little salt, sugar and oil.",
+        "Marinate for 10 minutes.",
+        "Line the air fryer with aluminium foil and cook the chicken at 190°C for 12 minutes.",
+        "Slice and serve with a squeeze of calamansi or lime."
+      ]
+    },
+    "160": {
+      "title": "Butter Chilli Crab",
+      "ingredients": ["Crabs, cleaned", "Cornflour (or tapioca flour)", "Oil, for frying", "2 handfuls dried chillies", "3 inch ginger", "3–4 cloves garlic", "1/2 shallot or red onion", "2 tbsp butter blend", "1 stalk lemongrass", "2 sprigs curry leaves", "1 tbsp fish curry powder", "1 tbsp sugar", "2 tbsp tomato sauce", "2 tbsp chilli sauce", "2 tbsp oyster sauce", "Salt and seasoning powder", "1 egg"],
+      "steps": [
+        "Coat the crabs in cornflour and fry until golden and crispy. Set aside.",
+        "Blend the dried chillies, ginger, garlic and shallot with a little water.",
+        "In the frying oil, add 2 tbsp butter blend, the lemongrass and curry leaves and sauté until fragrant.",
+        "Add the blended paste, 1 tbsp fish curry powder and 1 tbsp sugar, and fry until the oil separates.",
+        "Add the tomato sauce, chilli sauce, oyster sauce, salt and seasoning powder.",
+        "Toss in the fried crabs, then add 1 egg and stir until the egg is cooked."
+      ]
+    },
+    "161": {
+      "title": "Ikan Percik (Ramadan Bazaar Style)",
+      "ingredients": ["Fish (any kind), rubbed with salt", "Oil", "1 stalk lemongrass, bruised", "1 handful dried chillies", "1 shallot or red onion", "1 inch ginger", "1 inch belacan (shrimp paste)", "1/2 box thick coconut milk", "1 tsp turmeric powder", "1 tsp tamarind paste", "1/2 cup water", "1 tbsp sugar", "Salt and seasoning powder"],
+      "steps": [
+        "Rub the fish with a little salt and brush it with oil.",
+        "Cook the fish on a grill pan over low heat (or in an air fryer), dabbing it with oil using the bruised lemongrass.",
+        "Blend the dried chillies, shallot, ginger and belacan with a little water.",
+        "Fry the paste with the lemongrass in hot oil, then add the coconut milk, turmeric powder and tamarind paste.",
+        "Add 1/2 cup water (more for a runnier sauce), 1 tbsp sugar, salt and seasoning powder.",
+        "Brush the sauce over both sides of the fish and keep grilling, turning it, until coated. Chicken works too."
+      ]
+    },
+    "162": {
+      "title": "Roti John Sardin with Crispy Fried Chicken",
+      "ingredients": ["Boneless chicken (chicken chop cut)", "All-purpose seasoned frying flour", "Water", "Oil, for frying", "1 can sardines, sauce drained", "Shallots or red onion, sliced", "Bird's eye chillies, sliced", "Salt", "A squeeze of lime", "2 eggs", "Roti John bread (or sausage bun)", "Mayonnaise and chilli sauce, to serve"],
+      "steps": [
+        "Mash the sardines with the sliced onion and chillies, a little salt and a squeeze of lime.",
+        "Mix in 2 eggs.",
+        "Heat a little oil, pour in the sardine-egg mixture and press the bread on top. Cook until the egg sets.",
+        "Coat the chicken in dry frying flour, dip in plain water, then coat in flour again so it stays crispy.",
+        "Fry the chicken in hot oil over medium heat until golden.",
+        "Drizzle the roti John with mayonnaise and chilli sauce, and serve with the chicken. Add tomato or cheese if you like."
+      ]
+    },
+    "163": {
+      "title": "Ayam Gulai Serai (Lemongrass Chicken Curry)",
+      "ingredients": ["Chicken pieces", "2 handfuls dried chillies", "2 large shallots or red onions", "4 cloves garlic", "1 inch belacan (shrimp paste)", "2 inch ginger", "2 inch turmeric", "2 stalks lemongrass, chopped", "3 stalks lemongrass, bruised", "Four-spice mix (star anise, cinnamon, cloves, cardamom)", "2 sprigs curry leaves", "1 tbsp curry powder", "1/2 small box thick coconut milk", "Water", "Potatoes", "1 tsp tamarind paste", "Salt and seasoning powder", "Bird's eye chillies (optional)", "A squeeze of lime"],
+      "steps": [
+        "Blend the dried chillies, shallots, garlic, belacan, ginger, turmeric and chopped lemongrass with a little water.",
+        "Heat oil and fry the bruised lemongrass, four-spice mix and curry leaves.",
+        "Add the blended paste and 1 tbsp curry powder and fry until the oil separates.",
+        "Add the chicken and coat it well with the paste.",
+        "Add the coconut milk, then water to just the level of the chicken, the potatoes and 1 tsp tamarind paste.",
+        "Simmer on low heat until the chicken is cooked, then season with salt and seasoning powder. Add bird's eye chillies for extra heat.",
+        "Finish with a squeeze of lime. Serve with rice and sambal belacan."
+      ]
+    },
+    "164": {
+      "title": "Spicy Creamy Seafood Shell Out with Creamy Corn Drink",
+      "ingredients": ["Prawns, crabs and squid", "3 tbsp spicy fried chicken flour, plus extra dry flour", "Water", "Oil, for frying", "2 ladles butter", "4 cloves garlic, chopped", "2 sprigs curry leaves", "6 bird's eye chillies, chopped", "1/2 can evaporated creamer", "1/2 tbsp sweetened condensed creamer", "1/2 tbsp chilli powder (or paprika)", "For the drink: 1/4 can sweetened condensed creamer", "1 can evaporated creamer", "2 ladles corn cordial", "2 tbsp rose syrup cordial", "Ice"],
+      "steps": [
+        "Mix the spicy frying flour with water into a batter that is neither too thick nor too thin.",
+        "Coat the seafood in the batter, then in dry flour, and fry until golden and crispy.",
+        "Melt the butter and sauté the garlic, curry leaves and chillies until fragrant.",
+        "Add the evaporated creamer and 1/2 tbsp condensed creamer.",
+        "Add the fried seafood and chilli powder and cook until the sauce thickens.",
+        "For the drink, stir the condensed creamer, evaporated creamer, corn cordial and rose syrup together, add water to taste and top with ice."
+      ]
+    },
+    "165": {
+      "title": "Bolognese Beef Wrap",
+      "ingredients": ["1/2 onion, chopped", "4 cloves garlic, sliced", "200 g minced beef", "3 tbsp bolognese sauce", "Paprika", "Salt", "Italian herbs", "Tortilla wraps", "Mozzarella cheese", "Tomato", "Coriander leaves", "Lettuce"],
+      "steps": [
+        "Sauté the onion and garlic until fragrant.",
+        "Add the minced beef and break it up until fully cooked.",
+        "Stir in 3 tbsp bolognese sauce, a little paprika, salt and Italian herbs.",
+        "Spoon the beef onto a wrap and top with tomato, coriander, mozzarella and lettuce.",
+        "Fold the wrap into a parcel.",
+        "Toast in a pan over gentle heat until the cheese melts."
+      ]
+    },
+    "166": {
+      "title": "Spicy Ramyeon Kerabu (Thai-Style Noodle Salad)",
+      "ingredients": ["1 pack instant ramyeon (rabokki flavour) with seasoning sachets", "Sausages", "Fish balls", "Crab sticks", "2 tbsp chilli oil", "A squeeze of lime", "Coriander leaves", "Carrot, shredded (optional)"],
+      "steps": [
+        "Briefly boil the sausages, fish balls and crab sticks until they puff up slightly. Set aside.",
+        "Boil the noodles briefly so they don't get too soft. Drain and keep a little of the cooking water.",
+        "Mix 2 tbsp chilli oil with both seasoning sachets, a squeeze of lime and a splash of the noodle water.",
+        "Toss the noodles in the sauce with the sausages, fish balls and crab sticks.",
+        "Add coriander leaves and carrot, and mix well."
+      ]
+    }
+  }
+}

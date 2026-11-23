@@ -1,0 +1,9 @@
+{
+  "deletes": [],
+  "updates": {
+    "557": {"title": "Cheesy Sardine Sandwich", "ingredients": ["1 can sardines in spicy tomato sauce", "1 tbsp mayonnaise", "1 tbsp chilli sauce", "1/2 shallot or red onion", "Juice of 1 calamansi", "A little salt", "Bread", "2 slices cheese", "Butter"]},
+    "558": {"title": "Instant Noodles with Prawns and Sambal Hijau", "ingredients": ["3–5 green chillies", "7 green bird's eye chillies", "5 cloves garlic", "A few dried anchovies (ikan bilis)", "3 coriander stalks", "3 stalks spring onion", "A few kaffir lime leaves", "1/2 packet instant noodle curry seasoning", "Instant noodles", "1 tbsp oyster sauce", "Thai palm sugar", "A squeeze of lemon", "A little salt", "Hot cooking oil", "Prawns, boiled", "1 egg"]},
+    "560": {"title": "Creamy Buttermilk Ranch Dip", "ingredients": ["3 tbsp mayonnaise", "1/2 cup buttermilk", "A little onion powder", "1/3 tsp garlic powder", "1/3 tsp black pepper", "A little salt and sugar", "Dill"]},
+    "561": {"title": "Kari Sardin with Roti Jala", "ingredients": ["2 potatoes", "Oil, for frying", "1 shallot or red onion", "3 cloves garlic", "1 inch ginger", "Curry leaves", "2 portions sardine curry paste (with sardines)", "1 tomato", "Up to 10 bird's eye chillies", "400 ml water", "1 cup coconut milk", "3 cups plain flour", "1 egg", "Salt", "A little yellow food colouring"]}
+  }
+}

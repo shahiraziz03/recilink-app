@@ -37,3 +37,21 @@ Thumbs.db
 # --- Databases / Local ---
 *.sqlite3
 *.db
+
+# --- Tunnels / local dev tooling ---
+cloudflared.exe
+cloudflared.log
+*.log
+
+# --- Data backups (written by cleanup scripts before each change; keep local) ---
+backend/*backup*.json
+backend/recipe_cleanup/*backup*.json
+
+# --- Local debug output and stray files ---
+frontend-mobile/.env*.bak
+frontend-mobile/bundle_check.js
+frontend-mobile/bundle_out.txt
+backend/package.json
+backend/package-lock.json
+unslop-story/
+unslop-story.mp4

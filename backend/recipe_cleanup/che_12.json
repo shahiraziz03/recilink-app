@@ -1,0 +1,172 @@
+{
+  "deletes": [],
+  "updates": {
+    "274": {
+      "title": "Thai-Style Chicken Soup",
+      "ingredients": ["Chicken, cut small", "3 inch ginger", "3 inch galangal", "4 cloves garlic", "Coriander roots", "2 stalks lemongrass", "1/4 onion", "A little black pepper", "1 soup spice pouch", "Water", "Bird's eye chillies, pounded (optional)", "Carrot, cut", "A little Thai fish sauce", "Tomato, cut", "Salt and seasoning powder", "Coriander leaves", "A squeeze of lime"],
+      "steps": [
+        "Pound the ginger, galangal, garlic and coriander roots.",
+        "Fry the lemongrass in a little oil, then add the pounded paste, onion and black pepper and fry until fragrant.",
+        "Add the soup spice pouch and the chicken and cook until the chicken shrinks a little.",
+        "Add water to the level of the chicken, the chillies and carrot, and simmer until the chicken is cooked.",
+        "Add the fish sauce, tomato, salt and seasoning powder and simmer briefly.",
+        "Finish with coriander leaves and a squeeze of lime."
+      ]
+    },
+    "275": {
+      "title": "Telur Dadar Sos Tiram (Tofu Omelette in Oyster Sauce)",
+      "ingredients": ["3 eggs", "Light soy sauce (or salt)", "White pepper", "Egg tofu (Japanese tofu), thinly sliced", "3 cloves garlic, chopped", "1/4 onion", "3 tbsp oyster sauce", "Cornflour mixed with water", "Water", "Sweet soy sauce", "Spring onion"],
+      "steps": [
+        "Beat the eggs with a little light soy sauce and white pepper, and add the sliced tofu.",
+        "Fry like an omelette until the bottom sets, then carefully flip it and cook through. Set aside.",
+        "In the remaining oil, fry the garlic and onion until fragrant.",
+        "Add the oyster sauce, cornflour slurry, a little water and sweet soy sauce and cook until thickened.",
+        "Sprinkle with spring onion and pour the sauce over the omelette."
+      ]
+    },
+    "276": {
+      "title": "Kangkung Goreng Pedas with Tempeh",
+      "ingredients": ["3 pieces tempeh", "Oil, for frying", "4 bird's eye chillies", "2 cloves garlic", "1/4 shallot or red onion", "Salt and seasoning powder", "2 tbsp oyster sauce", "1 bunch water spinach (kangkung), stems and leaves separated"],
+      "steps": [
+        "Fry the tempeh until golden.",
+        "Pound the chillies, garlic and shallot with salt and seasoning powder.",
+        "Add the fried tempeh and smash it roughly.",
+        "Fry the tempeh mixture in a little oil until slightly crisp, then add 2 tbsp oyster sauce.",
+        "Add the kangkung stems first until slightly soft, then the leaves, and stir-fry until wilted."
+      ]
+    },
+    "277": {
+      "title": "Sizzling Noodles",
+      "ingredients": ["Instant fried noodles with seasoning and fried shallots", "4 cloves garlic, chopped", "3 inch ginger, sliced", "1 handful dried chillies, soaked", "Chicken, cut small", "3–4 tbsp oyster sauce", "1 tbsp chilli sauce", "A little sweet soy sauce", "Water", "1 tbsp dark soy sauce", "A little white pepper", "Chicken stock powder", "Shiitake mushrooms, sliced", "Cornflour mixed with water"],
+      "steps": [
+        "Boil the noodles until soft and mix them with the seasoning oil, soy sauce and powder from the pack. Top with the fried shallots.",
+        "Fry the garlic, ginger and dried chillies, then add the chicken and cook until it shrinks.",
+        "Add the oyster sauce, chilli sauce and a little sweet soy sauce.",
+        "Add water, the dark soy sauce, white pepper, stock powder and mushrooms, and cook until the mushrooms soften.",
+        "Thicken with the cornflour slurry and pour over the noodles."
+      ]
+    },
+    "278": {
+      "title": "Asam Pedas Ikan Tenggiri (Sour and Spicy Mackerel)",
+      "ingredients": ["Spanish mackerel (or catfish)", "1 handful dried chillies (large and small)", "1/2 shallot or red onion", "1/2 onion", "2 inch ginger", "6 cloves garlic", "2 stalks lemongrass, bruised", "Vietnamese mint (daun kesum), 1 bunch plus a little extra", "1 tbsp turmeric powder", "1 heaped tbsp tamarind paste", "Water", "Salt and seasoning powder", "1 tomato, cut", "3–4 okra", "Calamansi"],
+      "steps": [
+        "Blend the dried chillies, shallot, onion, ginger and garlic with a little water.",
+        "Fry the lemongrass and a little daun kesum, then add the paste and fry until the oil separates, adding 1 tbsp turmeric powder for colour.",
+        "Add the fish and let it firm up slightly.",
+        "Add water to the level of the fish, 1 heaped tbsp tamarind paste and the bunch of daun kesum, and bring to a boil.",
+        "Season with salt and seasoning powder.",
+        "Add the tomato and okra and cook for 2–3 minutes. Turn off the heat and squeeze in a little calamansi."
+      ]
+    },
+    "279": {
+      "title": "Popia Goreng (Fried Spring Rolls)",
+      "ingredients": ["Garlic and shallots, chopped", "1 pack minced beef", "Salt", "White pepper", "Black fungus", "Cabbage, sliced", "Spring roll (popia) wrappers", "Oil, for frying", "Thai chilli sauce, to serve"],
+      "steps": [
+        "Fry the garlic and shallots, then add the minced beef and break it up.",
+        "Season with salt and white pepper, add the black fungus, then the cabbage, and fry until the cabbage softens.",
+        "Spoon the filling onto a wrapper, fold in the sides and roll up, sealing with water.",
+        "Fry in hot oil until golden brown. Serve with Thai chilli sauce."
+      ]
+    },
+    "280": {
+      "title": "Hati Ayam Goreng Kunyit (Turmeric Chicken Livers)",
+      "ingredients": ["Chicken livers", "1 tbsp coriander powder", "1/2 tbsp turmeric powder", "Potatoes, cut (optional)", "A little water", "Oil", "Ginger, sliced", "3 cloves garlic, sliced", "3 tbsp oyster sauce", "1 tbsp chilli sauce", "Shallots, sliced", "Long beans, cut", "Large red chilli, sliced"],
+      "steps": [
+        "Mix the livers with the coriander and turmeric powder.",
+        "Fry the livers and potatoes in a dry pan until they shrink a little, then add a little water and oil.",
+        "Add the ginger and garlic and keep frying.",
+        "Add the oyster sauce and chilli sauce and cook until thick.",
+        "Add the shallots, then the long beans and red chilli, and cook briefly."
+      ]
+    },
+    "281": {
+      "title": "Ayam Goreng Lengkuas (Galangal Fried Chicken)",
+      "ingredients": ["Chicken, cleaned", "4 inch galangal", "2 stalks lemongrass", "3 inch ginger", "4–5 cloves garlic", "1 large shallot or red onion", "1 chicken stock cube", "1/2 tbsp turmeric powder", "1 tbsp coriander powder", "Salt and seasoning powder", "3 tbsp cornflour", "1 egg", "Oil, for frying"],
+      "steps": [
+        "Blend the galangal, lemongrass, ginger, garlic and shallot with a little water.",
+        "Pour the paste over the chicken, draining off excess liquid so it stays fairly dry.",
+        "Add the stock cube, turmeric, coriander powder, plenty of salt and seasoning powder, and mix well.",
+        "Marinate for at least 30 minutes.",
+        "Mix in 3 tbsp cornflour and 1 egg.",
+        "Deep-fry over medium heat until crispy and cooked to the bone."
+      ]
+    },
+    "282": {
+      "title": "Kerabu Santan with Cockles and Anchovies",
+      "ingredients": ["1 box coconut milk", "Salt", "Palm sugar", "Cockles (fresh or frozen), boiled", "Dried anchovies (ikan bilis), fried", "Bean sprouts", "Winged beans (kacang botol), sliced", "1 small pack kerisik (toasted coconut paste)", "Tomato, sliced", "Bird's eye chillies and red chillies, sliced", "Shallots, sliced", "Lemongrass, sliced", "2 calamansi", "Boiled egg, to serve"],
+      "steps": [
+        "Warm the coconut milk with a little salt, then turn off the heat and stir in a little palm sugar.",
+        "Boil the cockles and fry the anchovies until crispy.",
+        "In a bowl, combine the bean sprouts, winged beans, chillies, tomato, shallots and lemongrass.",
+        "Add the kerisik, cockles and coconut milk dressing and toss well.",
+        "Squeeze in 2 calamansi, top with the crispy anchovies and serve with a boiled egg."
+      ]
+    },
+    "283": {
+      "title": "Pepperoni Cheese Bites",
+      "ingredients": ["Mozzarella", "Parmesan, plus extra for sprinkling", "Pepperoni, chopped", "Chopped parsley", "Chilli flakes", "A little pasta sauce", "Wonton or spring roll wrappers", "Oil, for frying"],
+      "steps": [
+        "Mix the mozzarella, parmesan, chopped pepperoni, parsley, chilli flakes and a little pasta sauce.",
+        "Place filling in the middle of each wrapper, brush the edges with water and fold into small parcels.",
+        "Fry over low heat so the cheese melts inside.",
+        "Sprinkle with more parmesan."
+      ]
+    },
+    "284": {
+      "title": "Chicken in Spicy Thai Sauce",
+      "ingredients": ["1/2 chicken, cut small", "Turmeric powder", "Salt", "Oil, for frying", "2 stalks lemongrass, sliced", "2 cloves garlic, sliced", "4 bird's eye chillies, sliced", "4 shallots, sliced", "2 tsp halal Thai chilli paste", "1/3 cup tamarind juice", "3 tbsp oyster sauce", "Kaffir lime leaves, sliced", "Coriander leaves"],
+      "steps": [
+        "Mix the chicken with turmeric and salt and fry until golden.",
+        "In fresh oil, fry the lemongrass, then the garlic, chillies and shallots until fragrant.",
+        "Add 2 tsp Thai chilli paste, then the tamarind juice and oyster sauce.",
+        "Add the fried chicken and kaffir lime leaves and toss well.",
+        "Sprinkle with coriander leaves."
+      ]
+    },
+    "285": {
+      "title": "Sambal Tempoyak Ikan Bilis Petai",
+      "ingredients": ["Dried anchovies (ikan bilis)", "Oil, for frying", "1 large shallot or red onion", "4 cloves garlic", "2 inch ginger", "5–6 red bird's eye chillies", "3 large red chillies", "2 stalks lemongrass, bruised", "1 tbsp turmeric powder", "Petai", "2 tbsp tempoyak (fermented durian)", "A little water", "Salt and seasoning powder", "Turmeric leaf, sliced"],
+      "steps": [
+        "Fry the anchovies until crispy and set aside.",
+        "Coarsely blend the shallot, ginger, garlic and chillies.",
+        "In the leftover oil, fry the lemongrass, then the paste until slightly golden.",
+        "Add the turmeric powder, then the petai, tempoyak and a little water.",
+        "Season with salt and seasoning powder and sprinkle with turmeric leaf.",
+        "Turn off the heat and let it cool slightly before stirring in the anchovies so they stay crispy."
+      ]
+    },
+    "286": {
+      "title": "Mapo Tofu",
+      "ingredients": ["Soft tofu, cut into cubes", "Spring onion, cut", "Ginger, sliced", "3 cloves garlic, chopped", "Minced beef or chicken", "2–3 tsp taucu (salted soybeans)", "Chilli flakes (dried shrimp chilli flakes if available)", "Water", "Cornflour mixed with water"],
+      "steps": [
+        "Fry the spring onion, ginger and garlic until fragrant.",
+        "Add the minced meat and stir-fry briefly.",
+        "Add 2–3 tsp taucu, chilli flakes and a little water.",
+        "Gently fold in the tofu.",
+        "Thicken with the cornflour slurry, cook for 1–2 minutes and sprinkle with spring onion."
+      ]
+    },
+    "287": {
+      "title": "Chilli Oil Ramen",
+      "ingredients": ["1 pack Korean ramen", "A little oil", "Chilli flakes (or chilli oil)", "Bird's eye chillies, cut", "Water", "Crab sticks", "Prawns", "Soft tofu", "1 egg", "Spring onion"],
+      "steps": [
+        "Heat a little oil with the chilli flakes, chillies and a little of the ramen seasoning.",
+        "Add half the usual amount of water, cover and bring to a boil.",
+        "Add the noodles and cover until they soften.",
+        "Add the crab sticks, prawns and soft tofu, crack an egg in the middle and sprinkle with spring onion.",
+        "Cover for 1–2 minutes until the egg is just set."
+      ]
+    },
+    "288": {
+      "title": "Potato Pancake with Mozzarella",
+      "ingredients": ["2 potatoes", "2 tbsp cornflour", "A pinch of salt", "Cooking oil", "Mozzarella", "Thai sweet chilli sauce, to serve"],
+      "steps": [
+        "Slice the potatoes thinly, then into thin strips. Pat dry with kitchen towel.",
+        "Toss with the cornflour, salt and a little oil.",
+        "Spread the potato thinly in an oiled pan and press down until the bottom is crispy, then flip.",
+        "Add mozzarella, fold the pancake in half and press until the cheese melts.",
+        "Serve with Thai sweet chilli sauce."
+      ]
+    }
+  }
+}

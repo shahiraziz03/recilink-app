@@ -1,0 +1,158 @@
+{
+  "deletes": [],
+  "updates": {
+    "340": {
+      "title": "Single-Serve Soft Chocolate Chip Cookie",
+      "ingredients": ["2 tbsp melted butter", "1–2 tbsp brown sugar", "1 tbsp white sugar", "A pinch of baking powder", "A little vanilla essence", "2 tbsp beaten egg", "A pinch of salt", "1/4 cup plain flour", "Milk and dark chocolate chips"],
+      "steps": [
+        "Mix the melted butter, brown sugar and white sugar.",
+        "Add the baking powder, vanilla, beaten egg and salt and stir.",
+        "Mix in 1/4 cup flour, then the chocolate chips.",
+        "Chill the dough for about 30 minutes.",
+        "Flatten it onto parchment paper and top with a few more chocolate chips.",
+        "Bake at 185°C for 12–15 minutes (in an oven or air fryer)."
+      ]
+    },
+    "341": {
+      "title": "Udang Masak Sos with Fried Egg",
+      "ingredients": ["Prawns, peeled and cut small", "2 cloves garlic, chopped", "3–4 bird's eye chillies", "1 tbsp oyster sauce", "1 tbsp sweet soy sauce", "A little water", "2 eggs", "A pinch of salt"],
+      "steps": [
+        "Fry the garlic and chillies until fragrant.",
+        "Add the prawns and cook until they start to turn red.",
+        "Add the oyster sauce and sweet soy sauce, then a little water.",
+        "Beat the eggs with a pinch of salt and fry in hot oil, leaving them slightly runny.",
+        "Serve the egg on rice with the prawns and sauce poured over."
+      ]
+    },
+    "342": {
+      "title": "Spicy Crispy Fried Chicken with Masak Lemak Labu Bayam",
+      "ingredients": ["Chicken", "Extra-spicy seasoned frying flour", "Water", "Oil, for frying", "1/2 pumpkin, cut", "1/2 box coconut milk", "1 shallot or red onion, sliced", "2 large red chillies, sliced", "1 tsp anchovy stock powder", "1 bunch spinach", "Seasoning powder", "Salt", "Sambal belacan, to serve"],
+      "steps": [
+        "Coat the chicken in frying flour, dip in water and coat again. Repeat for a thicker coating.",
+        "Fry over medium heat until golden.",
+        "Boil the pumpkin until slightly soft.",
+        "Add the coconut milk, shallot and red chillies and cook briefly.",
+        "Add 1 tsp anchovy stock powder, then the spinach, and season with seasoning powder and salt.",
+        "Serve the chicken with the vegetables and sambal belacan."
+      ]
+    },
+    "343": {
+      "title": "Cheesy Chicken Croquettes",
+      "ingredients": ["300–400 g chicken breast", "2–3 potatoes", "Salt", "2 tbsp butter", "1/2 onion", "2 tbsp plain flour, plus extra for coating", "1/2 cup full cream milk", "Parmesan", "Garlic powder", "Chilli powder", "Baking cheese mix", "1 egg, beaten", "Breadcrumbs", "Oil, for frying"],
+      "steps": [
+        "Boil the chicken and potatoes in salted water until cooked and soft. Shred the chicken and mash the potatoes.",
+        "Melt the butter, fry the onion, then stir in 2 tbsp flour and the milk and cook until thick.",
+        "Add the shredded chicken, parmesan (no salt needed), garlic powder and chilli powder.",
+        "Mix in the mashed potato and some baking cheese, then chill until firm.",
+        "Flatten small portions, put a little cheese in the middle and shape into logs.",
+        "Coat in flour, then beaten egg, then breadcrumbs. Freeze, or fry straight away.",
+        "Fry over low heat until golden brown so the inside heats through and the cheese melts."
+      ]
+    },
+    "344": {
+      "title": "Sup Daging (Hari Raya Beef Soup)",
+      "ingredients": ["2 kg beef bones", "1/2 kg beef", "1 onion", "3 inch ginger", "4–5 cloves garlic", "1 tbsp coriander seeds", "1 tbsp black peppercorns", "1/2 tbsp fennel seeds", "1/2 tbsp cumin seeds", "3 stalks lemongrass, bruised", "Celery roots", "Four-spice mix (star anise, cinnamon, cloves, cardamom)", "Water", "White pepper", "Salt and seasoning powder", "5–6 bird's eye chillies, pounded", "Tomato, cut", "Celery or coriander leaves", "Fried shallots"],
+      "steps": [
+        "Blend the onion, ginger and garlic with water.",
+        "Dry-grind the coriander seeds, black peppercorns, fennel and cumin.",
+        "Put the bones and beef in a pot with the lemongrass, celery roots, four-spice mix, the blended paste, the ground spices and water.",
+        "Simmer for 45 minutes to 1 hour until tender, or use a pressure cooker.",
+        "Season with white pepper, salt and seasoning powder.",
+        "Add the pounded chillies, tomato and celery leaves, and top with fried shallots."
+      ]
+    },
+    "345": {
+      "title": "Paprik Daging (Beef Paprik)",
+      "ingredients": ["500 g beef", "Oil", "2 handfuls dried chillies", "4–5 cloves garlic", "1 large shallot or red onion", "1 stalk lemongrass", "1 tbsp tom yam paste", "1 tbsp chilli sauce", "1 tbsp tomato sauce", "1 tbsp oyster sauce", "Kaffir lime leaves, stems removed", "Cauliflower, carrot and green beans (or long beans)", "Water (optional)", "Salt and seasoning powder"],
+      "steps": [
+        "Blend the dried chillies, garlic and shallot with water.",
+        "Cook the beef in a pan with a little oil until tender and its juices come out. Set aside.",
+        "Add a little more oil and fry the lemongrass and paste until the oil separates.",
+        "Add the tom yam paste, chilli sauce, oyster sauce, tomato sauce and kaffir lime leaves, with a little water if you want more sauce.",
+        "Add the beef, then the vegetables, and cook briefly.",
+        "Season with salt and seasoning powder. Spoon off excess oil if needed."
+      ]
+    },
+    "346": {
+      "title": "Daging Berlengas",
+      "ingredients": ["500 g beef with some fat", "A little oil", "Salt and seasoning powder", "1–2 tbsp turmeric powder", "2 tbsp oyster sauce", "2 tbsp chilli sauce", "Sweet soy sauce", "Onion, sliced", "Bird's eye chillies, sliced", "Carrot, cut", "A little water (optional)"],
+      "steps": [
+        "Cook the beef in a pan with a little oil, salt and seasoning powder until tender and its juices come out.",
+        "Add the turmeric powder and keep frying.",
+        "Add the oyster sauce, chilli sauce and a little sweet soy sauce.",
+        "Add the onion, chillies and carrot, with a little water if you want more sauce.",
+        "Cook until the vegetables wilt slightly."
+      ]
+    },
+    "347": {
+      "title": "Daging Goreng Pedas (Spicy Fried Beef)",
+      "ingredients": ["500 g tender beef, thinly sliced", "2 tbsp oyster sauce, plus 1 tbsp for the sauce", "1 tbsp cornflour", "10 red and green bird's eye chillies", "3 inch ginger", "5 cloves garlic", "3 coriander roots", "1 large shallot or red onion", "1/2 onion, cut", "2 tbsp Thai fish sauce", "1 tbsp Thai palm sugar (or regular sugar)", "A squeeze of lime", "A little water"],
+      "steps": [
+        "Marinate the beef with 2 tbsp oyster sauce and 1 tbsp cornflour for 15 minutes.",
+        "Coarsely blend the chillies, ginger, garlic, coriander roots and shallot.",
+        "Fry the beef in a little oil, turning, until browned. Set aside.",
+        "Fry the onion and blended paste until slightly golden.",
+        "Add 1 tbsp oyster sauce, the fish sauce, palm sugar, lime juice and a little water.",
+        "Toss in the fried beef."
+      ]
+    },
+    "348": {
+      "title": "Nasi Lemak Sotong Selambak (Nasi Lemak with Crispy Squid)",
+      "ingredients": ["2 handfuls dried chillies", "2 inch ginger", "5–6 cloves garlic", "2 large shallots or red onions", "2 inch belacan (shrimp paste), optional", "2 inch palm sugar (or sugar)", "1 tsp tamarind paste", "Salt and seasoning powder", "4 cups rice", "1 tsp fenugreek seeds", "2 inch ginger", "2 stalks lemongrass", "1/2 onion, sliced", "1 pandan leaf", "1/3 cup coconut milk", "2 tsp salt", "Squid, cleaned and cut", "1 egg", "Seasoned frying flour", "Cornflour", "Water", "Oil, for frying", "To serve: boiled egg, anchovies, peanuts, cucumber"],
+      "steps": [
+        "Blend the dried chillies, ginger, garlic, shallots and belacan with water.",
+        "Fry the paste with the palm sugar until the oil separates, then add the tamarind paste, salt and seasoning powder.",
+        "Fry the fenugreek, ginger, lemongrass, onion and pandan leaf, then add the rice and mix.",
+        "Cook the rice in a rice cooker with 1/3 cup coconut milk, 2 tsp salt and the usual amount of water.",
+        "Mix the squid with the egg. Mix the frying flour with cornflour and divide between two bowls.",
+        "Coat the squid in the first bowl, dip in water, then coat in the second bowl.",
+        "Fry for about 10 minutes until crispy. Serve with the rice, sambal and sides."
+      ]
+    },
+    "349": {
+      "title": "Chinese-Style Steamed Chicken",
+      "ingredients": ["2 chicken thighs (or breast)", "Ginger, sliced", "Sesame oil", "Garlic, sliced", "Spring onion, sliced, plus 2–3 stalks", "1–2 tbsp oyster sauce", "Salt and seasoning powder", "A little cooking oil"],
+      "steps": [
+        "Top the chicken with sliced ginger and a little sesame oil.",
+        "Steam for 15–20 minutes until cooked. Keep the steaming juices.",
+        "Put the sliced garlic, spring onion, oyster sauce, salt and seasoning powder in a bowl.",
+        "Heat a little oil with 2–3 stalks spring onion until fragrant, pour it over the bowl and add the steaming juices.",
+        "Shred the chicken and pour the sauce over it."
+      ]
+    },
+    "350": {
+      "title": "Chocolate Chip Honey Butter Biscuits",
+      "ingredients": ["2 cups plain flour", "A pinch of salt", "1 tbsp baking powder", "2 tbsp caster sugar", "1/2 block butter, cubed, at room temperature, plus extra for glazing", "1/2 cup full cream milk", "Chocolate chips", "2 tbsp honey"],
+      "steps": [
+        "Sift the flour, salt, baking powder and sugar together.",
+        "Rub in the butter until crumbly.",
+        "Add the milk a little at a time so the dough doesn't get too soft, then fold in the chocolate chips.",
+        "Scoop onto a lined tray and chill for 15–30 minutes until the butter sets.",
+        "Bake at 190°C for 18 minutes (or in an air fryer at 170°C for 15 minutes).",
+        "Melt butter with 2 tbsp honey over hot water and brush it over the biscuits 2 minutes before they finish, and again after baking."
+      ]
+    },
+    "351": {
+      "title": "Butter Toast with Mozzarella",
+      "ingredients": ["Bread (Japanese milk bread or regular)", "Butter", "Brown sugar", "Mozzarella or cheddar"],
+      "steps": [
+        "Mix the butter with a little brown sugar.",
+        "Spread it on two slices of bread.",
+        "Put cheese between the slices, buttered sides out.",
+        "Toast in a pan for a few minutes on each side until golden and the cheese melts."
+      ]
+    },
+    "352": {
+      "title": "Onde-Onde with Chocolate Filling",
+      "ingredients": ["5 pandan leaves", "1 cup water", "2 cups glutinous rice flour", "2 tbsp rice flour", "Green food colouring", "Cooking chocolate (coins or chips)", "1/2 grated coconut", "A pinch of salt"],
+      "steps": [
+        "Blend the pandan leaves with 1 cup water and strain.",
+        "Mix the glutinous rice flour and rice flour, adding the pandan juice a little at a time, into a soft dough. Add a little green colouring.",
+        "Flatten small pieces of dough, put chocolate in the middle and roll into balls. Cooking chocolate melts completely.",
+        "Mix the grated coconut with salt and steam it for 15 minutes so it keeps longer.",
+        "Drop the balls into boiling water and cook until they float.",
+        "Roll them in the steamed coconut."
+      ]
+    }
+  }
+}

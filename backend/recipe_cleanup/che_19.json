@@ -1,0 +1,148 @@
+{
+  "deletes": [376],
+  "updates": {
+    "367": {
+      "title": "Ayam Goreng Kunyit with Sambal Tokok Jawa",
+      "ingredients": ["1 bowl chicken breast, cut", "1 tbsp turmeric powder", "1/2 tbsp chilli powder", "1/2 tbsp cornflour", "Salt and seasoning powder", "Long beans, carrot and onion, cut", "Oil", "Dried anchovies (ikan bilis)", "Green bird's eye chillies", "Large red chillies", "Garlic", "Shallots", "Calamansi", "Sweet soy sauce", "Fried egg, to serve"],
+      "steps": [
+        "Mix the chicken with the turmeric powder, chilli powder, salt, seasoning powder and cornflour.",
+        "Fry the chicken, and when it is nearly cooked add the long beans, carrot and onion. Cook briefly.",
+        "In the same oil, fry the anchovies until crispy.",
+        "Fry the chillies, garlic and shallots until slightly soft.",
+        "Pound them with salt, seasoning powder and the fried anchovies until fine.",
+        "Serve with rice, the chicken, a fried egg, the sambal and a drizzle of sweet soy sauce."
+      ]
+    },
+    "368": {
+      "title": "Mee Kolok-Style Instant Noodles with Chicken and Minced Beef",
+      "ingredients": ["2–3 packs instant fried noodles with seasoning and fried shallots", "300 g boneless chicken thighs", "2–3 tbsp mayonnaise", "2 tsp sweet soy sauce, plus extra for the beef", "1 tsp chilli powder or paprika", "Red food colouring (optional)", "Garlic, chopped", "300 g minced beef", "2–3 tbsp oyster sauce", "1 tsp white pepper", "For the clear soup: 3 cloves garlic, chopped", "1 tsp spring onion, cut", "1 cup water", "2 tsp chicken stock powder"],
+      "steps": [
+        "Boil the noodles and mix them with the seasoning from the packs.",
+        "Mix the chicken with the mayonnaise, sweet soy sauce, chilli powder and a little red colouring. Marinate for 15–30 minutes.",
+        "Air-fry the chicken at 180°C for 11–12 minutes.",
+        "Fry a little garlic, add the minced beef and break it up, then add the oyster sauce, sweet soy sauce and white pepper.",
+        "For the soup, simmer the garlic, spring onion, water and stock powder.",
+        "Serve the noodles with the chicken and beef, sprinkled with the fried shallots, and the soup on the side."
+      ]
+    },
+    "369": {
+      "title": "Creamy Garlic Butter Prawns",
+      "ingredients": ["Prawns, peeled", "Garlic powder", "Chilli powder or paprika", "2 tbsp butter", "1 box cooking cream", "Chilli flakes", "Salt and seasoning powder", "Rosemary or coriander leaves", "A squeeze of lemon"],
+      "steps": [
+        "Mix the prawns with a little garlic powder and chilli powder.",
+        "Melt the butter and stir-fry the prawns briefly.",
+        "Add the cooking cream and chilli flakes.",
+        "Season with salt and seasoning powder and cook until the sauce thickens slightly.",
+        "Sprinkle with herbs and squeeze over a little lemon."
+      ]
+    },
+    "370": {
+      "title": "Five-Ingredient Crispy Chicken Parmesan",
+      "ingredients": ["Boneless, skinless chicken thighs", "All-purpose seasoned frying flour", "Water", "Oil, for frying", "Instant pasta sauce (tomato and mushroom)", "Pizza cheese mix", "2 tsp parmesan"],
+      "steps": [
+        "Coat the chicken in dry flour, dip in water, coat again, dip again, then finish with dry flour, pressing firmly.",
+        "Shake off the excess so the coating is crinkly, then fry until golden brown.",
+        "Heat the pasta sauce, with a little water if it is too salty.",
+        "Sprinkle the parmesan and pizza cheese over the sauce and let it melt.",
+        "Slice the chicken and pour the cheesy sauce over it."
+      ]
+    },
+    "371": {
+      "title": "Coconut Pudding",
+      "ingredients": ["2 young coconuts (about 2 1/2 cups coconut water)", "1 cup whipping cream (or full cream or evaporated milk)", "1/2 tbsp jelly powder", "1–2 tbsp sugar (if needed)", "A pinch of salt"],
+      "steps": [
+        "Mix the coconut water, whipping cream, jelly powder, sugar and salt in a pot.",
+        "Heat gently until warm and dissolved.",
+        "Strain into containers and skim off any bubbles.",
+        "Chill for 30 minutes to 1 hour until set."
+      ]
+    },
+    "372": {
+      "title": "Gyudon (Japanese Beef Bowl)",
+      "ingredients": ["Thinly sliced beef (shabu-shabu cut)", "1 tbsp oyster sauce", "A little sweet soy sauce", "Fish sauce or light soy sauce", "White pepper", "Bird's eye chillies, cut", "A little water", "A little cornflour", "Onion, sliced", "Spring onion, cut", "Cooked rice", "Soft-boiled egg (optional)"],
+      "steps": [
+        "Mix the oyster sauce, sweet soy sauce, fish sauce, white pepper, chillies, a little water and a little cornflour.",
+        "Stir-fry the onion, then add the beef and cook briefly.",
+        "Add the sauce and toss until coated and glossy.",
+        "Sprinkle with spring onion and serve over hot rice, with a soft-boiled egg if you like."
+      ]
+    },
+    "373": {
+      "title": "Teriyaki Chicken Tsukune with Instant Noodles",
+      "ingredients": ["2 packs instant fried noodles with seasoning and fried shallots", "500 g boneless chicken thighs", "1 small bowl panko breadcrumbs", "1 tbsp white pepper", "1 tbsp salt", "Teriyaki sauce", "Bok choy"],
+      "steps": [
+        "Boil the noodles and mix them with the seasoning.",
+        "Blend the chicken with the panko, white pepper and salt.",
+        "Shape into patties and grill until cooked with grill marks.",
+        "Brush with teriyaki sauce.",
+        "Serve on the noodles with blanched bok choy and the fried shallots from the pack."
+      ]
+    },
+    "374": {
+      "title": "Ayam Goreng Padang with Sambal Hijau",
+      "ingredients": ["1 whole chicken, cut", "3 cloves garlic", "2 inch fresh turmeric", "2 inch ginger", "2 inch galangal", "3–4 kaffir lime leaves, stems removed, plus 3–4 for the sambal", "2 tbsp coriander seeds", "1/2 grated coconut", "2 eggs", "1/3 cup rice flour", "Salt and seasoning powder", "Oil, for frying", "5 green bird's eye chillies", "3 large green chillies", "3 tomatoes", "2 onions", "A squeeze of lime"],
+      "steps": [
+        "Blend the garlic, turmeric, ginger, galangal, kaffir lime leaves, coriander seeds, grated coconut, eggs, rice flour, salt and seasoning powder without water.",
+        "Coat the chicken with the paste and marinate for 30 minutes to 1 hour.",
+        "For the sambal, fry the chillies, tomatoes and onions until soft, let them cool and blend.",
+        "Fry the blended sambal with the kaffir lime leaves, salt and seasoning powder until the oil separates.",
+        "Fry the chicken in hot oil, then lower the heat and cook for 10–12 minutes.",
+        "Fry the leftover marinade until crispy and sprinkle it over the chicken. Serve with rice, sambal hijau and lime."
+      ]
+    },
+    "375": {
+      "title": "Kopitiam Polo Bun Toast",
+      "ingredients": ["Thick milk bread", "1/3 cup plain flour", "2 tbsp salted butter or margarine", "2 tbsp sugar", "1 egg yolk", "1/2 tsp baking powder", "A little water", "Cold butter, sliced", "Condensed milk or honey"],
+      "steps": [
+        "Mix the flour, butter, sugar, egg yolk, baking powder and a little water into a paste.",
+        "Spread it on a thick slice of milk bread and score a criss-cross pattern on top.",
+        "Air-fry at 180°C for 10 minutes until golden.",
+        "Top with slices of cold butter and drizzle with condensed milk or honey."
+      ]
+    },
+    "377": {
+      "title": "Kerabu Sardin Goreng with Ayam Masak Lemak Cili Padi",
+      "ingredients": ["Fried sardines (canned)", "1/2 grated coconut", "1 bunch fern shoots (pucuk paku)", "1/2 shallot or red onion, sliced", "2 stalks lemongrass, sliced, plus 1 bruised", "5 bird's eye chillies, sliced", "3 calamansi", "Salt", "1/2 chicken", "Bird's eye chilli paste", "Water", "1 cup coconut milk, divided", "Turmeric leaf, sliced"],
+      "steps": [
+        "Dry-toast the grated coconut until brown and fragrant.",
+        "Blanch the fern shoots for a few seconds.",
+        "Mix the shallot, sliced lemongrass, chillies, fern shoots, toasted coconut and salt.",
+        "Add the fried sardines and squeeze in the calamansi, then toss.",
+        "For the chicken, cook it with the bruised lemongrass and chilli paste until it shrinks a little.",
+        "Add a little water and half the coconut milk, season with salt, then add the rest of the coconut milk and the turmeric leaf."
+      ]
+    },
+    "378": {
+      "title": "Ayam Bakar Serai (Lemongrass Grilled Chicken)",
+      "ingredients": ["Boneless chicken thighs", "2–3 tbsp oyster sauce", "2 tbsp sweet soy sauce (or dark soy sauce)", "A little Thai fish sauce", "2–3 tsp sugar", "Coriander roots and leaves", "2–3 inch ginger", "2–3 stalks lemongrass", "4–5 red bird's eye chillies (optional), plus extra for the sauce", "A little oil", "Thai chilli sauce"],
+      "steps": [
+        "Mix the chicken with the oyster sauce, sweet soy sauce, fish sauce and sugar.",
+        "Coarsely blend the coriander, ginger, lemongrass and chillies and add to the chicken.",
+        "Marinate for 15–30 minutes.",
+        "Brush with a little oil and air-fry at 180°C for about 10 minutes.",
+        "Mix Thai chilli sauce with coriander leaves and sliced chillies for dipping."
+      ]
+    },
+    "379": {
+      "title": "Tamago Sandwich (Japanese Egg Mayo Sandwich)",
+      "ingredients": ["3 eggs", "A little vinegar", "Japanese mayonnaise", "White pepper", "Japanese milk bread (shokupan)", "Mustard or butter"],
+      "steps": [
+        "Boil the eggs for 10 minutes in water with a little vinegar so they peel easily.",
+        "Separate the yolks and mash them with Japanese mayonnaise and white pepper.",
+        "Dice the whites and fold them in.",
+        "Trim the crusts, spread the bread with mustard or butter and fill with the egg mixture.",
+        "Wrap tightly and chill for 20 minutes before cutting."
+      ]
+    },
+    "380": {
+      "title": "Oyakodon (Chicken and Egg Rice Bowl)",
+      "ingredients": ["Boneless chicken thighs, cut small", "2 tbsp oyster sauce", "A little sweet soy sauce", "A little white pepper", "Onion, sliced", "A little fish sauce", "Bird's eye chillies, cut (optional)", "1 tbsp chilli sauce (optional)", "2 eggs, beaten", "Spring onion, sliced", "Cooked rice"],
+      "steps": [
+        "Mix the chicken with the oyster sauce, sweet soy sauce and white pepper.",
+        "Stir-fry the onion, then add the chicken, a little fish sauce, chillies and chilli sauce, and cook until done.",
+        "Pour the beaten eggs over the chicken and sprinkle with spring onion.",
+        "Take it off the heat as soon as the egg is just set so it doesn't overcook. Serve over hot rice."
+      ]
+    }
+  }
+}
