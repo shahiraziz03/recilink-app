@@ -528,7 +528,7 @@ export default function HomeScreen({ navigation }: any) {
               ? `Searching for “${search.trim()}”…`
               : loadError
                 ? 'Search failed'
-                : `${recipes.length} ${recipes.length === 1 ? 'recipe' : 'recipes'}${query ? ` for “${query}”` : ''}${filterCount ? ' with your filters' : ''}`}
+                : `${recipes.length >= 60 ? 'Top 60' : recipes.length} ${recipes.length === 1 ? 'recipe' : 'recipes'}${query ? ` for “${query}”` : ''}${filterCount ? ' with your filters' : ''}`}
           </Text>
         ) : null}
       </View>

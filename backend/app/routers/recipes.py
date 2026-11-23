@@ -165,6 +165,7 @@ async def search_recipes(
     difficulty: Optional[str] = Query(None),
     max_time: Optional[int] = Query(None, ge=1, description="prep + cook minutes"),
     tag: Optional[str] = Query(None),
+    limit: int = Query(60, ge=1, le=200),
     dataset_only: bool = Query(False),
     db: AsyncSession = Depends(get_db)
 ):
@@ -183,15 +184,18 @@ async def search_recipes(
     if max_time:
         total = func.coalesce(Recipe.prep_time, 0) + func.coalesce(Recipe.cook_time, 0)
         query = query.where(total > 0, total <= max_time)
+    if tag:  # tags is a JSON list such as ["halal", "easy"]: match one whole quoted tag
+        from sqlalchemy import cast, String
+        query = query.where(cast(Recipe.tags, String).ilike(f'%"{tag.strip()}"%'))
 
-    result = await db.execute(query.order_by(Recipe.created_at.desc(), Recipe.id.desc()))
+    query = query.order_by(Recipe.created_at.desc(), Recipe.id.desc())
+    if not q:  # nothing to rank afterwards: let the database cap it
+        query = query.limit(limit)
+    result = await db.execute(query)
     recipes = result.scalars().all()
-    if tag:  # tags is a JSON list; few enough rows to filter here
-        t = tag.strip().lower()
-        recipes = [r for r in recipes if any(str(x).strip().lower() == t for x in (r.tags or []))]
     if q:  # rank by relevance (FR23); the sort is stable, so newest first within a rank
         recipes = sorted(recipes, key=lambda r: _relevance(r, q.strip().lower()))
-    return await _enrich(recipes, db)
+    return await _enrich(recipes[:limit], db)
 
 
 def _relevance(recipe: Recipe, q: str) -> int:
