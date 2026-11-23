@@ -1,18 +1,20 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
-  View, Text, TextInput, TouchableOpacity, SectionList, Modal,
-  Alert, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
-  FlatList, Image,
+  View, TextInput as RNTextInput, SectionList, Modal, Alert, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, FlatList, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient from '../api/apiClient';
+import { Text, TextInput, Button, Check, Empty, Pressable } from '../ui';
+import { color, space, radius, icon } from '../theme';
 
 type ShoppingItem  = { id: string; name: string; checked: boolean; category: string };
 type PantryItem    = { id: string; name: string };
-type Suggestion    = { id: number; title: string; image_url: string | null; missing_ingredients: string[]; missing_count: number };
+type Suggestion    = { id: number; title: string; image_url: string | null; cuisine?: string | null; missing_ingredients: string[]; missing_count: number; match_percent?: number };
+// An ingredient worth buying: how many recipes it would complete on its own
+type ToBuy         = { name: string; category: string; unlocks: number; closer: number; on_list: boolean; recipes: { id: number; title: string }[] };
 type CanCookItem   = { id: number; title: string; image_url: string | null; ingredient_count: number };
 
 const SHOPPING_KEY = 'shopping_list';
@@ -22,14 +24,44 @@ const DEFAULT_CATEGORIES = ['Produce', 'Dairy & Proteins', 'Pantry'];
 const toTitleCase = (s: string) => s.replace(/\b\w/g, c => c.toUpperCase());
 
 const QUICK_ADD_CATEGORIES = [
-  { label: 'Vegetables', emoji: '🥬', items: ['Carrot', 'Potato', 'Onion', 'Garlic', 'Tomato', 'Spinach', 'Cabbage', 'Broccoli', 'Cucumber', 'Capsicum', 'Celery', 'Mushroom', 'Corn', 'Pumpkin', 'Bean Sprouts'] },
-  { label: 'Proteins',   emoji: '🥩', items: ['Chicken', 'Beef', 'Pork', 'Lamb', 'Egg', 'Tofu', 'Tempeh', 'Tuna', 'Salmon', 'Shrimp', 'Sardine', 'Lentils', 'Chickpeas', 'Black Beans'] },
-  { label: 'Dairy',      emoji: '🥛', items: ['Milk', 'Butter', 'Cheese', 'Cheddar', 'Cream', 'Yoghurt', 'Sour Cream', 'Cream Cheese', 'Coconut Milk', 'Evaporated Milk'] },
-  { label: 'Grains',     emoji: '🌾', items: ['Rice', 'Pasta', 'Bread', 'Flour', 'Oats', 'Noodles', 'Couscous', 'Quinoa', 'Breadcrumbs', 'Cornstarch'] },
-  { label: 'Condiments', emoji: '🫙', items: ['Soy Sauce', 'Oyster Sauce', 'Fish Sauce', 'Chilli Sauce', 'Ketchup', 'Mayonnaise', 'Mustard', 'Vinegar', 'Sesame Oil', 'Honey', 'Sugar', 'Salt', 'Pepper', 'Cumin', 'Turmeric', 'Paprika'] },
+  { label: 'Vegetables', items: ['Carrot', 'Potato', 'Onion', 'Garlic', 'Tomato', 'Spinach', 'Cabbage', 'Broccoli', 'Cucumber', 'Capsicum', 'Celery', 'Mushroom', 'Corn', 'Pumpkin', 'Bean Sprouts'] },
+  { label: 'Proteins',   items: ['Chicken', 'Beef', 'Pork', 'Lamb', 'Egg', 'Tofu', 'Tempeh', 'Tuna', 'Salmon', 'Shrimp', 'Sardine', 'Lentils', 'Chickpeas', 'Black Beans'] },
+  { label: 'Dairy',      items: ['Milk', 'Butter', 'Cheese', 'Cheddar', 'Cream', 'Yoghurt', 'Sour Cream', 'Cream Cheese', 'Coconut Milk', 'Evaporated Milk'] },
+  { label: 'Grains',     items: ['Rice', 'Pasta', 'Bread', 'Flour', 'Oats', 'Noodles', 'Couscous', 'Quinoa', 'Breadcrumbs', 'Cornstarch'] },
+  { label: 'Condiments', items: ['Soy Sauce', 'Oyster Sauce', 'Fish Sauce', 'Chilli Sauce', 'Ketchup', 'Mayonnaise', 'Mustard', 'Vinegar', 'Sesame Oil', 'Honey', 'Sugar', 'Salt', 'Pepper', 'Cumin', 'Turmeric', 'Paprika'] },
 ];
 
-export default function ShoppingListScreen() {
+// Collapsible section card. Defined outside the screen so it keeps its identity
+// between renders; inside, every state change remounted it and snapped the
+// horizontal recipe rows back to the first card.
+function Panel({
+  title, count, sub, expanded, onToggle, right, children,
+}: {
+  title: string; count?: number; sub: string; expanded: boolean; onToggle: () => void;
+  right?: React.ReactNode; children: React.ReactNode;
+}) {
+  return (
+  <View style={{ marginHorizontal: space.l, marginBottom: space.m, borderRadius: radius.card, borderWidth: 1, borderColor: color.hairline, backgroundColor: color.card, overflow: 'hidden' }}>
+    <Pressable
+      onPress={onToggle}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l, paddingVertical: space.m, backgroundColor: pressed ? color.raised : 'transparent' })}
+    >
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+          <Text style={{ fontSize: 17, fontWeight: '600' }}>{title}</Text>
+          {count !== undefined && count > 0 ? <Text mono style={{ fontSize: 13, color: color.textMuted }}>{count}</Text> : null}
+        </View>
+        <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2 }}>{sub}</Text>
+      </View>
+      {right}
+      <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={icon.s} color={color.textMuted} />
+    </Pressable>
+    {expanded && children}
+  </View>
+);
+}
+
+export default function ShoppingListScreen({ navigation }: any) {
   // ── Shopping list ──────────────────────────────────────────
   const [items, setItems]             = useState<ShoppingItem[]>([]);
   const [newItem, setNewItem]         = useState('');
@@ -38,6 +70,8 @@ export default function ShoppingListScreen() {
 
   // ── Pantry ─────────────────────────────────────────────────
   const [pantry, setPantry]               = useState<PantryItem[]>([]);
+  // ids of shopping list items the user already has at home
+  const [haveIds, setHaveIds]             = useState<Set<string>>(new Set());
   const [pantryExpanded, setPantryExpanded] = useState(true);
 
   // ── Ingredient search modal ────────────────────────────────
@@ -45,12 +79,19 @@ export default function ShoppingListScreen() {
   const [searchQuery, setSearchQuery]         = useState('');
   const [searchResults, setSearchResults]     = useState<string[]>([]);
   const [searchLoading, setSearchLoading]     = useState(false);
-  const searchInputRef  = useRef<TextInput>(null);
+  const searchInputRef  = useRef<React.ComponentRef<typeof RNTextInput>>(null);
   const debounceRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Can Cook Now ───────────────────────────────────────────
   const [canCook, setCanCook]               = useState<CanCookItem[]>([]);
+  const listRef = useRef<SectionList<ShoppingItem>>(null);
+  // Summary shown after "Done shopping", with what to restore on Undo
+  const [shopResult, setShopResult] = useState<null | {
+    added: number; alreadyHad: number; canCook: number | null; newlyCookable: number | null;
+    undo: { pantry: PantryItem[]; items: ShoppingItem[] };
+  }>(null);
+  const shopResultTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [canCookLoading, setCanCookLoading] = useState(false);
   const [canCookExpanded, setCanCookExpanded] = useState(true);
 
@@ -59,10 +100,22 @@ export default function ShoppingListScreen() {
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [suggestionsExpanded, setSuggestionsExpanded] = useState(true);
 
+  // ── Ingredients to buy (FR45–FR49) ─────────────────────────
+  const [toBuy, setToBuy]               = useState<ToBuy[]>([]);
+  const [toBuyLoading, setToBuyLoading] = useState(false);
+  const [toBuyExpanded, setToBuyExpanded] = useState(true);
+  const itemsRef = useRef<ShoppingItem[]>([]);
+  itemsRef.current = items;
+
   // ── Quick Add ──────────────────────────────────────────────
   const [quickAddModal, setQuickAddModal]       = useState(false);
   const [quickAddCategory, setQuickAddCategory] = useState(QUICK_ADD_CATEGORIES[0]);
   const [quickAddChecked, setQuickAddChecked]   = useState<Set<string>>(new Set());
+  // "Your usual": frequently used ingredients from the profile (FR18)
+  const [usual, setUsual] = useState<string[]>([]);
+  const quickGroups = usual.length > 0
+    ? [{ label: 'Your usual', items: usual.map(toTitleCase) }, ...QUICK_ADD_CATEGORIES]
+    : QUICK_ADD_CATEGORIES;
 
   // ── Load on focus ──────────────────────────────────────────
   useFocusEffect(
@@ -70,7 +123,9 @@ export default function ShoppingListScreen() {
       Promise.all([
         AsyncStorage.getItem(SHOPPING_KEY),
         AsyncStorage.getItem(PANTRY_KEY),
-      ]).then(([shopRaw, pantryRaw]) => {
+        AsyncStorage.getItem('user_profile'),
+      ]).then(([shopRaw, pantryRaw, profileRaw]) => {
+        setUsual(profileRaw ? (JSON.parse(profileRaw).usual ?? []) : []);
         const loadedItems:  ShoppingItem[] = shopRaw   ? JSON.parse(shopRaw)   : [];
         const loadedPantry: PantryItem[]   = pantryRaw ? JSON.parse(pantryRaw) : [];
         setItems(loadedItems);
@@ -144,26 +199,28 @@ export default function ShoppingListScreen() {
   const removeFromPantry = (id: string) => savePantry(pantry.filter(p => p.id !== id));
 
   const clearPantry = () =>
-    Alert.alert('Clear Pantry', 'Remove all pantry ingredients?', [
+    Alert.alert('Clear pantry', 'Remove every ingredient from your pantry?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: () => savePantry([]) },
     ]);
 
   // ── Can Cook Now ───────────────────────────────────────────
-  const fetchCanCook = async (currentPantry: PantryItem[]) => {
-    if (currentPantry.length < 2) { setCanCook([]); return; }
+  const fetchCanCook = async (currentPantry: PantryItem[]): Promise<CanCookItem[] | null> => {
+    if (currentPantry.length < 2) { setCanCook([]); return []; }
     setCanCookLoading(true);
     try {
       const res = await apiClient.post('/recipes/can-cook', {
         ingredients: currentPantry.map(p => p.name),
       });
       setCanCook(res.data);
-    } catch { setCanCook([]); }
+      return res.data;
+    } catch { setCanCook([]); return null; }
     finally { setCanCookLoading(false); }
   };
 
   // ── Suggestions ────────────────────────────────────────────
   const fetchSuggestions = async (currentPantry: PantryItem[]) => {
+    fetchToBuy(currentPantry);
     if (currentPantry.length < 2) { setSuggestions([]); return; }
     setSuggestionsLoading(true);
     try {
@@ -173,6 +230,21 @@ export default function ShoppingListScreen() {
       setSuggestions(res.data);
     } catch { setSuggestions([]); }
     finally { setSuggestionsLoading(false); }
+  };
+
+  // Ranked by how many recipes each ingredient would unlock; respects the
+  // dietary preferences saved on the server.
+  const fetchToBuy = async (currentPantry: PantryItem[]) => {
+    if (currentPantry.length < 2) { setToBuy([]); return; }
+    setToBuyLoading(true);
+    try {
+      const res = await apiClient.post('/recipes/grocery-suggestions', {
+        ingredients: currentPantry.map(p => p.name),
+        shopping: itemsRef.current.map(i => i.name),
+      });
+      setToBuy(res.data);
+    } catch { setToBuy([]); }
+    finally { setToBuyLoading(false); }
   };
 
   // ── Quick Add helpers ──────────────────────────────────────
@@ -206,12 +278,12 @@ export default function ShoppingListScreen() {
     AsyncStorage.setItem(SHOPPING_KEY, JSON.stringify(updated));
   };
 
-  const addToShoppingList = (ingredientName: string) => {
+  const addToShoppingList = (ingredientName: string, category = 'Produce') => {
     if (items.some(i => i.name.toLowerCase() === ingredientName.toLowerCase())) {
       Alert.alert('Already in list', `"${ingredientName}" is already in your shopping list.`);
       return;
     }
-    saveList([...items, { id: Date.now().toString(), name: ingredientName, checked: false, category: 'Produce' }]);
+    saveList([...items, { id: Date.now().toString(), name: toTitleCase(ingredientName), checked: false, category }]);
   };
 
   const addItem = () => {
@@ -221,14 +293,61 @@ export default function ShoppingListScreen() {
     setNewItem('');
   };
 
-  const toggleItem = (id: string) => {
-    const item = items.find(i => i.id === id);
-    if (!item) return;
-    const nowChecked = !item.checked;
-    saveList(items.map(i => i.id === id ? { ...i, checked: nowChecked } : i));
-    if (nowChecked && !pantry.some(p => p.name.toLowerCase() === item.name.toLowerCase())) {
-      savePantry([...pantry, { id: Date.now().toString(), name: item.name }], true);
+  // A tick means "in my basket". Nothing reaches the pantry until Done shopping,
+  // so ticking and unticking in the store is safe.
+  const toggleItem = (id: string) =>
+    saveList(items.map(i => i.id === id ? { ...i, checked: !i.checked } : i));
+
+  const dismissShopResult = () => {
+    if (shopResultTimer.current) clearTimeout(shopResultTimer.current);
+    setShopResult(null);
+  };
+
+  // Move everything in the basket into the pantry. Unticked items (not bought,
+  // or out of stock) stay on the list for the next trip.
+  const doneShopping = async () => {
+    const bought = items.filter(i => i.checked);
+    if (bought.length === 0) return;
+    const before = { pantry, items };
+    const beforeCookable = new Set(canCook.map(r => r.id));
+
+    const have = new Set(pantry.map(p => p.name.toLowerCase()));
+    const toAdd: PantryItem[] = [];
+    for (const b of bought) {
+      const key = b.name.toLowerCase();
+      if (have.has(key)) continue;
+      have.add(key);
+      toAdd.push({ id: `${Date.now()}-${b.id}`, name: b.name });
     }
+    const nextPantry = [...pantry, ...toAdd];
+
+    saveList(items.filter(i => !i.checked));
+    setPantry(nextPantry);
+    AsyncStorage.setItem(PANTRY_KEY, JSON.stringify(nextPantry));
+    setPantryExpanded(true);
+    setCanCookExpanded(true);
+    listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true });
+
+    fetchSuggestions(nextPantry);
+    const cookable = await fetchCanCook(nextPantry);
+
+    if (shopResultTimer.current) clearTimeout(shopResultTimer.current);
+    setShopResult({
+      added: toAdd.length,
+      alreadyHad: bought.length - toAdd.length,
+      canCook: cookable ? cookable.length : null,
+      newlyCookable: cookable ? cookable.filter(r => !beforeCookable.has(r.id)).length : null,
+      undo: before,
+    });
+    shopResultTimer.current = setTimeout(() => setShopResult(null), 10000);
+  };
+
+  const undoShopping = () => {
+    if (!shopResult) return;
+    const { pantry: p, items: i } = shopResult.undo;
+    dismissShopResult();
+    saveList(i);
+    savePantry(p);
   };
   const removeItem  = (id: string) => saveList(items.filter(i => i.id !== id));
 
@@ -245,550 +364,531 @@ export default function ShoppingListScreen() {
     ]);
 
   const remaining = items.filter(i => !i.checked).length;
+  const inBasket  = items.length - remaining;
+  const haveOnList = items.filter(i => !i.checked && haveIds.has(i.id));
+
+  // Re-check the list against the pantry whenever either changes. Uses the
+  // server's ingredient matching ("2 tbsp oyster sauce" on the list vs
+  // "oyster sauce" at home); falls back to exact names if offline.
+  useEffect(() => {
+    if (items.length === 0 || pantry.length === 0) { setHaveIds(new Set()); return; }
+    const t = setTimeout(async () => {
+      const names = items.map(i => i.name);
+      try {
+        const res = await apiClient.post('/recipes/ingredient-status', {
+          lines: names, pantry: pantry.map(p => p.name), shopping: [],
+        });
+        const status: { at_home: boolean }[] = res.data;
+        setHaveIds(new Set(items.filter((_, idx) => status[idx]?.at_home).map(i => i.id)));
+      } catch {
+        const have = new Set(pantry.map(p => p.name.toLowerCase()));
+        setHaveIds(new Set(items.filter(i => have.has(i.name.toLowerCase())).map(i => i.id)));
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [items, pantry]);
+
+  const removeHaveItems = () => {
+    const drop = new Set(haveOnList.map(i => i.id));
+    saveList(items.filter(i => !drop.has(i.id)));
+  };
   const sections  = [...new Set(items.map(i => i.category))].map(cat => ({
-    title: cat.toUpperCase(),
+    title: cat,
     data:  items.filter(i => i.category === cat),
   }));
 
-  // ── List header (Pantry + Suggestions) ────────────────────
+  const openRecipe = (recipeId: number) => navigation.navigate('RecipeDetail', { recipeId });
+
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
+  const chipStyle = (on = false) => ({
+    height: 32, paddingHorizontal: space.m, borderRadius: 8, justifyContent: 'center' as const,
+    backgroundColor: on ? color.accentTint : color.card,
+    borderWidth: 1, borderColor: on ? color.accent : color.hairlineStrong,
+  });
+
+  // ── List header (pantry + recipe matches) ─────────────────
   const ListHeader = (
     <View>
-      {/* ── My Pantry ───────────────────────────────────────── */}
-      <View style={{ marginHorizontal: 16, marginBottom: 14, borderRadius: 16, borderWidth: 1, borderColor: '#e5e7eb', backgroundColor: '#f9fafb', overflow: 'hidden' }}>
-        <TouchableOpacity
-          onPress={() => setPantryExpanded(e => !e)}
-          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12 }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ fontSize: 18 }}>🥡</Text>
-            <View>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: '#111827' }}>My Pantry</Text>
-              <Text style={{ fontSize: 11, color: '#9ca3af', marginTop: 1 }}>
-                {pantry.length === 0
-                  ? 'Add ingredients you have at home'
-                  : `${pantry.length} ingredient${pantry.length !== 1 ? 's' : ''} at home`}
-              </Text>
+      {/* Pantry */}
+      <Panel
+        title="At home"
+        count={pantry.length}
+        sub={pantry.length === 0 ? 'Add what’s in your kitchen to see what you can cook' : 'Your pantry, used to match recipes'}
+        expanded={pantryExpanded}
+        onToggle={() => setPantryExpanded(e => !e)}
+        right={pantry.length > 0 ? (
+          <Pressable onPress={clearPantry} hitSlop={8}>
+            <Text style={{ fontSize: 13, color: color.negative }}>Clear</Text>
+          </Pressable>
+        ) : null}
+      >
+        <View style={{ paddingHorizontal: space.l, paddingBottom: space.l }}>
+          {pantry.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginBottom: space.m }}>
+              {pantry.map(p => (
+                <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 32, backgroundColor: color.raised, borderRadius: 8, paddingLeft: space.m, paddingRight: space.xs }}>
+                  <Text style={{ fontSize: 14 }}>{toTitleCase(p.name)}</Text>
+                  <Pressable onPress={() => removeFromPantry(p.id)} hitSlop={8} accessibilityLabel={`Remove ${p.name}`} style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="close" size={14} color={color.textMuted} />
+                  </Pressable>
+                </View>
+              ))}
             </View>
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            {pantry.length > 0 && (
-              <TouchableOpacity onPress={clearPantry} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Text style={{ fontSize: 11, color: '#ef4444', fontWeight: '600' }}>Clear all</Text>
-              </TouchableOpacity>
-            )}
-            <Ionicons name={pantryExpanded ? 'chevron-up' : 'chevron-down'} size={18} color="#9ca3af" />
-          </View>
-        </TouchableOpacity>
+          )}
 
-        {pantryExpanded && (
-          <View style={{ paddingHorizontal: 14, paddingBottom: 14 }}>
-            {/* Ingredient chips */}
-            {pantry.length > 0 && (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                {pantry.map(p => (
-                  <View
-                    key={p.id}
-                    style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: '#d1d5db', borderRadius: 20, paddingLeft: 12, paddingRight: 6, paddingVertical: 6 }}
-                  >
-                    <Text style={{ fontSize: 13, color: '#374151', fontWeight: '500', marginRight: 4 }}>{toTitleCase(p.name)}</Text>
-                    <TouchableOpacity onPress={() => removeFromPantry(p.id)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                      <Ionicons name="close-circle" size={16} color="#9ca3af" />
-                    </TouchableOpacity>
-                  </View>
-                ))}
-              </View>
-            )}
+          <Pressable
+            onPress={openSearchModal}
+            style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.s, height: 44, borderRadius: radius.control, paddingHorizontal: space.m, backgroundColor: pressed ? color.sunken : color.raised })}
+          >
+            <Ionicons name="search-outline" size={icon.s} color={color.textMuted} />
+            <Text style={{ fontSize: 15, color: color.textMuted, flex: 1 }}>Add an ingredient</Text>
+          </Pressable>
 
-            {/* Search-to-add button */}
-            <TouchableOpacity
-              onPress={openSearchModal}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: '#fff' }}
-            >
-              <Ionicons name="search-outline" size={15} color="#9ca3af" />
-              <Text style={{ fontSize: 13, color: '#9ca3af', flex: 1 }}>Search ingredient to add…</Text>
-              <Ionicons name="chevron-forward" size={14} color="#d1d5db" />
-            </TouchableOpacity>
+          <Text style={{ fontSize: 13, color: color.textMuted, marginTop: space.l, marginBottom: space.s }}>Quick add</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
+            {quickGroups.map(cat => (
+              <Pressable key={cat.label} onPress={() => openQuickAdd(cat)} style={chipStyle()}>
+                <Text style={{ fontSize: 14, color: color.textSecondary }}>{cat.label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      </Panel>
 
-            {/* Quick Add category chips */}
-            <Text style={{ fontSize: 10, fontWeight: '700', color: '#9ca3af', letterSpacing: 0.5, marginTop: 12, marginBottom: 6 }}>QUICK ADD BY CATEGORY</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -2 }}>
-              <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 2 }}>
-                {QUICK_ADD_CATEGORIES.map(cat => (
-                  <TouchableOpacity
-                    key={cat.label}
-                    onPress={() => openQuickAdd(cat)}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb' }}
-                  >
-                    <Text style={{ fontSize: 14 }}>{cat.emoji}</Text>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#374151' }}>{cat.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </ScrollView>
-          </View>
-        )}
-      </View>
-
-      {/* ── Ready to Cook Now ───────────────────────────────── */}
+      {/* Can Cook Now */}
       {(canCookLoading || canCook.length > 0) && (
-        <View style={{ marginHorizontal: 16, marginBottom: 14, borderRadius: 16, borderWidth: 1, borderColor: '#bbf7d0', backgroundColor: '#f0fdf4', overflow: 'hidden' }}>
-          <TouchableOpacity
-            onPress={() => setCanCookExpanded(e => !e)}
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12 }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ fontSize: 18 }}>✅</Text>
-              <View>
-                <Text style={{ fontSize: 14, fontWeight: '800', color: '#111827' }}>Ready to Cook Now</Text>
-                <Text style={{ fontSize: 11, color: '#9ca3af', marginTop: 1 }}>
-                  {canCookLoading
-                    ? 'Scanning your pantry…'
-                    : `${canCook.length} recipe${canCook.length !== 1 ? 's' : ''} — you have all the ingredients`}
-                </Text>
-              </View>
+        <Panel
+          title="Can cook now"
+          count={canCookLoading ? undefined : canCook.length}
+          sub={canCookLoading ? 'Checking your pantry' : 'You have every ingredient'}
+          expanded={canCookExpanded}
+          onToggle={() => setCanCookExpanded(e => !e)}
+        >
+          {canCookLoading ? (
+            <View style={{ paddingVertical: space.xxl, alignItems: 'center' }}>
+              <ActivityIndicator color={color.textMuted} />
             </View>
-            <Ionicons name={canCookExpanded ? 'chevron-up' : 'chevron-down'} size={18} color="#9ca3af" />
-          </TouchableOpacity>
-
-          {canCookExpanded && (
-            canCookLoading ? (
-              <View style={{ paddingVertical: 24, alignItems: 'center' }}>
-                <ActivityIndicator color="#22c55e" />
-              </View>
-            ) : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                decelerationRate="normal"
-                nestedScrollEnabled
-                contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}
-              >
-                {canCook.map(item => (
-                  <View
-                    key={item.id}
-                    style={{ width: 180, backgroundColor: '#fff', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#bbf7d0' }}
-                  >
-                    <Image
-                      source={{ uri: item.image_url || 'https://placehold.co/300x200/22c55e/white?text=Recipe' }}
-                      style={{ width: '100%', height: 100 }}
-                      resizeMode="cover"
-                    />
-                    <View style={{ padding: 10 }}>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#111827', marginBottom: 6 }} numberOfLines={2}>
-                        {item.title}
-                      </Text>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#22c55e' }} />
-                        <Text style={{ fontSize: 10, color: '#16a34a', fontWeight: '600' }}>
-                          All {item.ingredient_count} ingredients ready
-                        </Text>
-                      </View>
-                    </View>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
+              {canCook.map(item => (
+                <Pressable
+                  key={item.id}
+                  onPress={() => openRecipe(item.id)}
+                  accessibilityLabel={`Open ${item.title}`}
+                  style={({ pressed }) => ({ width: 160, opacity: pressed ? 0.8 : 1 })}
+                >
+                  <View style={{ borderRadius: 10, overflow: 'hidden', backgroundColor: color.raised }}>
+                    {item.image_url
+                      ? <Image source={{ uri: item.image_url }} style={{ width: 160, aspectRatio: 4 / 3 }} resizeMode="cover" />
+                      : <View style={{ width: 160, aspectRatio: 4 / 3 }} />}
                   </View>
-                ))}
-              </ScrollView>
-            )
+                  <Text style={{ fontSize: 14, lineHeight: 20, fontWeight: '500', marginTop: space.s }} numberOfLines={2}>{item.title}</Text>
+                  <Text mono style={{ fontSize: 12, color: color.positive, marginTop: 2 }}>
+                    All {item.ingredient_count} at home
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           )}
-        </View>
+        </Panel>
       )}
 
-      {/* ── Almost Ready to Cook ────────────────────────────── */}
+      {/* Almost ready */}
       {(suggestionsLoading || suggestions.length > 0) && (
-        <View style={{ marginHorizontal: 16, marginBottom: 14, borderRadius: 16, borderWidth: 1, borderColor: '#fed7aa', backgroundColor: '#fff7ed', overflow: 'hidden' }}>
-          <TouchableOpacity
-            onPress={() => setSuggestionsExpanded(e => !e)}
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12 }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ fontSize: 18 }}>✨</Text>
-              <View>
-                <Text style={{ fontSize: 14, fontWeight: '800', color: '#111827' }}>Almost Ready to Cook</Text>
-                <Text style={{ fontSize: 11, color: '#9ca3af', marginTop: 1 }}>
-                  {suggestionsLoading
-                    ? 'Scanning recipes…'
-                    : `${suggestions.length} recipe${suggestions.length !== 1 ? 's' : ''} — just grab 1–3 more ingredients`}
-                </Text>
-              </View>
+        <Panel
+          title="Almost ready"
+          count={suggestionsLoading ? undefined : suggestions.length}
+          sub={suggestionsLoading ? 'Checking recipes' : 'One to three ingredients short'}
+          expanded={suggestionsExpanded}
+          onToggle={() => setSuggestionsExpanded(e => !e)}
+        >
+          {suggestionsLoading ? (
+            <View style={{ paddingVertical: space.xxl, alignItems: 'center' }}>
+              <ActivityIndicator color={color.textMuted} />
             </View>
-            <Ionicons name={suggestionsExpanded ? 'chevron-up' : 'chevron-down'} size={18} color="#9ca3af" />
-          </TouchableOpacity>
-
-          {suggestionsExpanded && (
-            suggestionsLoading ? (
-              <View style={{ paddingVertical: 24, alignItems: 'center' }}>
-                <ActivityIndicator color="#FE6B36" />
-              </View>
-            ) : (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                decelerationRate="normal"
-                nestedScrollEnabled
-                contentContainerStyle={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}
-              >
-                {suggestions.map(s => (
-                  <View
-                    key={s.id}
-                    style={{ width: 210, backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#ffe4cc' }}
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
+              {suggestions.map(s => (
+                <View key={s.id} style={{ width: 220, borderRadius: radius.control, padding: space.m, backgroundColor: color.bg, borderWidth: 1, borderColor: color.hairline }}>
+                  <Pressable
+                    onPress={() => openRecipe(s.id)}
+                    accessibilityLabel={`Open ${s.title}`}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1, marginBottom: space.s })}
                   >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-                      <View style={{
-                        backgroundColor: s.missing_count === 1 ? '#dcfce7' : s.missing_count === 2 ? '#fef9c3' : '#fee2e2',
-                        borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3,
-                      }}>
-                        <Text style={{
-                          fontSize: 10, fontWeight: '700',
-                          color: s.missing_count === 1 ? '#16a34a' : s.missing_count === 2 ? '#ca8a04' : '#dc2626',
-                        }}>
-                          {s.missing_count} missing
-                        </Text>
-                      </View>
+                    <Text mono style={{ fontSize: 12, color: color.textSecondary }}>
+                      {s.missing_count} missing{s.match_percent != null ? ` · ${s.match_percent}% at home` : ''}{s.cuisine ? ` · ${s.cuisine}` : ''}
+                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.xs, marginTop: space.xs }}>
+                      <Text style={{ flex: 1, fontSize: 15, lineHeight: 20, fontWeight: '500' }} numberOfLines={2}>{s.title}</Text>
+                      <Ionicons name="chevron-forward" size={icon.s} color={color.textMuted} style={{ marginTop: 2 }} />
                     </View>
-
-                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#111827', marginBottom: 10 }} numberOfLines={2}>
-                      {s.title}
-                    </Text>
-
-                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#9ca3af', marginBottom: 6, letterSpacing: 0.5 }}>
-                      ADD TO YOUR LIST:
-                    </Text>
-
-                    {s.missing_ingredients.map((ing, idx) => {
-                      const inList   = items.some(i => i.name.toLowerCase() === ing.toLowerCase());
-                      const inPantry = pantry.some(p => p.name.toLowerCase() === ing.toLowerCase());
-                      const done     = inList || inPantry;
-                      return (
-                        <TouchableOpacity
-                          key={idx}
-                          onPress={() => addToShoppingList(ing)}
-                          disabled={done}
-                          style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: 1, borderTopColor: '#f3f4f6' }}
-                        >
-                          <Text style={{ fontSize: 12, color: done ? '#9ca3af' : '#374151', flex: 1 }} numberOfLines={1}>{toTitleCase(ing)}</Text>
-                          <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: done ? '#d1fae5' : '#FE6B36', alignItems: 'center', justifyContent: 'center', marginLeft: 6 }}>
-                            <Ionicons name={done ? 'checkmark' : 'add'} size={14} color="white" />
+                  </Pressable>
+                  {s.missing_ingredients.map((ing, idx) => {
+                    const inList   = items.some(i => i.name.toLowerCase() === ing.toLowerCase());
+                    const inPantry = pantry.some(p => p.name.toLowerCase() === ing.toLowerCase());
+                    const done     = inList || inPantry;
+                    return (
+                      <Pressable
+                        key={idx}
+                        onPress={() => addToShoppingList(ing)}
+                        disabled={done}
+                        accessibilityLabel={done ? `${ing} already added` : `Add ${ing} to shopping list`}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 40, borderTopWidth: 1, borderTopColor: color.hairline }}
+                      >
+                        <Text style={{ flex: 1, fontSize: 14, color: done ? color.textMuted : color.text }} numberOfLines={1}>{toTitleCase(ing)}</Text>
+                        {done ? (
+                          <Text style={{ fontSize: 12, color: color.textMuted }}>{inPantry ? 'At home' : 'On list'}</Text>
+                        ) : (
+                          <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: color.accentTint, alignItems: 'center', justifyContent: 'center' }}>
+                            <Ionicons name="add" size={icon.s} color={color.accent} />
                           </View>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                ))}
-              </ScrollView>
-            )
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </ScrollView>
           )}
+        </Panel>
+      )}
+
+      {/* Nothing matches the pantry (FR44) */}
+      {pantry.length >= 2 && !canCookLoading && !suggestionsLoading && canCook.length === 0 && suggestions.length === 0 && (
+        <View style={{ marginHorizontal: space.l, marginBottom: space.m, padding: space.l, borderRadius: radius.card, borderWidth: 1, borderColor: color.hairline, backgroundColor: color.card }}>
+          <Text style={{ fontSize: 15, fontWeight: '500' }}>No recipes match your pantry yet</Text>
+          <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2 }}>Add a few more ingredients, or buy one from the list below</Text>
         </View>
       )}
 
-      {/* ── Shopping list divider ────────────────────────────── */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 4 }}>
-        <Text style={{ fontSize: 13, fontWeight: '700', color: '#9ca3af', letterSpacing: 1 }}>SHOPPING LIST</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text style={{ fontSize: 12, color: '#9ca3af' }}>{remaining} item{remaining !== 1 ? 's' : ''} remaining</Text>
-          <TouchableOpacity onPress={clearAll} disabled={items.length === 0}>
-            <Text style={{ fontSize: 12, fontWeight: '600', color: items.length === 0 ? '#d1d5db' : '#ef4444' }}>Clear all</Text>
-          </TouchableOpacity>
+      {/* Ingredients to buy */}
+      {pantry.length >= 2 && (
+        <Panel
+          title="Ingredients to buy"
+          count={toBuyLoading ? undefined : toBuy.length}
+          sub={toBuyLoading ? 'Checking recipes' : 'Ranked by how many recipes each one unlocks'}
+          expanded={toBuyExpanded}
+          onToggle={() => setToBuyExpanded(e => !e)}
+        >
+          {toBuyLoading ? (
+            <View style={{ paddingVertical: space.xxl, alignItems: 'center' }}>
+              <ActivityIndicator color={color.textMuted} />
+            </View>
+          ) : toBuy.length === 0 ? (
+            <Text style={{ fontSize: 14, color: color.textMuted, paddingHorizontal: space.l, paddingBottom: space.l }}>
+              No ingredient would unlock a new recipe yet. Add more to your pantry.
+            </Text>
+          ) : (
+            <View style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+              {toBuy.map(g => {
+                const onList = g.on_list || items.some(i => i.name.toLowerCase() === g.name.toLowerCase());
+                return (
+                  <View key={g.name} style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 56, paddingVertical: space.s, borderTopWidth: 1, borderTopColor: color.hairline }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '500' }} numberOfLines={1}>{toTitleCase(g.name)}</Text>
+                      <Text style={{ fontSize: 12, color: color.textMuted, marginTop: 2 }} numberOfLines={1}>
+                        {g.category}
+                        {g.unlocks > 0
+                          ? ` · unlocks ${g.unlocks} recipe${g.unlocks > 1 ? 's' : ''}`
+                          : ` · ${g.closer} recipes one step closer`}
+                        {g.recipes.length > 0 ? ` · ${g.recipes[0].title}` : ''}
+                      </Text>
+                    </View>
+                    {onList ? (
+                      <Text style={{ fontSize: 12, color: color.textMuted }}>On list</Text>
+                    ) : (
+                      <Pressable
+                        onPress={() => addToShoppingList(g.name, g.category)}
+                        accessibilityLabel={`Add ${g.name} to shopping list`}
+                        hitSlop={6}
+                        style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: color.accentTint, alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <Ionicons name="add" size={icon.s} color={color.accent} />
+                      </Pressable>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </Panel>
+      )}
+
+      {haveOnList.length > 0 && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginHorizontal: space.l, marginTop: space.xl, padding: space.m, borderRadius: radius.control, backgroundColor: color.positiveTint }}>
+          <Ionicons name="home-outline" size={icon.m} color={color.positive} />
+          <Text style={{ flex: 1, fontSize: 14, color: color.text }}>
+            <Text mono style={{ fontSize: 14, fontWeight: '500' }}>{haveOnList.length}</Text>
+            {haveOnList.length === 1 ? ' item on your list is' : ' items on your list are'} already at home
+          </Text>
+          <Pressable onPress={removeHaveItems} hitSlop={8}>
+            <Text style={{ fontSize: 14, fontWeight: '500', color: color.positive }}>Remove</Text>
+          </Pressable>
         </View>
+      )}
+
+      {/* Shopping list heading */}
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: space.l, marginTop: space.xxl }}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+          <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600' }}>Shopping list</Text>
+          <Text mono style={{ fontSize: 13, color: color.textMuted }}>
+            {remaining} to buy{inBasket > 0 ? ` · ${inBasket} in basket` : ''}
+          </Text>
+        </View>
+        <Pressable onPress={clearAll} disabled={items.length === 0} hitSlop={8}>
+          <Text style={{ fontSize: 13, color: items.length === 0 ? color.textDisabled : color.negative }}>Clear all</Text>
+        </Pressable>
       </View>
     </View>
   );
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#fff' }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={80}>
 
-        {/* ── Header ──────────────────────────────────────────── */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 }}>
-          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#FE6B3620', alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="person" size={18} color="#FE6B36" />
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <View style={{ width: 28, height: 28, backgroundColor: '#FE6B36', borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginRight: 6 }}>
-              <Text style={{ color: 'white', fontWeight: '900', fontSize: 14 }}>R</Text>
-            </View>
-            <Text style={{ fontSize: 16, fontWeight: '800', color: '#111827' }}>ReciLink</Text>
-          </View>
-          <TouchableOpacity style={{ padding: 4 }}>
-            <Ionicons name="notifications-outline" size={22} color="#374151" />
-          </TouchableOpacity>
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.l }}>
+          <Text style={{ fontSize: 28, lineHeight: 34, fontWeight: '500' }}>Pantry</Text>
+          <Text style={{ fontSize: 13, color: color.textSecondary, marginTop: 2 }}>What you have, what you can cook and what to buy</Text>
         </View>
 
-        {/* ── Title row ───────────────────────────────────────── */}
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: 16, marginBottom: 16 }}>
-          <View>
-            <Text style={{ fontSize: 26, fontWeight: '800', color: '#111827', lineHeight: 32, margin: 5 }}>My Shopping List</Text>
-            {/* <Text style={{ fontSize: 26, fontWeight: '800', color: '#111827' }}>List</Text> */}
-          </View>
-          {/* <TouchableOpacity onPress={clearCompleted}>
-            <Text style={{ fontSize: 13, color: '#FE6B36', fontWeight: '600' }}>Clear completed</Text>
-          </TouchableOpacity> */}
-        </View>
-
-        {/* ── Main list ───────────────────────────────────────── */}
         <SectionList
+          ref={listRef}
           sections={sections}
           keyExtractor={item => item.id}
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: 16 }}
+          contentContainerStyle={{ paddingBottom: space.l }}
           ListHeaderComponent={ListHeader}
-          ListEmptyComponent={
-            <View style={{ alignItems: 'center', paddingTop: 40, paddingBottom: 20 }}>
-              <Ionicons name="cart-outline" size={40} color="#e5e7eb" />
-              <Text style={{ color: '#9ca3af', marginTop: 10, fontSize: 14 }}>Shopping list is empty</Text>
-              <Text style={{ color: '#d1d5db', fontSize: 12, marginTop: 4 }}>Add items below to get started</Text>
-            </View>
-          }
+          ListEmptyComponent={<Empty icon="basket-outline" title="Your shopping list is empty" body="Add items below or from a recipe’s ingredients" />}
           renderSectionHeader={({ section }) => (
-            <Text style={{ fontSize: 11, fontWeight: '700', color: '#9ca3af', letterSpacing: 1, marginTop: 16, marginBottom: 6, paddingHorizontal: 16 }}>
+            <Text style={{ fontSize: 13, color: color.textMuted, marginTop: space.l, marginBottom: space.xs, paddingHorizontal: space.l }}>
               {section.title}
             </Text>
           )}
+          stickySectionHeadersEnabled={false}
           renderItem={({ item }) => (
-            <TouchableOpacity
+            <Pressable
               onPress={() => toggleItem(item.id)}
-              style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 13, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: '#f9fafb' }}
+              style={({ pressed }) => ({
+                flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48,
+                paddingLeft: space.l, paddingRight: space.xs, backgroundColor: pressed ? color.raised : 'transparent',
+              })}
             >
-              <View style={{
-                width: 22, height: 22, borderRadius: 11,
-                borderWidth: 2, borderColor: item.checked ? '#FE6B36' : '#d1d5db',
-                backgroundColor: item.checked ? '#FE6B36' : 'transparent',
-                alignItems: 'center', justifyContent: 'center', marginRight: 14,
-              }}>
-                {item.checked && <Ionicons name="checkmark" size={13} color="white" />}
-              </View>
-              <Text style={{ flex: 1, fontSize: 15, color: item.checked ? '#9ca3af' : '#111827', textDecorationLine: item.checked ? 'line-through' : 'none',textTransform: 'capitalize' }}>
-                {item.name}
+              <Check on={item.checked} />
+              <Text style={{ flex: 1, fontSize: 15, color: item.checked || haveIds.has(item.id) ? color.textMuted : color.text, textDecorationLine: item.checked ? 'line-through' : 'none' }}>
+                {cap(item.name)}
               </Text>
-              <TouchableOpacity onPress={() => removeItem(item.id)} style={{ padding: 4 }}>
-                <Ionicons name="close" size={16} color="#d1d5db" />
-              </TouchableOpacity>
-            </TouchableOpacity>
+              {!item.checked && haveIds.has(item.id) && (
+                <Text style={{ fontSize: 12, color: color.positive }}>At home</Text>
+              )}
+              <Pressable onPress={() => removeItem(item.id)} accessibilityLabel={`Remove ${item.name}`} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="close" size={icon.s} color={color.textMuted} />
+              </Pressable>
+            </Pressable>
           )}
         />
 
-        {/* ── Add to shopping list ────────────────────────────── */}
-        <View style={{ borderTopWidth: 1, borderTopColor: '#f3f4f6', paddingHorizontal: 16, paddingVertical: 12 }}>
-          <TouchableOpacity
-            onPress={() => setShowCatPicker(!showCatPicker)}
-            style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}
-          >
-            <Text style={{ fontSize: 12, color: '#9ca3af', marginRight: 4 }}>Category:</Text>
-            <Text style={{ fontSize: 12, color: '#FE6B36', fontWeight: '600' }}>{newCategory}</Text>
-            <Ionicons name="chevron-down" size={12} color="#FE6B36" style={{ marginLeft: 2 }} />
-          </TouchableOpacity>
+        {/* After shopping: what changed, with undo */}
+        {shopResult && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginHorizontal: space.l, marginBottom: space.s, padding: space.m, borderRadius: radius.control, backgroundColor: color.text }}>
+            <Ionicons name="checkmark-circle" size={icon.m} color={color.onAccent} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontWeight: '500', color: color.onAccent }}>
+                {shopResult.added > 0
+                  ? `Added ${shopResult.added} ${shopResult.added === 1 ? 'item' : 'items'} to your pantry`
+                  : 'Everything was already at home'}
+              </Text>
+              {shopResult.canCook !== null && (
+                <Text style={{ fontSize: 13, color: color.onAccent, opacity: 0.8, marginTop: 2 }}>
+                  {shopResult.canCook === 0
+                    ? 'Nothing fully cookable yet. Check Almost ready above'
+                    : `You can cook ${shopResult.canCook} ${shopResult.canCook === 1 ? 'recipe' : 'recipes'} now${shopResult.newlyCookable ? `, ${shopResult.newlyCookable} new` : ''}`}
+                </Text>
+              )}
+            </View>
+            <Pressable onPress={undoShopping} hitSlop={8} accessibilityLabel="Undo">
+              <Text style={{ fontSize: 14, fontWeight: '600', color: color.ember }}>Undo</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* While shopping: move what's in the basket into the pantry */}
+        {inBasket > 0 && !shopResult && (
+          <View style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+            <Button
+              title={`Done shopping · add ${inBasket} to pantry`}
+              icon="bag-check-outline"
+              onPress={doneShopping}
+            />
+          </View>
+        )}
+
+        {/* Add to shopping list */}
+        <View style={{ borderTopWidth: 1, borderTopColor: color.hairline, backgroundColor: color.card, paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.m }}>
+          <Pressable onPress={() => setShowCatPicker(!showCatPicker)} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, height: 32, alignSelf: 'flex-start' }}>
+            <Text style={{ fontSize: 13, color: color.textMuted }}>Category</Text>
+            <Text style={{ fontSize: 13, fontWeight: '500', color: color.text }}>{newCategory}</Text>
+            <Ionicons name={showCatPicker ? 'chevron-up' : 'chevron-down'} size={12} color={color.textMuted} />
+          </Pressable>
 
           {showCatPicker && (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginBottom: space.s }}>
               {DEFAULT_CATEGORIES.map(cat => (
-                <TouchableOpacity
-                  key={cat}
-                  onPress={() => { setNewCategory(cat); setShowCatPicker(false); }}
-                  style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: newCategory === cat ? '#FE6B36' : '#f3f4f6' }}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: '600', color: newCategory === cat ? 'white' : '#374151' }}>{cat}</Text>
-                </TouchableOpacity>
+                <Pressable key={cat} onPress={() => { setNewCategory(cat); setShowCatPicker(false); }} style={chipStyle(newCategory === cat)}>
+                  <Text style={{ fontSize: 14, color: newCategory === cat ? color.accent : color.textSecondary }}>{cat}</Text>
+                </Pressable>
               ))}
             </View>
           )}
 
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
             <TextInput
               value={newItem}
               onChangeText={setNewItem}
               onSubmitEditing={addItem}
-              placeholder="Add to shopping list…"
-              placeholderTextColor="#9ca3af"
+              placeholder="Add an item"
               returnKeyType="done"
-              style={{ flex: 1, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#111827', marginRight: 10 }}
+              style={{ flex: 1, height: 44, backgroundColor: color.raised, borderRadius: radius.control, paddingHorizontal: space.m, fontSize: 15 }}
             />
-            <TouchableOpacity
+            <Pressable
               onPress={addItem}
-              style={{ width: 46, height: 46, borderRadius: 12, backgroundColor: '#FE6B36', alignItems: 'center', justifyContent: 'center' }}
+              accessibilityLabel="Add item"
+              style={({ pressed }) => ({ width: 44, height: 44, borderRadius: radius.control, backgroundColor: pressed ? color.accentPressed : color.accent, alignItems: 'center', justifyContent: 'center' })}
             >
-              <Ionicons name="add" size={24} color="white" />
-            </TouchableOpacity>
+              <Ionicons name="add" size={icon.l} color={color.onAccent} />
+            </Pressable>
           </View>
         </View>
 
       </KeyboardAvoidingView>
 
-      {/* ── Quick Add Modal ──────────────────────────────────── */}
-      <Modal
-        visible={quickAddModal}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setQuickAddModal(false)}
-      >
-        <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#fff' }}>
-          {/* Header */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' }}>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: '#111827' }}>{quickAddCategory.emoji} {quickAddCategory.label}</Text>
-            <TouchableOpacity onPress={() => setQuickAddModal(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Ionicons name="close" size={22} color="#374151" />
-            </TouchableOpacity>
+      {/* Quick add */}
+      <Modal visible={quickAddModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setQuickAddModal(false)}>
+        <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: color.bg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingHorizontal: space.l, borderBottomWidth: 1, borderBottomColor: color.hairline }}>
+            <Text style={{ fontSize: 17, fontWeight: '600' }}>Quick add</Text>
+            <Pressable onPress={() => setQuickAddModal(false)} hitSlop={8} accessibilityLabel="Close">
+              <Ionicons name="close" size={icon.l} color={color.textSecondary} />
+            </Pressable>
           </View>
 
-          <Text style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 8, fontSize: 13, color: '#9ca3af' }}>
+          <Text style={{ paddingHorizontal: space.l, paddingTop: space.l, paddingBottom: space.m, fontSize: 15, color: color.textSecondary }}>
             Tick what you already have at home
           </Text>
 
-          {/* Category tab row */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 48 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8, alignItems: 'center' }}>
-            {QUICK_ADD_CATEGORIES.map(cat => (
-              <TouchableOpacity
-                key={cat.label}
-                onPress={() => { setQuickAddCategory(cat); setQuickAddChecked(new Set()); }}
-                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, backgroundColor: quickAddCategory.label === cat.label ? '#FE6B36' : '#f3f4f6' }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '600', color: quickAddCategory.label === cat.label ? '#fff' : '#374151' }}>{cat.emoji} {cat.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space.l, gap: space.s }}>
+              {quickGroups.map(cat => {
+                const on = quickAddCategory.label === cat.label;
+                return (
+                  <Pressable key={cat.label} onPress={() => { setQuickAddCategory(cat); setQuickAddChecked(new Set()); }} style={chipStyle(on)}>
+                    <Text style={{ fontSize: 14, color: on ? color.accent : color.textSecondary }}>{cat.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
 
-          {/* Ingredient checklist */}
           <FlatList
             data={quickAddCategory.items}
             keyExtractor={item => item}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 100 }}
-            ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: '#f3f4f6' }} />}
-            renderItem={({ item }) => {
+            contentContainerStyle={{ paddingTop: space.s, paddingBottom: space.l }}
+            renderItem={({ item, index }) => {
               const inPantry  = pantry.some(p => p.name.toLowerCase() === item.toLowerCase());
               const isChecked = quickAddChecked.has(item);
               return (
-                <TouchableOpacity
+                <Pressable
                   onPress={() => !inPantry && toggleQuickAddItem(item)}
                   disabled={inPantry}
-                  style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, justifyContent: 'space-between' }}
+                  style={({ pressed }) => ({
+                    flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 48, paddingHorizontal: space.l,
+                    borderTopWidth: index === 0 ? 0 : 1, borderTopColor: color.hairline,
+                    backgroundColor: pressed ? color.raised : 'transparent',
+                  })}
                 >
-                  <Text style={{ fontSize: 15, color: inPantry ? '#9ca3af' : '#111827', fontWeight: '500' }}>{item}</Text>
-                  {inPantry ? (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <Ionicons name="checkmark-circle" size={20} color="#22c55e" />
-                      <Text style={{ fontSize: 12, color: '#22c55e', fontWeight: '600' }}>In pantry</Text>
-                    </View>
-                  ) : (
-                    <View style={{
-                      width: 24, height: 24, borderRadius: 6, borderWidth: 2,
-                      borderColor: isChecked ? '#FE6B36' : '#d1d5db',
-                      backgroundColor: isChecked ? '#FE6B36' : 'transparent',
-                      alignItems: 'center', justifyContent: 'center',
-                    }}>
-                      {isChecked && <Ionicons name="checkmark" size={14} color="white" />}
-                    </View>
-                  )}
-                </TouchableOpacity>
+                  {inPantry ? <Ionicons name="checkmark" size={18} color={color.positive} style={{ width: 20 }} /> : <Check on={isChecked} />}
+                  <Text style={{ flex: 1, fontSize: 15, color: inPantry ? color.textMuted : color.text }}>{item}</Text>
+                  {inPantry && <Text style={{ fontSize: 13, color: color.positive }}>At home</Text>}
+                </Pressable>
               );
             }}
           />
 
-          {/* Add button */}
-          <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 16, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f3f4f6' }}>
-            <TouchableOpacity
-              onPress={confirmQuickAdd}
+          <View style={{ padding: space.l, borderTopWidth: 1, borderTopColor: color.hairline, backgroundColor: color.card }}>
+            <Button
+              title={quickAddChecked.size === 0 ? 'Tick ingredients to add' : `Add ${quickAddChecked.size} to pantry`}
               disabled={quickAddChecked.size === 0}
-              style={{ backgroundColor: quickAddChecked.size === 0 ? '#e5e7eb' : '#FE6B36', borderRadius: 14, paddingVertical: 15, alignItems: 'center' }}
-            >
-              <Text style={{ fontSize: 15, fontWeight: '700', color: quickAddChecked.size === 0 ? '#9ca3af' : '#fff' }}>
-                {quickAddChecked.size === 0 ? 'Select ingredients' : `Add ${quickAddChecked.size} to Pantry`}
-              </Text>
-            </TouchableOpacity>
+              onPress={confirmQuickAdd}
+            />
           </View>
         </SafeAreaView>
       </Modal>
 
-      {/* ── Ingredient Search Modal ──────────────────────────── */}
-      <Modal
-        visible={searchModal}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={closeSearchModal}
-      >
-        <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#fff' }}>
-          {/* Modal header */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' }}>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: '#111827', margin:10}}>Add to Pantry</Text>
-            <TouchableOpacity onPress={closeSearchModal} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Ionicons name="close" size={22} color="#374151" />
-            </TouchableOpacity>
+      {/* Ingredient search */}
+      <Modal visible={searchModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={closeSearchModal}>
+        <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingHorizontal: space.l, borderBottomWidth: 1, borderBottomColor: color.hairline }}>
+            <Text style={{ fontSize: 17, fontWeight: '600' }}>Add to pantry</Text>
+            <Pressable onPress={closeSearchModal} hitSlop={8} accessibilityLabel="Close">
+              <Ionicons name="close" size={icon.l} color={color.textSecondary} />
+            </Pressable>
           </View>
 
-          {/* Search input */}
-          <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f3f4f6', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
-              <Ionicons name="search-outline" size={18} color="#9ca3af" />
+          <View style={{ padding: space.l }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, height: 44, backgroundColor: color.raised, borderRadius: radius.control, paddingHorizontal: space.m }}>
+              <Ionicons name="search-outline" size={18} color={color.textMuted} />
               <TextInput
                 ref={searchInputRef}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Type an ingredient name…"
-                placeholderTextColor="#9ca3af"
+                placeholder="Ingredient, in English or Malay"
                 autoCapitalize="none"
                 autoCorrect={false}
-                style={{ flex: 1, fontSize: 15, color: '#111827' }}
+                style={{ flex: 1, fontSize: 15, height: 44 }}
               />
               {searchQuery.length > 0 && (
-                <TouchableOpacity onPress={() => setSearchQuery('')}>
-                  <Ionicons name="close-circle" size={18} color="#9ca3af" />
-                </TouchableOpacity>
+                <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityLabel="Clear search">
+                  <Ionicons name="close-circle" size={18} color={color.textMuted} />
+                </Pressable>
               )}
             </View>
           </View>
 
-          {/* Results */}
           {searchLoading ? (
-            <View style={{ flex: 1, alignItems: 'center', paddingTop: 40 }}>
-              <ActivityIndicator color="#FE6B36" size="large" />
-              <Text style={{ color: '#9ca3af', marginTop: 12, fontSize: 14 }}>Searching ingredients…</Text>
+            <View style={{ flex: 1, alignItems: 'center', paddingTop: space.huge }}>
+              <ActivityIndicator color={color.textMuted} />
             </View>
           ) : searchQuery.trim().length === 0 ? (
-            <View style={{ flex: 1, alignItems: 'center', paddingTop: 60 }}>
-              <Text style={{ fontSize: 32, marginBottom: 12 }}>🥦</Text>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: '#374151', marginBottom: 6 }}>Search your ingredients</Text>
-              <Text style={{ fontSize: 13, color: '#9ca3af', textAlign: 'center', paddingHorizontal: 40 }}>
-                Type an ingredient name to find it from our database
-              </Text>
-            </View>
+            <Empty icon="leaf-outline" title="Search ingredients" body="Try santan, bawang or chicken" />
           ) : searchResults.length === 0 ? (
-            <View style={{ flex: 1, alignItems: 'center', paddingTop: 60 }}>
-              <Text style={{ fontSize: 32, marginBottom: 12 }}>🔍</Text>
-              <Text style={{ fontSize: 15, fontWeight: '700', color: '#374151', marginBottom: 6 }}>No matches found</Text>
-              <Text style={{ fontSize: 13, color: '#9ca3af', textAlign: 'center', paddingHorizontal: 40 }}>
-                Try a different name — only ingredients in our recipe database can be added
-              </Text>
-            </View>
+            <Empty icon="search-outline" title="No matches" body="Only ingredients that appear in recipes can be added" />
           ) : (
             <FlatList
               data={searchResults}
               keyExtractor={item => item}
               keyboardShouldPersistTaps="always"
-              contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
-              ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: '#f3f4f6' }} />}
-              renderItem={({ item }) => {
+              contentContainerStyle={{ paddingBottom: space.xxl }}
+              renderItem={({ item, index }) => {
                 const alreadyAdded = pantry.some(p => p.name.toLowerCase() === item.toLowerCase());
                 return (
-                  <TouchableOpacity
+                  <Pressable
                     onPress={() => selectIngredient(item)}
                     disabled={alreadyAdded}
-                    style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 14, justifyContent: 'space-between' }}
+                    style={({ pressed }) => ({
+                      flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: 52, paddingHorizontal: space.l,
+                      borderTopWidth: index === 0 ? 0 : 1, borderTopColor: color.hairline,
+                      backgroundColor: pressed ? color.raised : 'transparent',
+                    })}
                   >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#f3f4f6', alignItems: 'center', justifyContent: 'center' }}>
-                        <Ionicons name="leaf-outline" size={16} color="#6b7280" />
-                      </View>
-                      <Text style={{ fontSize: 15, color: alreadyAdded ? '#9ca3af' : '#111827', fontWeight: '500', textTransform: 'capitalize' }}>
-                        {item}
-                      </Text>
-                    </View>
+                    <Text style={{ flex: 1, fontSize: 15, color: alreadyAdded ? color.textMuted : color.text }}>{cap(item)}</Text>
                     {alreadyAdded ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <Ionicons name="checkmark-circle" size={18} color="#22c55e" />
-                        <Text style={{ fontSize: 12, color: '#22c55e', fontWeight: '600' }}>In pantry</Text>
-                      </View>
+                      <Text style={{ fontSize: 13, color: color.positive }}>At home</Text>
                     ) : (
-                      <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: '#FE6B36', alignItems: 'center', justifyContent: 'center' }}>
-                        <Ionicons name="add" size={18} color="white" />
+                      <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: color.accentTint, alignItems: 'center', justifyContent: 'center' }}>
+                        <Ionicons name="add" size={18} color={color.accent} />
                       </View>
                     )}
-                  </TouchableOpacity>
+                  </Pressable>
                 );
               }}
             />

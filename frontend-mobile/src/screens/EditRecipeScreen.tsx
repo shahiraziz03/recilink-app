@@ -1,48 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView,
-  Image, Alert, ActivityIndicator, Modal, KeyboardAvoidingView, Platform,
+  View, ScrollView, Image, Alert, ActivityIndicator, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../api/apiClient';
+import { uploadImage } from '../api/upload';
+import { Text, TextInput, Button, Field, Dropdown, inputStyle, multilineStyle, Pressable } from '../ui';
+import { color, space, radius, icon } from '../theme';
 
-const CUISINES = ['Malaysian', 'Italian', 'Thai', 'Asian', 'General', 'Western', 'Japanese', 'Chinese', 'Indian'];
+const CUISINES = ['Malaysian', 'Western', 'Thai', 'Chinese', 'Japanese & Korean', 'Indian', 'Indonesian', 'Middle Eastern', 'Vietnamese'];
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
-
-type DropdownProps = {
-  label: string;
-  value: string;
-  options: string[];
-  onSelect: (val: string) => void;
-};
-
-function Dropdown({ label, value, options, onSelect }: DropdownProps) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <TouchableOpacity
-        onPress={() => setOpen(true)}
-        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: '#fff' }}
-      >
-        <Text style={{ fontSize: 14, color: value ? '#111827' : '#9ca3af' }}>{value || label}</Text>
-        <Ionicons name="chevron-down" size={16} color="#9ca3af" />
-      </TouchableOpacity>
-      <Modal visible={open} transparent animationType="fade">
-        <TouchableOpacity style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', paddingHorizontal: 32 }} onPress={() => setOpen(false)}>
-          <View style={{ backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden' }}>
-            {options.map(opt => (
-              <TouchableOpacity key={opt} onPress={() => { onSelect(opt); setOpen(false); }} style={{ paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' }}>
-                <Text style={{ fontSize: 15, color: opt === value ? '#FE6B36' : '#374151', fontWeight: opt === value ? '700' : '400' }}>{opt}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        </TouchableOpacity>
-      </Modal>
-    </>
-  );
-}
 
 export default function EditRecipeScreen({ route, navigation }: any) {
   const { recipe } = route.params;
@@ -53,7 +22,11 @@ export default function EditRecipeScreen({ route, navigation }: any) {
   const [difficulty, setDifficulty] = useState(recipe.difficulty || '');
   const [prepTime, setPrepTime] = useState(recipe.prep_time?.toString() || '');
   const [cookTime, setCookTime] = useState(recipe.cook_time?.toString() || '');
-  const [ingredients, setIngredients] = useState<string[]>(recipe.ingredients?.length ? recipe.ingredients : ['', '']);
+  const [ingredients, setIngredients] = useState<string[]>(
+    // all_ingredients includes salt, sugar, oil etc., which the API hides from
+    // display; editing must start from the full list or saving would drop them
+    (recipe.all_ingredients ?? recipe.ingredients)?.length ? (recipe.all_ingredients ?? recipe.ingredients) : ['', ''],
+  );
   const [steps, setSteps] = useState<string[]>(recipe.steps?.length ? recipe.steps : ['']);
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>(recipe.tags || []);
@@ -87,14 +60,20 @@ export default function EditRecipeScreen({ route, navigation }: any) {
   const removeTag = (tag: string) => setTags(prev => prev.filter(t => t !== tag));
 
   const handleSave = async () => {
-    if (!title.trim()) { Alert.alert('Missing field', 'Please enter a recipe name.'); return; }
+    if (!title.trim()) { Alert.alert('Add a recipe name', 'Every recipe needs a name.'); return; }
     const cleanIngredients = ingredients.filter(i => i.trim());
     const cleanSteps = steps.filter(s => s.trim());
-    if (cleanIngredients.length === 0) { Alert.alert('Missing field', 'Add at least one ingredient.'); return; }
-    if (cleanSteps.length === 0) { Alert.alert('Missing field', 'Add at least one step.'); return; }
+    if (cleanIngredients.length === 0) { Alert.alert('Add an ingredient', 'List at least one ingredient.'); return; }
+    if (cleanSteps.length === 0) { Alert.alert('Add a step', 'Write at least one step.'); return; }
 
     setLoading(true);
     try {
+      // A newly picked photo is uploaded first; an existing URL is kept as is
+      let photoUrl: string | null = null;
+      if (imageUri) {
+        try { photoUrl = await uploadImage(imageUri); }
+        catch { Alert.alert('Couldn’t upload the photo', 'Check your connection and try again.'); return; }
+      }
       await apiClient.put(`/recipes/${recipe.id}`, {
         title: title.trim(),
         cuisine: cuisine || null,
@@ -104,137 +83,117 @@ export default function EditRecipeScreen({ route, navigation }: any) {
         ingredients: cleanIngredients,
         steps: cleanSteps,
         tags,
-        image_url: imageUri || null,
+        image_url: photoUrl,
       });
-      Alert.alert('Updated!', 'Your recipe has been saved.', [
+      Alert.alert('Recipe saved', 'Your changes are live.', [
         { text: 'OK', onPress: () => navigation.goBack() }
       ]);
     } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.detail || 'Failed to update recipe.');
+      Alert.alert('Couldn’t save changes', e.response?.data?.detail || 'Check your connection and try again.');
     } finally {
       setLoading(false);
     }
   };
 
+  const SectionHead = ({ title, onAction }: { title: string; onAction: () => void }) => (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.l, marginBottom: space.m }}>
+      <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600' }}>{title}</Text>
+      <Pressable onPress={onAction} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <Ionicons name="add" size={icon.s} color={color.accent} />
+        <Text style={{ fontSize: 14, color: color.accent }}>Add</Text>
+      </Pressable>
+    </View>
+  );
+
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#fff' }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {/* Header */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' }}>
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <Ionicons name="arrow-back" size={24} color="#374151" />
-          </TouchableOpacity>
-          <Text style={{ fontSize: 16, fontWeight: '800', color: '#111827' }}>Edit Recipe</Text>
-          <TouchableOpacity onPress={handleSave} disabled={loading}>
-            {loading ? <ActivityIndicator color="#FE6B36" /> : <Text style={{ fontSize: 15, color: '#FE6B36', fontWeight: '700' }}>Save</Text>}
-          </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', height: 56, paddingHorizontal: space.s, borderBottomWidth: 1, borderBottomColor: color.hairline }}>
+          <Pressable onPress={() => navigation.goBack()} accessibilityLabel="Back" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="arrow-back" size={icon.l} color={color.textSecondary} />
+          </Pressable>
+          <Text style={{ flex: 1, fontSize: 17, fontWeight: '600', marginLeft: space.xs }}>Edit recipe</Text>
+          <Pressable onPress={handleSave} disabled={loading} hitSlop={8} style={{ paddingHorizontal: space.m, height: 44, justifyContent: 'center' }}>
+            {loading ? <ActivityIndicator color={color.textMuted} /> : <Text style={{ fontSize: 15, fontWeight: '500', color: color.accent }}>Save</Text>}
+          </Pressable>
         </View>
 
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
-          {/* Cover photo */}
-          <TouchableOpacity onPress={pickImage} style={{ borderWidth: 1.5, borderColor: '#FE6B3660', borderStyle: 'dashed', borderRadius: 14, backgroundColor: '#FFF8F6', height: 160, alignItems: 'center', justifyContent: 'center', marginBottom: 20, overflow: 'hidden' }}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.l, paddingBottom: space.huge }}>
+          <Pressable
+            onPress={pickImage}
+            style={({ pressed }) => ({
+              borderWidth: imageUri ? 0 : 1, borderColor: color.hairlineStrong, borderStyle: 'dashed',
+              borderRadius: radius.card, backgroundColor: pressed ? color.raised : color.card, aspectRatio: 4 / 3,
+              alignItems: 'center', justifyContent: 'center', marginBottom: space.xxl, overflow: 'hidden',
+            })}
+          >
             {imageUri ? (
               <Image source={{ uri: imageUri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
             ) : (
               <>
-                <Ionicons name="camera-outline" size={32} color="#FE6B36" />
-                <Text style={{ marginTop: 8, fontSize: 14, fontWeight: '600', color: '#374151' }}>Add a cover photo</Text>
+                <Ionicons name="camera-outline" size={icon.l} color={color.textMuted} />
+                <Text style={{ marginTop: space.s, fontSize: 15, fontWeight: '500' }}>Add a cover photo</Text>
               </>
             )}
-          </TouchableOpacity>
+          </Pressable>
 
-          {/* Recipe Name */}
-          <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Recipe Name</Text>
-          <TextInput value={title} onChangeText={setTitle} placeholder="Recipe name" placeholderTextColor="#9ca3af" style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, fontSize: 14, color: '#111827', marginBottom: 16 }} />
+          <Field label="Recipe name">
+            <TextInput value={title} onChangeText={setTitle} placeholder="Recipe name" style={inputStyle} />
+          </Field>
 
-          {/* Cuisine + Difficulty */}
-          <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Cuisine</Text>
-              <Dropdown label="Select" value={cuisine} options={CUISINES} onSelect={setCuisine} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Difficulty</Text>
-              <Dropdown label="Select" value={difficulty} options={DIFFICULTIES} onSelect={setDifficulty} />
-            </View>
+          <View style={{ flexDirection: 'row', gap: space.m }}>
+            <Field label="Cuisine" style={{ flex: 1 }}>
+              <Dropdown label="Choose" value={cuisine} options={CUISINES} onSelect={setCuisine} />
+            </Field>
+            <Field label="Difficulty" style={{ flex: 1 }}>
+              <Dropdown label="Choose" value={difficulty} options={DIFFICULTIES} onSelect={setDifficulty} />
+            </Field>
           </View>
 
-          {/* Prep + Cook Time */}
-          <View style={{ flexDirection: 'row', gap: 12, marginBottom: 20 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Prep Time (min)</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12 }}>
-                <Ionicons name="time-outline" size={16} color="#9ca3af" style={{ marginRight: 6 }} />
-                <TextInput value={prepTime} onChangeText={setPrepTime} placeholder="15" placeholderTextColor="#9ca3af" keyboardType="number-pad" style={{ flex: 1, fontSize: 14, color: '#111827' }} />
-              </View>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: '#374151', marginBottom: 6 }}>Cook Time (min)</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12 }}>
-                <Ionicons name="flame-outline" size={16} color="#9ca3af" style={{ marginRight: 6 }} />
-                <TextInput value={cookTime} onChangeText={setCookTime} placeholder="30" placeholderTextColor="#9ca3af" keyboardType="number-pad" style={{ flex: 1, fontSize: 14, color: '#111827' }} />
-              </View>
-            </View>
+          <View style={{ flexDirection: 'row', gap: space.m }}>
+            <Field label="Prep, min" style={{ flex: 1 }}>
+              <TextInput value={prepTime} onChangeText={setPrepTime} placeholder="–" keyboardType="number-pad" style={[inputStyle, { fontFamily: 'mono' }]} />
+            </Field>
+            <Field label="Cook, min" style={{ flex: 1 }}>
+              <TextInput value={cookTime} onChangeText={setCookTime} placeholder="–" keyboardType="number-pad" style={[inputStyle, { fontFamily: 'mono' }]} />
+            </Field>
           </View>
 
-          {/* Ingredients */}
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: '#111827' }}>Ingredients</Text>
-            <TouchableOpacity onPress={addIngredient} style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Ionicons name="add" size={16} color="#FE6B36" />
-              <Text style={{ fontSize: 13, color: '#FE6B36', fontWeight: '600', marginLeft: 2 }}>Add</Text>
-            </TouchableOpacity>
-          </View>
+          <SectionHead title="Ingredients" onAction={addIngredient} />
           {ingredients.map((ing, i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
-              <TextInput value={ing} onChangeText={val => updateIngredient(i, val)} placeholder="e.g. 200g flour" placeholderTextColor="#9ca3af" style={{ flex: 1, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#111827' }} />
-              <TouchableOpacity onPress={() => removeIngredient(i)} style={{ marginLeft: 8, padding: 4 }}>
-                <Ionicons name="trash-outline" size={18} color="#d1d5db" />
-              </TouchableOpacity>
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginBottom: space.s }}>
+              <TextInput value={ing} onChangeText={val => updateIngredient(i, val)} placeholder={i === 0 ? 'e.g. 4 ulas bawang putih' : 'Ingredient and amount'} style={[inputStyle, { flex: 1 }]} />
+              <Pressable onPress={() => removeIngredient(i)} accessibilityLabel="Remove ingredient" style={{ width: 44, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="trash-outline" size={18} color={color.textMuted} />
+              </Pressable>
             </View>
           ))}
 
-          {/* Steps */}
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, marginBottom: 10 }}>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: '#111827' }}>Steps</Text>
-            <TouchableOpacity onPress={addStep} style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Ionicons name="add" size={16} color="#FE6B36" />
-              <Text style={{ fontSize: 13, color: '#FE6B36', fontWeight: '600', marginLeft: 2 }}>Add</Text>
-            </TouchableOpacity>
-          </View>
+          <SectionHead title="Steps" onAction={addStep} />
           {steps.map((step, i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 }}>
-              <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: '#FE6B36', alignItems: 'center', justifyContent: 'center', marginRight: 10, marginTop: 10 }}>
-                <Text style={{ color: 'white', fontSize: 11, fontWeight: '700' }}>{String(i + 1).padStart(2, '0')}</Text>
-              </View>
-              <TextInput value={step} onChangeText={val => updateStep(i, val)} placeholder="Step description..." placeholderTextColor="#9ca3af" multiline style={{ flex: 1, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#111827', minHeight: 44 }} />
-              <TouchableOpacity onPress={() => removeStep(i)} style={{ marginLeft: 8, padding: 4, marginTop: 10 }}>
-                <Ionicons name="remove-circle-outline" size={20} color="#d1d5db" />
-              </TouchableOpacity>
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s, marginBottom: space.s }}>
+              <Text mono style={{ width: 24, fontSize: 14, lineHeight: 48, color: color.textMuted }}>{String(i + 1).padStart(2, '0')}</Text>
+              <TextInput value={step} onChangeText={val => updateStep(i, val)} placeholder="What happens in this step" multiline style={[multilineStyle, { flex: 1 }]} />
+              <Pressable onPress={() => removeStep(i)} accessibilityLabel="Remove step" style={{ width: 44, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="trash-outline" size={18} color={color.textMuted} />
+              </Pressable>
             </View>
           ))}
 
-          {/* Tags */}
-          <Text style={{ fontSize: 15, fontWeight: '700', color: '#111827', marginTop: 8, marginBottom: 10 }}>Tags</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-            {tags.map(tag => (
-              <TouchableOpacity key={tag} onPress={() => removeTag(tag)} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFF0EB', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 5 }}>
-                <Text style={{ fontSize: 12, color: '#FE6B36', fontWeight: '600' }}>#{tag}</Text>
-                <Ionicons name="close" size={12} color="#FE6B36" style={{ marginLeft: 4 }} />
-              </TouchableOpacity>
-            ))}
-          </View>
-          <TextInput value={tagInput} onChangeText={handleTagInput} placeholder="Add tags (space or comma)..." placeholderTextColor="#9ca3af" style={{ borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: '#111827', marginBottom: 24 }} />
+          <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600', marginTop: space.l, marginBottom: space.m }}>Tags</Text>
+          {tags.length > 0 && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginBottom: space.s }}>
+              {tags.map(tag => (
+                <Pressable key={tag} onPress={() => removeTag(tag)} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: color.raised, borderRadius: radius.tag, paddingLeft: space.s, paddingRight: 6, paddingVertical: space.xs }}>
+                  <Text style={{ fontSize: 13, color: color.textSecondary }}>#{tag}</Text>
+                  <Ionicons name="close" size={12} color={color.textMuted} />
+                </Pressable>
+              ))}
+            </View>
+          )}
+          <TextInput value={tagInput} onChangeText={handleTagInput} placeholder="e.g. pedas ayam cepat" style={[inputStyle, { marginBottom: space.xxxl }]} />
 
-          {/* Save button */}
-          <TouchableOpacity onPress={handleSave} disabled={loading} style={{ backgroundColor: '#FE6B36', borderRadius: 14, paddingVertical: 16, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' }}>
-            {loading ? <ActivityIndicator color="white" /> : (
-              <>
-                <Ionicons name="checkmark-circle-outline" size={18} color="white" style={{ marginRight: 8 }} />
-                <Text style={{ color: 'white', fontWeight: '700', fontSize: 16 }}>Save Changes</Text>
-              </>
-            )}
-          </TouchableOpacity>
+          <Button title="Save changes" loading={loading} onPress={handleSave} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

@@ -1,29 +1,93 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Pressable, Alert, ScrollView, KeyboardAvoidingView, Platform, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Path } from 'react-native-svg';
 import apiClient from '../api/apiClient';
+import { Text, TextInput, Button, Field, inputStyle } from '../ui';
+import { color, space, icon } from '../theme';
 
-const GoogleIcon = () => (
-  <Svg width={20} height={20} viewBox="0 0 24 24">
-    <Path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
-    <Path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853" />
-    <Path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05" />
-    <Path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335" />
-  </Svg>
-);
+export function PasswordInput({
+  value, onChangeText, placeholder,
+}: { value: string; onChangeText: (v: string) => void; placeholder: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <View style={[inputStyle, { flexDirection: 'row', alignItems: 'center', paddingVertical: 0, paddingRight: 0 }]}>
+      <TextInput
+        style={{ flex: 1, fontSize: 15, height: 46, textAlignVertical: 'center' }}
+        placeholder={placeholder}
+        secureTextEntry={!show}
+        autoCapitalize="none"
+        value={value}
+        onChangeText={onChangeText}
+      />
+      <Pressable
+        onPress={() => setShow(s => !s)}
+        accessibilityLabel={show ? 'Hide password' : 'Show password'}
+        style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={icon.m} color={color.textMuted} />
+      </Pressable>
+    </View>
+  );
+}
 
 export default function LoginScreen({ navigation }: any) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Forgot password (FR07): email -> 6-digit code -> new password
+  const [resetOpen, setResetOpen]   = useState(false);
+  const [resetStep, setResetStep]   = useState<'email' | 'code'>('email');
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCode, setResetCode]   = useState('');
+  const [resetPw, setResetPw]       = useState('');
+  const [resetBusy, setResetBusy]   = useState(false);
+
+  const openReset = () => {
+    setResetEmail(identifier.includes('@') ? identifier.trim() : '');
+    setResetStep('email');
+    setResetCode('');
+    setResetPw('');
+    setResetOpen(true);
+  };
+
+  const sendCode = async () => {
+    if (!resetEmail.includes('@')) {
+      Alert.alert('Enter your email', 'Use the email address you registered with.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await apiClient.post('/auth/forgot-password', { email: resetEmail.trim() });
+      setResetStep('code');
+    } catch (error: any) {
+      const d = error.response?.data?.detail;
+      Alert.alert('Couldn’t send the code', typeof d === 'string' ? d : 'Check the email address and try again.');
+    } finally { setResetBusy(false); }
+  };
+
+  const resetPassword = async () => {
+    if (resetCode.trim().length !== 6 || resetPw.length < 6) {
+      Alert.alert('Check the form', 'Enter the 6-digit code and a new password of at least 6 characters.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      await apiClient.post('/auth/reset-password', { email: resetEmail.trim(), code: resetCode.trim(), new_password: resetPw });
+      setResetOpen(false);
+      setIdentifier(resetEmail.trim());
+      setPassword('');
+      Alert.alert('Password reset', 'Sign in with your new password.');
+    } catch (error: any) {
+      const d = error.response?.data?.detail;
+      Alert.alert('Couldn’t reset password', typeof d === 'string' ? d : 'Try again.');
+    } finally { setResetBusy(false); }
+  };
 
   const handleLogin = async () => {
     if (!identifier || !password) {
-      Alert.alert('Error', 'Please fill in all fields');
+      Alert.alert('Fill in both fields', 'Enter your username or email and your password.');
       return;
     }
 
@@ -37,87 +101,99 @@ export default function LoginScreen({ navigation }: any) {
       const token = response.data.access_token;
       await AsyncStorage.setItem('token', token);
       await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
-      
-      Alert.alert('Success', 'Logged in successfully!');
       navigation.replace('Main');
     } catch (error: any) {
-      const msg = error.response?.data?.detail || 'An error occurred';
-      Alert.alert('Login Failed', msg);
+      const msg = error.response?.data?.detail || 'Check your connection and try again.';
+      Alert.alert('Couldn’t sign in', msg);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-[#fff8f6] justify-center px-6">
-      <View className="items-center mb-10">
-        <View className="w-16 h-16 bg-[#FE6B36] rounded-2xl flex items-center justify-center mb-4 shadow-sm transform rotate-3">
-          <Text className="text-white font-extrabold text-3xl transform -rotate-3">R</Text>
-        </View>
-        <Text className="text-3xl font-extrabold text-gray-900 mb-2">Welcome Back</Text>
-        <Text className="text-gray-500">Sign in to your Recilink account</Text>
-      </View>
+    <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: space.xxl, paddingTop: space.l, paddingBottom: space.xxl }} keyboardShouldPersistTaps="handled">
+          <Text style={{ fontSize: 20, fontWeight: '600' }}>ReciLink</Text>
 
-      <View className="mb-4">
-        <Text className="text-sm font-semibold text-gray-700 mb-1.5">Username or Email</Text>
-        <TextInput
-          className="bg-white border border-gray-200 rounded-xl px-4 py-3.5 text-base text-gray-800 focus:border-[#FE6B36]"
-          placeholder="Enter username or email"
-          autoCapitalize="none"
-          value={identifier}
-          onChangeText={setIdentifier}
-        />
-      </View>
+          <View style={{ flex: 1, justifyContent: 'center', paddingVertical: space.huge }}>
+            <Text style={{ fontSize: 32, lineHeight: 38, fontWeight: '500' }}>Sign in</Text>
+            <Text style={{ fontSize: 17, lineHeight: 24, color: color.textSecondary, marginTop: space.s, marginBottom: space.xxxl }}>
+              Cook from what’s in your pantry, alongside the cooks you follow
+            </Text>
 
-      <View className="mb-6">
-        <View className="flex-row justify-between items-center mb-1.5">
-          <Text className="text-sm font-semibold text-gray-700">Password</Text>
-          <TouchableOpacity>
-            <Text className="text-sm font-medium text-[#FE6B36]">Forgot Password?</Text>
-          </TouchableOpacity>
-        </View>
-        <View className="relative flex-row items-center bg-white border border-gray-200 rounded-xl px-4 focus:border-[#FE6B36]">
-          <TextInput
-            className="flex-1 py-3.5 text-base text-gray-800"
-            placeholder="Enter your password"
-            secureTextEntry={!showPassword}
-            value={password}
-            onChangeText={setPassword}
-          />
-          <TouchableOpacity onPress={() => setShowPassword(!showPassword)} className="p-1">
-            <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={22} color="#9ca3af" />
-          </TouchableOpacity>
-        </View>
-      </View>
+            <Field label="Username or email">
+              <TextInput
+                style={inputStyle}
+                placeholder="you@example.com"
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={identifier}
+                onChangeText={setIdentifier}
+              />
+            </Field>
 
-      <TouchableOpacity
-        className="bg-[#FE6B36] rounded-xl py-4 items-center mb-6 shadow-sm"
-        onPress={handleLogin}
-        disabled={loading}
-      >
-        <Text className="text-white font-bold text-lg">{loading ? 'Logging in...' : 'Sign In'}</Text>
-      </TouchableOpacity>
+            <Field label="Password" style={{ marginBottom: space.s }}>
+              <PasswordInput value={password} onChangeText={setPassword} placeholder="Your password" />
+            </Field>
+            <Pressable onPress={openReset} hitSlop={8} style={{ alignSelf: 'flex-end', marginBottom: space.xxl }}>
+              <Text style={{ fontSize: 14, color: color.accent }}>Forgot password?</Text>
+            </Pressable>
 
-      <View className="flex-row items-center mb-6">
-        <View className="flex-1 h-[1px] bg-gray-200" />
-        <Text className="px-4 text-xs font-semibold text-gray-400 uppercase tracking-widest">Or continue with</Text>
-        <View className="flex-1 h-[1px] bg-gray-200" />
-      </View>
+            <Button title="Sign in" loading={loading} onPress={handleLogin} />
+          </View>
 
-      <TouchableOpacity
-        className="bg-white border border-gray-200 rounded-xl py-3.5 flex-row justify-center items-center mb-6 shadow-sm"
-        onPress={() => Alert.alert('Coming Soon', 'Google Sign-In will be available soon!')}
-      >
-        <GoogleIcon />
-        <Text className="ml-3 text-gray-700 font-bold text-base">Sign in with Google</Text>
-      </TouchableOpacity>
+          <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.xs }}>
+            <Text style={{ fontSize: 15, color: color.textSecondary }}>New to ReciLink?</Text>
+            <Pressable onPress={() => navigation.navigate('Register')} hitSlop={8}>
+              <Text style={{ fontSize: 15, fontWeight: '500', color: color.accent }}>Create an account</Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
-      <View className="flex-row justify-center mt-2">
-        <Text className="text-gray-600">Don't have an account? </Text>
-        <TouchableOpacity onPress={() => navigation.navigate('Register')}>
-          <Text className="text-[#FE6B36] font-bold">Sign Up</Text>
-        </TouchableOpacity>
-      </View>
+      <Modal visible={resetOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setResetOpen(false)}>
+        <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingHorizontal: space.l, borderBottomWidth: 1, borderBottomColor: color.hairline }}>
+            <Pressable onPress={() => setResetOpen(false)} hitSlop={8}>
+              <Text style={{ fontSize: 15, color: color.textSecondary }}>Cancel</Text>
+            </Pressable>
+            <Text style={{ fontSize: 17, fontWeight: '600' }}>Reset password</Text>
+            <View style={{ width: 48 }} />
+          </View>
+          <ScrollView contentContainerStyle={{ padding: space.xxl }} keyboardShouldPersistTaps="handled">
+            {resetStep === 'email' ? (
+              <>
+                <Text style={{ fontSize: 15, lineHeight: 22, color: color.textSecondary, marginBottom: space.xl }}>
+                  Enter the email you registered with. We’ll send a 6-digit code to reset your password.
+                </Text>
+                <Field label="Email" style={{ marginBottom: space.xxl }}>
+                  <TextInput style={inputStyle} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address"
+                    autoCorrect={false} value={resetEmail} onChangeText={setResetEmail} />
+                </Field>
+                <Button title="Send code" loading={resetBusy} onPress={sendCode} />
+              </>
+            ) : (
+              <>
+                <Text style={{ fontSize: 15, lineHeight: 22, color: color.textSecondary, marginBottom: space.xl }}>
+                  If {resetEmail.trim()} is registered, a code is on its way. It expires in 15 minutes.
+                </Text>
+                <Field label="Code">
+                  <TextInput style={inputStyle} placeholder="6 digits" keyboardType="number-pad" maxLength={6}
+                    value={resetCode} onChangeText={setResetCode} />
+                </Field>
+                <Field label="New password" style={{ marginBottom: space.xxl }}>
+                  <PasswordInput value={resetPw} onChangeText={setResetPw} placeholder="At least 6 characters" />
+                </Field>
+                <Button title="Reset password" loading={resetBusy} onPress={resetPassword} />
+                <Pressable onPress={sendCode} hitSlop={8} style={{ alignSelf: 'center', marginTop: space.xl }}>
+                  <Text style={{ fontSize: 14, color: color.accent }}>Send a new code</Text>
+                </Pressable>
+              </>
+            )}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
     </SafeAreaView>
   );
 }

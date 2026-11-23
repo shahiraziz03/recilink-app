@@ -1,12 +1,13 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, ActivityIndicator,
-  Image, TextInput, RefreshControl,
+  View, FlatList, ActivityIndicator, Image, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient from '../api/apiClient';
+import { Text, TextInput, Button, Avatar, Empty, Pressable } from '../ui';
+import { color, space, radius, icon } from '../theme';
 
 type PostRecipe = {
   id: number;
@@ -189,95 +190,64 @@ export default function CommunityScreen({ navigation }: any) {
   const renderCommunityPost = (post: CommunityPost) => {
     const { recipe, posted_by, caption, created_at } = post;
     const isSaved = saved.has(recipe.id);
+    const total = (recipe.prep_time ?? 0) + (recipe.cook_time ?? 0);
+    const openRecipe = () => navigation.navigate('RecipeDetail', { recipeId: recipe.id });
     return (
-      <View style={{ backgroundColor: '#fff', marginHorizontal: 16, marginBottom: 20, borderRadius: 20, overflow: 'hidden', borderWidth: 1, borderColor: '#f3f4f6', elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 8 }}>
-        {/* Author row */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14, gap: 10 }}>
-          <TouchableOpacity
-            onPress={() => recipe.contributor_id && navigation.navigate('PublicProfile', { userId: recipe.contributor_id })}
-            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#FE6B3620', alignItems: 'center', justifyContent: 'center' }}
-          >
-            <Text style={{ color: '#FE6B36', fontWeight: '800', fontSize: 16 }}>
-              {(posted_by.username?.[0] ?? 'U').toUpperCase()}
-            </Text>
-          </TouchableOpacity>
+      <View style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.l, borderTopWidth: 1, borderTopColor: color.hairline }}>
+        {/* Author */}
+        <Pressable
+          onPress={() => recipe.contributor_id && navigation.navigate('PublicProfile', { userId: recipe.contributor_id })}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginBottom: space.m }}
+        >
+          <Avatar name={posted_by.username} size={32} />
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '700', fontSize: 14, color: '#111827' }}>{posted_by.username}</Text>
-            <Text style={{ fontSize: 11, color: '#9ca3af' }}>{timeAgo(created_at)}</Text>
-          </View>
-          {recipe.cuisine ? (
-            <View style={{ backgroundColor: '#FFF0EB', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
-              <Text style={{ fontSize: 11, color: '#FE6B36', fontWeight: '600' }}>{recipe.cuisine}</Text>
-            </View>
-          ) : null}
-        </View>
-
-        {/* Image */}
-        <TouchableOpacity onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })} activeOpacity={0.95}>
-          <View style={{ position: 'relative' }}>
-            <Image
-              source={{ uri: recipe.image_url || 'https://placehold.co/600x400/FE6B36/white?text=Recipe' }}
-              style={{ width: '100%', height: 240 }}
-              resizeMode="cover"
-            />
-            <View style={{ position: 'absolute', top: 10, left: 10, backgroundColor: '#FE6B36', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 }}>
-              <Text style={{ color: 'white', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 }}>COMMUNITY</Text>
-            </View>
-          </View>
-        </TouchableOpacity>
-
-        {/* Info */}
-        <View style={{ padding: 14 }}>
-          <TouchableOpacity onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}>
-            <Text style={{ fontSize: 17, fontWeight: '800', color: '#111827', marginBottom: caption ? 4 : 6 }} numberOfLines={2}>
-              {recipe.title}
+            <Text style={{ fontSize: 15, fontWeight: '500' }}>{posted_by.username}</Text>
+            <Text style={{ fontSize: 12, color: color.textMuted }}>
+              <Text mono style={{ fontSize: 12, color: color.textMuted }}>{timeAgo(created_at)}</Text>
+              {recipe.cuisine ? ` · ${recipe.cuisine}` : ''}
             </Text>
-          </TouchableOpacity>
+          </View>
+        </Pressable>
 
-          {/* Caption */}
-          {caption ? (
-            <Text style={{ fontSize: 13, color: '#6b7280', marginBottom: 10, lineHeight: 18 }} numberOfLines={2}>
-              {caption}
-            </Text>
-          ) : null}
-
-          {((recipe.prep_time ?? 0) + (recipe.cook_time ?? 0)) > 0 && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
-              <Ionicons name="time-outline" size={13} color="#9ca3af" />
-              <Text style={{ fontSize: 12, color: '#9ca3af', marginLeft: 4 }}>
-                {(recipe.prep_time ?? 0) + (recipe.cook_time ?? 0)} min
-              </Text>
-              {recipe.difficulty ? (
-                <>
-                  <Text style={{ color: '#e5e7eb', marginHorizontal: 6 }}>•</Text>
-                  <Text style={{ fontSize: 12, color: '#9ca3af' }}>{recipe.difficulty}</Text>
-                </>
-              ) : null}
+        {/* Photo */}
+        <Pressable onPress={openRecipe} style={({ pressed }) => ({ opacity: pressed ? 0.9 : 1 })}>
+          {recipe.image_url ? (
+            <Image source={{ uri: recipe.image_url }} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: radius.card }} resizeMode="cover" />
+          ) : (
+            <View style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: radius.card, backgroundColor: color.raised, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="restaurant-outline" size={icon.l} color={color.textDisabled} />
             </View>
           )}
+        </Pressable>
 
-          {/* Action row */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flexDirection: 'row', gap: 16 }}>
-              <TouchableOpacity onPress={() => toggleSave(recipe.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <Ionicons name={isSaved ? 'heart' : 'heart-outline'} size={20} color={isSaved ? '#FE6B36' : '#6b7280'} />
-                <Text style={{ fontSize: 13, color: '#6b7280', fontWeight: '600' }}>{recipe.saves_count}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
-              >
-                <Ionicons name="chatbubble-outline" size={19} color="#6b7280" />
-                <Text style={{ fontSize: 13, color: '#6b7280', fontWeight: '600' }}>{recipe.comments_count}</Text>
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('RecipeDetail', { recipeId: recipe.id })}
-              style={{ backgroundColor: '#FE6B36', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 12 }}
-            >
-              <Text style={{ color: 'white', fontWeight: '700', fontSize: 13 }}>View Recipe</Text>
-            </TouchableOpacity>
-          </View>
+        {/* Info */}
+        <Pressable onPress={openRecipe} style={{ marginTop: space.m }}>
+          <Text style={{ fontSize: 17, lineHeight: 22, fontWeight: '600' }} numberOfLines={2}>{recipe.title}</Text>
+        </Pressable>
+        {caption ? (
+          <Text style={{ fontSize: 15, lineHeight: 22, color: color.textSecondary, marginTop: space.xs }} numberOfLines={3}>{caption}</Text>
+        ) : null}
+
+        {/* Actions + meta */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.m, marginLeft: -space.s }}>
+          <Pressable
+            onPress={() => toggleSave(recipe.id)}
+            accessibilityLabel={isSaved ? 'Unsave' : 'Save'}
+            style={({ pressed }) => [actionBtn, pressed && { backgroundColor: color.raised }]}
+          >
+            <Ionicons name={isSaved ? 'heart' : 'heart-outline'} size={icon.m} color={isSaved ? color.accent : color.textSecondary} />
+            <Text mono style={{ fontSize: 13, color: isSaved ? color.accent : color.textSecondary }}>{recipe.saves_count}</Text>
+          </Pressable>
+          <Pressable onPress={openRecipe} accessibilityLabel="Comments" style={({ pressed }) => [actionBtn, pressed && { backgroundColor: color.raised }]}>
+            <Ionicons name="chatbubble-outline" size={18} color={color.textSecondary} />
+            <Text mono style={{ fontSize: 13, color: color.textSecondary }}>{recipe.comments_count}</Text>
+          </Pressable>
+          <View style={{ flex: 1 }} />
+          {total > 0 && (
+            <Text mono style={{ fontSize: 12, color: color.textMuted }}>
+              {total} min{recipe.difficulty ? ` · ${recipe.difficulty}` : ''}
+            </Text>
+          )}
         </View>
       </View>
     );
@@ -319,27 +289,16 @@ export default function CommunityScreen({ navigation }: any) {
         return renderCommunityPost(item.post);
       case 'no_community':
         return (
-          <View style={{ marginHorizontal: 16, marginBottom: 20, padding: 24, borderRadius: 20, backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa', alignItems: 'center' }}>
-            <Text style={{ fontSize: 32, marginBottom: 8 }}>🍳</Text>
-            <Text style={{ fontSize: 15, fontWeight: '700', color: '#111827', marginBottom: 4 }}>No community recipes yet</Text>
-            <Text style={{ fontSize: 13, color: '#9ca3af', textAlign: 'center' }}>Be the first to share your recipe!</Text>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Post')}
-              style={{ marginTop: 14, backgroundColor: '#FE6B36', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12 }}
-            >
-              <Text style={{ color: 'white', fontWeight: '700' }}>Share a Recipe</Text>
-            </TouchableOpacity>
+          <View style={{ alignItems: 'center', paddingBottom: space.xxl }}>
+            <Empty icon="people-outline" title="No community recipes yet" body="Share something you cooked this week" />
+            <Button title="Share a recipe" size="m" onPress={() => navigation.navigate('Post')} />
           </View>
         );
       case 'section_header':
         return (
-          <View style={{ paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <View style={{ flex: 1, height: 1, backgroundColor: '#f3f4f6' }} />
-            <Text style={{ fontSize: 12, fontWeight: '700', color: '#9ca3af', letterSpacing: 1 }}>
-              {item.title.toUpperCase()}
-            </Text>
-            <View style={{ flex: 1, height: 1, backgroundColor: '#f3f4f6' }} />
-          </View>
+          <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600', paddingHorizontal: space.l, paddingTop: space.xxl, paddingBottom: space.m }}>
+            {item.title}
+          </Text>
         );
       // case 'dataset_row':
       //   return (
@@ -356,72 +315,68 @@ export default function CommunityScreen({ navigation }: any) {
   const listHeader = useCallback(() => (
     <View>
       {communityLoading && (
-        <View style={{ paddingHorizontal: 16, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <ActivityIndicator size="small" color="#FE6B36" />
-          <Text style={{ fontSize: 13, color: '#9ca3af' }}>Loading community posts...</Text>
+        <View style={{ paddingHorizontal: space.l, paddingBottom: space.m, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <ActivityIndicator size="small" color={color.textMuted} />
+          <Text style={{ fontSize: 13, color: color.textMuted }}>Loading posts</Text>
         </View>
       )}
     </View>
   ), [communityLoading]);
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#fafafa' }}>
-      {/* ── Header + Search bar — OUTSIDE FlatList so keyboard never dismisses ── */}
-      <View style={{ backgroundColor: '#fafafa', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
+      {/* Header + search — outside FlatList so the keyboard never dismisses */}
+      <View style={{ paddingHorizontal: space.l, paddingTop: space.s, paddingBottom: space.l }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.l }}>
           <View>
-            <Text style={{ fontSize: 22, fontWeight: '800', color: '#111827' }}>Community</Text>
-            <Text style={{ fontSize: 12, color: '#9ca3af' }}>Recipes shared by home chefs</Text>
+            <Text style={{ fontSize: 28, lineHeight: 34, fontWeight: '500' }}>Community</Text>
+            <Text style={{ fontSize: 13, color: color.textSecondary, marginTop: 2 }}>Recipes shared by home cooks</Text>
           </View>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('Post')}
-            style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#FE6B36', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, gap: 6 }}
-          >
-            <Ionicons name="add" size={16} color="white" />
-            <Text style={{ color: 'white', fontWeight: '700', fontSize: 13 }}>Share</Text>
-          </TouchableOpacity>
+          <Button title="Share" icon="add" variant="secondary" size="m" onPress={() => navigation.navigate('Post')} style={{ height: 36, paddingHorizontal: space.m }} />
         </View>
 
-        {/* Search bar */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f0f0f0', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 }}>
-          <Ionicons name="search-outline" size={18} color="#9ca3af" />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, height: 44, backgroundColor: color.raised, borderRadius: radius.control, paddingHorizontal: space.m }}>
+          <Ionicons name="search-outline" size={18} color={color.textMuted} />
           <TextInput
-            style={{ flex: 1, marginLeft: 8, fontSize: 14, color: '#374151' }}
-            placeholder="Search community recipes..."
-            placeholderTextColor="#9ca3af"
+            style={{ flex: 1, fontSize: 15, height: 44 }}
+            placeholder="Search community"
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
             autoCorrect={false}
           />
           {search ? (
-            <TouchableOpacity onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={18} color="#9ca3af" />
-            </TouchableOpacity>
+            <Pressable onPress={() => setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
+              <Ionicons name="close-circle" size={18} color={color.textMuted} />
+            </Pressable>
           ) : null}
         </View>
       </View>
 
-      {/* ── Feed — no TextInput inside ── */}
       <FlatList
         data={feedData}
         keyExtractor={item => item.key}
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FE6B36" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.textMuted} />}
         onEndReached={() => !search && loadDataset()}
         onEndReachedThreshold={0.4}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: space.xxl }}
         ListFooterComponent={
           datasetLoading && !communityLoading ? (
-            <View style={{ padding: 24, alignItems: 'center' }}>
-              <ActivityIndicator color="#FE6B36" />
+            <View style={{ padding: space.xxl, alignItems: 'center' }}>
+              <ActivityIndicator color={color.textMuted} />
             </View>
           ) : datasetLoadingMore ? (
-            <ActivityIndicator color="#FE6B36" style={{ paddingVertical: 16 }} />
-          ) : null
+            <ActivityIndicator color={color.textMuted} style={{ paddingVertical: space.l }} />
+          ) : undefined
         }
       />
     </SafeAreaView>
   );
 }
+
+const actionBtn = {
+  flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6,
+  height: 36, paddingHorizontal: space.s, borderRadius: radius.control,
+};

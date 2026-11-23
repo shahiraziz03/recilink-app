@@ -10,8 +10,41 @@ import time
 from app.db.neo4j import driver
 from app.services.ingredient_normalizer import cut_chatter, strip_quantities, normalize
 
-# Always assumed to be in a kitchen, so never reported as "missing".
-STAPLES = {"water"}
+# Pantry staples: assumed to be in every kitchen. They are dropped from a
+# recipe's ingredients before matching (never "missing", never block "can cook
+# now") and hidden from ingredient lists shown in the app; the steps still
+# mention them. Peppers are deliberately NOT staples. Names are canonical
+# (CanonicalIngredient.name).
+STAPLES = {
+    "water", "ice",
+    "salt", "sugar",
+    "oil", "cooking oil", "cooking oil spray",
+    "msg", "perasa", "seasoning powder", "serbuk perasa",
+}
+# A line containing one of these is a real ingredient even if it normalises
+# to a staple ("coconut water" -> "water").
+_NOT_STAPLE_WORDS = ("coconut", "kelapa", "rose", "sirap", "syrup", "soda", "tonic")
+
+
+def _is_staple(raw: str, canon: str | None) -> bool:
+    if not canon or canon not in STAPLES:
+        return False
+    low = raw.lower()
+    return not any(w in low for w in _NOT_STAPLE_WORDS)
+
+
+def is_staple_line(raw: str) -> bool:
+    """True if this raw ingredient line is only a pantry staple (salt, oil...)."""
+    text = str(raw).strip()
+    if not text or "*" in text:  # "*"-joined lines hold several ingredients
+        return False
+    return _is_staple(text, recipe_ingredient(text))
+
+
+def visible_ingredients(raw_list: list) -> list:
+    """Ingredient lines to show users: everything except pantry staples."""
+    return [raw for raw in (raw_list or []) if not is_staple_line(raw)]
+
 
 _CACHE_TTL = 600  # seconds; re-read the graph after an --apply
 _cache: dict = {"at": 0.0}
@@ -68,6 +101,6 @@ def recipe_ingredients(raw_list: list) -> list[str]:
         parts = [p for p in str(raw).split("*") if p.strip()] if "*" in str(raw) else [str(raw)]
         for part in parts:
             canon = recipe_ingredient(part.strip())
-            if canon and canon not in STAPLES and canon not in out:
+            if canon and not _is_staple(part, canon) and canon not in out:
                 out.append(canon)
     return out

@@ -11,12 +11,26 @@ class Settings(BaseSettings):
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = ""
     POSTGRES_DB: str = "recilink"
+    POSTGRES_SSL: bool = False  # set true for Supabase / any managed Postgres
     SECRET_KEY: str
 
     # Neo4j Configuration
     NEO4J_URI: str = ""
     NEO4J_USERNAME: str = "neo4j"
     NEO4J_PASSWORD: str = ""
+
+    # Optional SMTP for password-reset emails. Without it the reset code is
+    # printed to the server log (development only).
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+
+    # Cloudinary media storage (same account as the web app)
+    CLOUDINARY_CLOUD_NAME: str = ""
+    CLOUDINARY_API_KEY: str = ""
+    CLOUDINARY_API_SECRET: str = ""
     
     @property
     def DATABASE_URL(self) -> str:

@@ -1,14 +1,20 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
-  View, Text, Image, ScrollView, ActivityIndicator, TouchableOpacity,
-  Alert, Modal, TextInput, FlatList, KeyboardAvoidingView, Platform,
+  View, Image, ScrollView, ActivityIndicator, Alert, Modal, TextInput as RNTextInput, FlatList, KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient from '../api/apiClient';
+import { Text, TextInput, Button, Avatar, Check, Empty, Pressable } from '../ui';
+import { color, space, radius, icon, control } from '../theme';
 
 const SHOPPING_KEY = 'shopping_list';
+const PANTRY_KEY   = 'pantry_items';
+type PantryItem = { id: string; name: string };
+// Per ingredient line: do they already have it at home, or on their list?
+type LineStatus = { canonical: string | null; at_home: boolean; on_list: boolean };
 
 type Recipe = {
   id: number; title: string; description: string | null;
@@ -19,15 +25,13 @@ type Recipe = {
   contributor_username: string | null;
   saves_count: number; comments_count: number;
 };
+type Rating = { average: number | null; count: number; my_rating: number | null };
 type Comment = { id: number; user_id: number; username: string; content: string; created_at: string };
 type ShoppingItem = { id: string; name: string; checked: boolean; category: string };
 
-const difficultyColor: Record<string, string> = {
-  Easy: '#22c55e', Medium: '#f59e0b', Hard: '#ef4444',
-};
-
 export default function RecipeDetailScreen({ route, navigation }: any) {
   const { recipeId } = route.params;
+  const insets = useSafeAreaInsets();
 
   const [recipe, setRecipe]         = useState<Recipe | null>(null);
   const [loading, setLoading]       = useState(true);
@@ -36,12 +40,13 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
 
   // Ingredient cart
   const [selected, setSelected]       = useState<Set<number>>(new Set());
-  const [addedToCart, setAddedToCart] = useState<Set<number>>(new Set());
+  const [status, setStatus]           = useState<LineStatus[] | null>(null);
 
   // Save / like
   const [saved, setSaved]           = useState(false);
   const [savesCount, setSavesCount] = useState(0);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [rating, setRating]         = useState<Rating>({ average: null, count: 0, my_rating: null });
 
   // Comments
   const [commentsModal, setCommentsModal] = useState(false);
@@ -49,7 +54,7 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [newComment, setNewComment]       = useState('');
   const [postingComment, setPostingComment] = useState(false);
-  const commentInputRef = useRef<TextInput>(null);
+  const commentInputRef = useRef<React.ComponentRef<typeof RNTextInput>>(null);
 
   useEffect(() => {
     AsyncStorage.getItem('user').then(raw => {
@@ -60,14 +65,23 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
       apiClient.get(`/recipes/${recipeId}`),
       apiClient.get(`/social/recipes/${recipeId}/is-saved`).catch(() => ({ data: { saved: false } })),
     ]).then(([recipeRes, savedRes]) => {
+      apiClient.get(`/social/recipes/${recipeId}/rating`).then(r => setRating(r.data)).catch(() => {});
       const r: Recipe = recipeRes.data;
       setRecipe(r);
       setSavesCount(r.saves_count ?? 0);
       setSaved(savedRes.data.saved ?? false);
-      setSelected(new Set(r.ingredients.map((_: any, i: number) => i)));
+      checkIngredients(r.ingredients, true);
     }).catch(() => setError(true))
       .finally(() => setLoading(false));
   }, [recipeId]);
+
+  // Coming back from the Pantry tab (e.g. after "Done shopping"): refresh the
+  // At home / On list tags, but keep whatever the user has ticked.
+  const recipeRef = useRef<Recipe | null>(null);
+  recipeRef.current = recipe;
+  useFocusEffect(useCallback(() => {
+    if (recipeRef.current) checkIngredients(recipeRef.current.ingredients, false);
+  }, []));
 
   const handleToggleSave = async () => {
     if (saveLoading) return;
@@ -78,6 +92,19 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
       setSavesCount(res.data.saves_count);
     } catch { /* silent */ }
     finally { setSaveLoading(false); }
+  };
+
+  // 1–5 stars; tapping again changes your rating (FR37, FR38)
+  const rate = async (stars: number) => {
+    const prev = rating;
+    setRating({ ...rating, my_rating: stars });
+    try {
+      const res = await apiClient.put(`/social/recipes/${recipeId}/rating`, { stars });
+      setRating(res.data);
+    } catch {
+      setRating(prev);
+      Alert.alert('Couldn’t save rating', 'Check your connection and try again.');
+    }
   };
 
   const openComments = async () => {
@@ -100,8 +127,47 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
       setNewComment('');
       if (recipe) setRecipe({ ...recipe, comments_count: (recipe.comments_count ?? 0) + 1 });
     } catch {
-      Alert.alert('Error', 'Could not post comment.');
+      Alert.alert('Couldn’t post comment', 'Check your connection and try again.');
     } finally { setPostingComment(false); }
+  };
+
+  // Compare the recipe's lines with the pantry and shopping list (both stored
+  // on the phone) using the server's ingredient matching. If that fails, fall
+  // back to exact name matches so the page still works offline.
+  const readLocal = async () => {
+    const [p, l] = await Promise.all([AsyncStorage.getItem(PANTRY_KEY), AsyncStorage.getItem(SHOPPING_KEY)]);
+    const pantry: PantryItem[] = p ? JSON.parse(p) : [];
+    const list: ShoppingItem[] = l ? JSON.parse(l) : [];
+    return { pantry, list };
+  };
+
+  const checkIngredients = async (lines: string[], preselect: boolean) => {
+    const { pantry, list } = await readLocal();
+    let result: LineStatus[];
+    try {
+      const res = await apiClient.post('/recipes/ingredient-status', {
+        lines, pantry: pantry.map(x => x.name), shopping: list.map(x => x.name),
+      });
+      result = res.data;
+    } catch {
+      const have = new Set(pantry.map(x => x.name.toLowerCase()));
+      const onList = new Set(list.map(x => x.name.toLowerCase()));
+      result = lines.map(l => ({ canonical: null, at_home: have.has(l.toLowerCase()), on_list: onList.has(l.toLowerCase()) }));
+    }
+    setStatus(result);
+    if (preselect) setSelected(new Set(result.flatMap((st, i) => (st.at_home || st.on_list ? [] : [i]))));
+  };
+
+  // "Have it": put a missing ingredient into the pantry instead of buying it
+  const markHaveIt = async (i: number) => {
+    if (!recipe || !status) return;
+    const name = status[i]?.canonical || recipe.ingredients[i];
+    const { pantry } = await readLocal();
+    if (!pantry.some(x => x.name.toLowerCase() === name.toLowerCase())) {
+      await AsyncStorage.setItem(PANTRY_KEY, JSON.stringify([...pantry, { id: `${Date.now()}`, name }]));
+    }
+    setStatus(prev => prev && prev.map((st, j) => (j === i ? { ...st, at_home: true } : st)));
+    setSelected(prev => { const next = new Set(prev); next.delete(i); return next; });
   };
 
   const toggleSelect = (i: number) => {
@@ -115,7 +181,7 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
   const handleAddToCart = async () => {
     if (!recipe) return;
     const toAdd = recipe.ingredients.filter((_, i) => selected.has(i));
-    if (toAdd.length === 0) { Alert.alert('None selected', 'Select at least one ingredient.'); return; }
+    if (toAdd.length === 0) { Alert.alert('Nothing selected', 'Tick the ingredients you need to buy.'); return; }
     try {
       const raw = await AsyncStorage.getItem(SHOPPING_KEY);
       const existing: ShoppingItem[] = raw ? JSON.parse(raw) : [];
@@ -124,11 +190,12 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
         .filter(ing => !existingNames.has(ing.toLowerCase()))
         .map(ing => ({ id: Date.now().toString() + Math.random(), name: ing.charAt(0).toUpperCase() + ing.slice(1), checked: false, category: 'Produce' }));
       await AsyncStorage.setItem(SHOPPING_KEY, JSON.stringify([...existing, ...newItems]));
-      setAddedToCart(new Set(recipe.ingredients.map((_, i) => i).filter(i => selected.has(i))));
+      setStatus(prev => prev && prev.map((st, i) => (selected.has(i) ? { ...st, on_list: true } : st)));
+      setSelected(new Set());
       const skipped = toAdd.length - newItems.length;
-      Alert.alert('Added!', `${newItems.length} ingredient${newItems.length !== 1 ? 's' : ''} added${skipped > 0 ? ` (${skipped} already in list)` : ''}.`,
-        [{ text: 'View List', onPress: () => navigation.navigate('Match') }, { text: 'OK' }]);
-    } catch { Alert.alert('Error', 'Could not save to shopping list.'); }
+      Alert.alert('Added to shopping list', `${newItems.length} ingredient${newItems.length !== 1 ? 's' : ''} added${skipped > 0 ? `, ${skipped} already on the list` : ''}`,
+        [{ text: 'View list', onPress: () => navigation.navigate('Match') }, { text: 'OK' }]);
+    } catch { Alert.alert('Couldn’t update the list', 'Try again in a moment.'); }
   };
 
   const formatTime = (dt: string) => {
@@ -138,294 +205,331 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff8f6' }}>
-        <ActivityIndicator size="large" color="#FE6B36" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: color.bg }}>
+        <ActivityIndicator color={color.textMuted} />
       </View>
     );
   }
 
   if (error || !recipe) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: '#fff8f6', justifyContent: 'center', alignItems: 'center' }}>
-        <Ionicons name="alert-circle-outline" size={48} color="#d1d5db" />
-        <Text style={{ color: '#9ca3af', marginTop: 12 }}>Recipe not found</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginTop: 16 }}>
-          <Text style={{ color: '#FE6B36', fontWeight: '700' }}>Go Back</Text>
-        </TouchableOpacity>
+      <SafeAreaView style={{ flex: 1, backgroundColor: color.bg, justifyContent: 'center', alignItems: 'center' }}>
+        <Empty icon="alert-circle-outline" title="Recipe not found" body="It may have been removed" />
+        <Button title="Go back" variant="secondary" size="m" onPress={() => navigation.goBack()} />
       </SafeAreaView>
     );
   }
 
+  const meta = [recipe.cuisine, recipe.difficulty].filter(Boolean).join(' · ');
+  const facts = [
+    recipe.prep_time ? { label: 'Prep', value: `${recipe.prep_time} min` } : null,
+    recipe.cook_time ? { label: 'Cook', value: `${recipe.cook_time} min` } : null,
+    recipe.servings ? { label: 'Serves', value: `${recipe.servings}` } : null,
+  ].filter(Boolean) as { label: string; value: string }[];
+  const allSelected = selected.size === recipe.ingredients.length;
+  const haveCount = status ? status.filter(st => st.at_home).length : 0;
+  const onlyMissingSelected = !!status && [...selected].every(i => !status[i]?.at_home);
+  const hasSteps = recipe.steps && recipe.steps.length > 0;
+
+  const SectionTitle = ({ title, right }: { title: string; right?: React.ReactNode }) => (
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: space.m }}>
+      <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600' }}>{title}</Text>
+      {right}
+    </View>
+  );
+
   return (
-    <View style={{ flex: 1, backgroundColor: '#fff8f6' }}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Hero image */}
-        <View style={{ position: 'relative' }}>
-          <Image
-            source={{ uri: recipe.image_url || 'https://placehold.co/600x400/FE6B36/white?text=Recipe' }}
-            style={{ width: '100%', height: 260 }}
-            resizeMode="cover"
-          />
-          <TouchableOpacity
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: space.giant }}>
+        {/* Hero photo — the moment of this screen */}
+        <View>
+          {recipe.image_url ? (
+            <Image source={{ uri: recipe.image_url }} style={{ width: '100%', height: 320 }} resizeMode="cover" />
+          ) : (
+            <View style={{ width: '100%', height: 200, backgroundColor: color.raised }} />
+          )}
+          <Pressable
             onPress={() => navigation.goBack()}
-            style={{ position: 'absolute', top: 48, left: 16, backgroundColor: 'rgba(255,255,255,0.9)', borderRadius: 20, padding: 8, elevation: 2 }}
+            accessibilityLabel="Back"
+            style={({ pressed }) => ({
+              position: 'absolute', top: insets.top + space.s, left: space.l,
+              width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: pressed ? color.raised : 'rgba(255,255,255,0.92)',
+            })}
           >
-            <Ionicons name="arrow-back" size={22} color="#111827" />
-          </TouchableOpacity>
+            <Ionicons name="arrow-back" size={icon.m} color={color.text} />
+          </Pressable>
         </View>
 
-        <View style={{ paddingHorizontal: 20, paddingTop: 20 }}>
-          {/* Title */}
-          <Text style={{ fontSize: 24, fontWeight: '800', color: '#111827', marginBottom: 12 }}>{recipe.title}</Text>
+        <View style={{ paddingHorizontal: space.xl, paddingTop: space.xxl }}>
+          {meta ? <Text style={{ fontSize: 13, color: color.textSecondary, marginBottom: space.s }}>{meta}</Text> : null}
+          <Text style={{ fontSize: 28, lineHeight: 34, fontWeight: '500' }}>{recipe.title}</Text>
 
-          {/* Owner row */}
+          {/* Contributor */}
           {recipe.contributor_username && (
-            <TouchableOpacity
+            <Pressable
               onPress={() => {
                 if (recipe.contributor_id === currentUserId) {
-                  // Own recipe — go to own profile tab
                   navigation.getParent()?.navigate('Profile');
                 } else {
                   navigation.navigate('PublicProfile', { userId: recipe.contributor_id });
                 }
               }}
-              style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 10 }}
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.l, opacity: pressed ? 0.7 : 1 })}
             >
-              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#FE6B36', alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: 'white', fontWeight: '800', fontSize: 14 }}>
-                  {recipe.contributor_username[0].toUpperCase()}
-                </Text>
-              </View>
-              <View>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#111827' }}>{recipe.contributor_username}</Text>
-                <Text style={{ fontSize: 11, color: '#9ca3af' }}>
-                  {recipe.contributor_id === currentUserId ? 'Your profile' : 'View profile →'}
-                </Text>
-              </View>
-            </TouchableOpacity>
+              <Avatar name={recipe.contributor_username} size={32} />
+              <Text style={{ fontSize: 15, fontWeight: '500', flex: 1 }}>
+                {recipe.contributor_id === currentUserId ? 'You' : recipe.contributor_username}
+              </Text>
+              <Ionicons name="chevron-forward" size={icon.s} color={color.textMuted} />
+            </Pressable>
           )}
 
-          {/* Description */}
           {recipe.description ? (
-            <Text style={{ fontSize: 14, color: '#6b7280', lineHeight: 22, marginBottom: 14 }}>{recipe.description}</Text>
+            <Text style={{ fontSize: 15, lineHeight: 22, color: color.textSecondary, marginTop: space.l }}>{recipe.description}</Text>
           ) : null}
 
-          {/* Social bar: save + comments */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 20, marginBottom: 16, paddingVertical: 12, paddingHorizontal: 16, backgroundColor: '#fff', borderRadius: 14, elevation: 1 }}>
-            <TouchableOpacity onPress={handleToggleSave} disabled={saveLoading} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={22} color={saved ? '#FE6B36' : '#9ca3af'} />
-              <Text style={{ fontSize: 14, fontWeight: '700', color: saved ? '#FE6B36' : '#9ca3af' }}>{savesCount}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={openComments} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="chatbubble-outline" size={20} color="#9ca3af" />
-              <Text style={{ fontSize: 14, fontWeight: '700', color: '#9ca3af' }}>{recipe.comments_count ?? 0}</Text>
-            </TouchableOpacity>
+          {/* Facts — kitchen-timer figures */}
+          {facts.length > 0 && (
+            <View style={{ flexDirection: 'row', marginTop: space.xxl, paddingVertical: space.m, borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.hairline }}>
+              {facts.map((f, i) => (
+                <View key={f.label} style={{ flex: 1, paddingLeft: i === 0 ? 0 : space.l, borderLeftWidth: i === 0 ? 0 : 1, borderColor: color.hairline }}>
+                  <Text style={{ fontSize: 12, color: color.textMuted }}>{f.label}</Text>
+                  <Text mono style={{ fontSize: 16, fontWeight: '500', marginTop: 2 }}>{f.value}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Primary action + social */}
+          <View style={{ flexDirection: 'row', gap: space.s, marginTop: space.xxl }}>
+            {hasSteps ? (
+              <Button
+                title="Cook now"
+                icon="flame-outline"
+                style={{ flex: 1 }}
+                onPress={() => navigation.navigate('CookMode', {
+                  title: recipe.title,
+                  steps: recipe.steps,
+                  ingredients: recipe.ingredients,
+                  imageUrl: recipe.image_url,
+                  recipeId: recipe.id,
+                })}
+              />
+            ) : <View style={{ flex: 1 }} />}
+            <Pressable
+              onPress={handleToggleSave}
+              disabled={saveLoading}
+              accessibilityLabel={saved ? 'Unsave recipe' : 'Save recipe'}
+              style={({ pressed }) => [socialBtn, pressed && { backgroundColor: color.raised }]}
+            >
+              <Ionicons name={saved ? 'heart' : 'heart-outline'} size={icon.m} color={saved ? color.accent : color.textSecondary} />
+              <Text mono style={{ fontSize: 14, color: saved ? color.accent : color.textSecondary }}>{savesCount}</Text>
+            </Pressable>
+            <Pressable
+              onPress={openComments}
+              accessibilityLabel="Comments"
+              style={({ pressed }) => [socialBtn, pressed && { backgroundColor: color.raised }]}
+            >
+              <Ionicons name="chatbubble-outline" size={18} color={color.textSecondary} />
+              <Text mono style={{ fontSize: 14, color: color.textSecondary }}>{recipe.comments_count ?? 0}</Text>
+            </Pressable>
           </View>
 
-          {/* Badges */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-            {recipe.cuisine ? (
-              <View style={{ backgroundColor: '#fff7ed', borderWidth: 1, borderColor: '#fed7aa', paddingHorizontal: 12, paddingVertical: 4, borderRadius: 20 }}>
-                <Text style={{ color: '#FE6B36', fontSize: 12, fontWeight: '600' }}>{recipe.cuisine}</Text>
-              </View>
-            ) : null}
-            {recipe.difficulty ? (
-              <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 20, backgroundColor: (difficultyColor[recipe.difficulty] ?? '#6b7280') + '20' }}>
-                <Text style={{ fontSize: 12, fontWeight: '600', color: difficultyColor[recipe.difficulty] ?? '#6b7280' }}>{recipe.difficulty}</Text>
-              </View>
-            ) : null}
-          </View>
-
-          {/* Stats row */}
-          <View style={{ flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 16, marginBottom: 20, elevation: 1 }}>
-            {recipe.prep_time ? (
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Ionicons name="cut-outline" size={20} color="#FE6B36" />
-                <Text style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>Prep</Text>
-                <Text style={{ fontWeight: '700', color: '#111827', fontSize: 13 }}>{recipe.prep_time} min</Text>
-              </View>
-            ) : null}
-            {recipe.cook_time ? (
-              <View style={{ flex: 1, alignItems: 'center', borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#f3f4f6' }}>
-                <Ionicons name="flame-outline" size={20} color="#FE6B36" />
-                <Text style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>Cook</Text>
-                <Text style={{ fontWeight: '700', color: '#111827', fontSize: 13 }}>{recipe.cook_time} min</Text>
-              </View>
-            ) : null}
-            {recipe.servings ? (
-              <View style={{ flex: 1, alignItems: 'center' }}>
-                <Ionicons name="people-outline" size={20} color="#FE6B36" />
-                <Text style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>Serves</Text>
-                <Text style={{ fontWeight: '700', color: '#111827', fontSize: 13 }}>{recipe.servings}</Text>
-              </View>
-            ) : null}
+          {/* Rating */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.xl, gap: space.m }}>
+            <View style={{ flexDirection: 'row', gap: 2 }}>
+              {[1, 2, 3, 4, 5].map(n => (
+                <Pressable key={n} hitSlop={6} onPress={() => rate(n)} accessibilityLabel={`Rate ${n} star${n > 1 ? 's' : ''}`}>
+                  <Ionicons
+                    name={(rating.my_rating ?? 0) >= n ? 'star' : 'star-outline'}
+                    size={24}
+                    color={(rating.my_rating ?? 0) >= n ? color.accent : color.textMuted}
+                  />
+                </Pressable>
+              ))}
+            </View>
+            <Text style={{ fontSize: 13, color: color.textMuted, flex: 1 }}>
+              {rating.count > 0
+                ? `${rating.average?.toFixed(1)} from ${rating.count} rating${rating.count > 1 ? 's' : ''}${rating.my_rating ? ' · yours: ' + rating.my_rating : ''}`
+                : rating.my_rating ? `You rated ${rating.my_rating}` : 'Tap to rate'}
+            </Text>
           </View>
 
           {/* Ingredients */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: '#111827' }}>Ingredients</Text>
-          </View>
-          <View style={{ backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', marginBottom: 16, elevation: 1 }}>
-            {recipe.ingredients.map((ing, i) => {
-              const isSelected = selected.has(i);
-              const isAdded    = addedToCart.has(i);
-              return (
-                <TouchableOpacity
-                  key={i}
-                  onPress={() => toggleSelect(i)}
-                  style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: i < recipe.ingredients.length - 1 ? 1 : 0, borderBottomColor: '#f9fafb' }}
+          <View style={{ marginTop: space.huge }}>
+            <SectionTitle
+              title="Ingredients"
+              right={
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => setSelected(allSelected ? new Set() : new Set(recipe.ingredients.map((_, i) => i)))}
                 >
-                  <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: isSelected ? '#FE6B36' : '#d1d5db', backgroundColor: isSelected ? '#FE6B36' : 'transparent', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                    {isSelected && <Ionicons name="checkmark" size={13} color="white" />}
-                  </View>
-                  <Text style={{ flex: 1, fontSize: 14, color: '#374151', textTransform: 'capitalize' }}>{ing}</Text>
-                  {isAdded && <Ionicons name="cart" size={15} color="#FE6B36" />}
-                </TouchableOpacity>
-              );
-            })}
+                  <Text style={{ fontSize: 14, color: color.accent }}>{allSelected ? 'Clear' : 'Select all'}</Text>
+                </Pressable>
+              }
+            />
+            {status && (
+              <Text style={{ fontSize: 13, color: color.textMuted, marginTop: -space.s, marginBottom: space.m }}>
+                <Text mono style={{ fontSize: 13, color: color.textMuted }}>{haveCount}</Text> of{' '}
+                <Text mono style={{ fontSize: 13, color: color.textMuted }}>{recipe.ingredients.length}</Text> at home · salt, sugar, oil and water not listed
+              </Text>
+            )}
+            <View style={{ backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.hairline, overflow: 'hidden' }}>
+              {recipe.ingredients.map((ing, i) => {
+                const isSelected = selected.has(i);
+                const st = status?.[i];
+                const atHome = !!st?.at_home;
+                const onList = !!st?.on_list;
+                return (
+                  <Pressable
+                    key={i}
+                    onPress={() => toggleSelect(i)}
+                    style={({ pressed }) => ({
+                      flexDirection: 'row', alignItems: 'center', gap: space.m,
+                      minHeight: 48, paddingHorizontal: space.l, paddingVertical: space.m,
+                      borderTopWidth: i === 0 ? 0 : 1, borderTopColor: color.hairline,
+                      backgroundColor: pressed ? color.raised : 'transparent',
+                    })}
+                  >
+                    <Check on={isSelected} />
+                    <Text style={{ flex: 1, fontSize: 15, lineHeight: 20, color: atHome && !isSelected ? color.textMuted : color.text }}>
+                      {ing.charAt(0).toUpperCase() + ing.slice(1)}
+                    </Text>
+                    {atHome ? (
+                      <Text style={{ fontSize: 12, color: color.positive }}>At home</Text>
+                    ) : onList ? (
+                      <Text style={{ fontSize: 12, color: color.textMuted }}>On list</Text>
+                    ) : status ? (
+                      <Pressable onPress={() => markHaveIt(i)} hitSlop={8} accessibilityLabel={`I have ${ing}`}>
+                        <Text style={{ fontSize: 12, color: color.accent }}>Have it</Text>
+                      </Pressable>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Button
+              title={selected.size === 0
+                ? 'Nothing to add'
+                : `Add ${selected.size}${onlyMissingSelected ? ' missing' : ''} to shopping list`}
+              icon="basket-outline"
+              variant="secondary"
+              disabled={selected.size === 0}
+              onPress={handleAddToCart}
+              style={{ marginTop: space.m }}
+            />
           </View>
-
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
-            <TouchableOpacity onPress={() => setSelected(new Set(recipe.ingredients.map((_, i) => i)))}>
-              <Text style={{ fontSize: 12, color: '#FE6B36', fontWeight: '600' }}>Select all</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => setSelected(new Set())}>
-              <Text style={{ fontSize: 12, color: '#9ca3af', fontWeight: '600' }}>Deselect all</Text>
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            onPress={handleAddToCart}
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FE6B36', borderRadius: 14, paddingVertical: 15, marginBottom: 24, elevation: 2 }}
-          >
-            <Ionicons name="cart-outline" size={20} color="white" style={{ marginRight: 8 }} />
-            <Text style={{ color: 'white', fontWeight: '700', fontSize: 15 }}>
-              Add {selected.size} ingredient{selected.size !== 1 ? 's' : ''} to Shopping List
-            </Text>
-          </TouchableOpacity>
 
           {/* Steps */}
-          <Text style={{ fontSize: 18, fontWeight: '800', color: '#111827', marginBottom: 12 }}>Steps</Text>
-          <View style={{ marginBottom: 20 }}>
-            {recipe.steps.map((step, i) => (
-              <View key={i} style={{ flexDirection: 'row', marginBottom: 16 }}>
-                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#FE6B36', alignItems: 'center', justifyContent: 'center', marginRight: 12, marginTop: 2, flexShrink: 0 }}>
-                  <Text style={{ color: 'white', fontWeight: '700', fontSize: 12 }}>{i + 1}</Text>
+          {hasSteps && (
+            <View style={{ marginTop: space.huge }}>
+              <SectionTitle title="Steps" right={<Text mono style={{ fontSize: 13, color: color.textMuted }}>{recipe.steps.length}</Text>} />
+              {recipe.steps.map((step, i) => (
+                <View
+                  key={i}
+                  style={{
+                    flexDirection: 'row', gap: space.m, paddingVertical: space.l,
+                    borderTopWidth: i === 0 ? 0 : 1, borderTopColor: color.hairline,
+                  }}
+                >
+                  <Text mono style={{ width: 24, fontSize: 14, lineHeight: 22, color: color.textMuted }}>
+                    {String(i + 1).padStart(2, '0')}
+                  </Text>
+                  <Text style={{ flex: 1, fontSize: 15, lineHeight: 22 }}>{step}</Text>
                 </View>
-                <View style={{ flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 12, elevation: 1 }}>
-                  <Text style={{ color: '#374151', fontSize: 14, lineHeight: 20 }}>{step}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          )}
 
           {recipe.tags && recipe.tags.length > 0 ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 24 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, marginTop: space.xxl }}>
               {recipe.tags.map((tag, i) => (
-                <View key={i} style={{ backgroundColor: '#f3f4f6', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20 }}>
-                  <Text style={{ color: '#6b7280', fontSize: 12 }}>#{tag}</Text>
+                <View key={i} style={{ backgroundColor: color.raised, paddingHorizontal: space.s, paddingVertical: space.xs, borderRadius: radius.tag }}>
+                  <Text style={{ color: color.textSecondary, fontSize: 13 }}>#{tag}</Text>
                 </View>
               ))}
             </View>
           ) : null}
 
-          {/* Similar recipes banner */}
-          <TouchableOpacity
+          {/* Similar recipes */}
+          <Pressable
             onPress={() => navigation.navigate('SimilarRecipes', { recipeId: recipe.id, recipeTitle: recipe.title })}
-            style={{
-              backgroundColor: '#fff', borderRadius: 18, padding: 18, marginBottom: 32,
-              borderWidth: 1.5, borderColor: '#FE6B36',
-              flexDirection: 'row', alignItems: 'center', gap: 14,
-              shadowColor: '#FE6B36', shadowOffset: { width: 0, height: 3 },
-              shadowOpacity: 0.12, shadowRadius: 8, elevation: 3,
-            }}
-            activeOpacity={0.85}
+            style={({ pressed }) => ({
+              flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.huge,
+              padding: space.l, borderRadius: radius.card, borderWidth: 1, borderColor: color.hairline,
+              backgroundColor: pressed ? color.raised : color.card,
+            })}
           >
-            <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFF0EB', alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="sparkles" size={22} color="#FE6B36" />
-            </View>
+            <Ionicons name="git-network-outline" size={icon.m} color={color.textSecondary} />
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: '#111827', marginBottom: 2 }}>
-                Like this recipe?
-              </Text>
-              <Text style={{ fontSize: 12, color: '#6b7280', lineHeight: 17 }}>
-                Find similar ones using our ingredient graph
-              </Text>
+              <Text style={{ fontSize: 15, fontWeight: '500' }}>Similar recipes</Text>
+              <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2 }}>Matched by shared ingredients</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#FE6B36" />
-          </TouchableOpacity>
+            <Ionicons name="chevron-forward" size={icon.s} color={color.textMuted} />
+          </Pressable>
         </View>
       </ScrollView>
 
-      {/* Comments Modal */}
+      {/* Comments */}
       <Modal visible={commentsModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setCommentsModal(false)}>
-        <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#fff' }}>
+        <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
           <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
-            {/* Modal header */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' }}>
-              <Text style={{ fontSize: 17, fontWeight: '800', color: '#111827', margin: 10 }}>Comments</Text>
-              <TouchableOpacity onPress={() => setCommentsModal(false)}>
-                <Ionicons name="close" size={22} color="#374151" />
-              </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingHorizontal: space.l, borderBottomWidth: 1, borderBottomColor: color.hairline }}>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+                <Text style={{ fontSize: 17, fontWeight: '600' }}>Comments</Text>
+                <Text mono style={{ fontSize: 13, color: color.textMuted }}>{comments.length}</Text>
+              </View>
+              <Pressable onPress={() => setCommentsModal(false)} hitSlop={8} accessibilityLabel="Close">
+                <Ionicons name="close" size={icon.l} color={color.textSecondary} />
+              </Pressable>
             </View>
 
-            {/* Comments list */}
             {commentsLoading ? (
               <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-                <ActivityIndicator color="#FE6B36" />
+                <ActivityIndicator color={color.textMuted} />
               </View>
             ) : (
               <FlatList
                 data={comments}
                 keyExtractor={c => c.id.toString()}
                 style={{ flex: 1 }}
-                contentContainerStyle={{ padding: 16, paddingBottom: 8 }}
-                ListEmptyComponent={
-                  <View style={{ alignItems: 'center', paddingTop: 60 }}>
-                    <Text style={{ fontSize: 32, marginBottom: 12 }}>💬</Text>
-                    <Text style={{ fontSize: 15, fontWeight: '700', color: '#374151' }}>No comments yet</Text>
-                    <Text style={{ fontSize: 13, color: '#9ca3af', marginTop: 4 }}>Be the first to share your thoughts!</Text>
-                  </View>
-                }
+                contentContainerStyle={{ padding: space.l }}
+                ListEmptyComponent={<Empty icon="chatbubble-outline" title="No comments yet" body="Cooked it? Say how it turned out" />}
                 renderItem={({ item }) => (
-                  <View style={{ flexDirection: 'row', marginBottom: 16, gap: 10 }}>
-                    <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#FE6B3620', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                      <Text style={{ color: '#FE6B36', fontWeight: '800', fontSize: 13 }}>
-                        {item.username[0].toUpperCase()}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1, backgroundColor: '#f9fafb', borderRadius: 12, padding: 10 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#111827' }}>{item.username}</Text>
-                        <Text style={{ fontSize: 10, color: '#9ca3af' }}>{formatTime(item.created_at)}</Text>
+                  <View style={{ flexDirection: 'row', gap: space.m, marginBottom: space.xl }}>
+                    <Avatar name={item.username} size={32} />
+                    <View style={{ flex: 1 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 2 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '500' }}>{item.username}</Text>
+                        <Text mono style={{ fontSize: 12, color: color.textMuted }}>{formatTime(item.created_at)}</Text>
                       </View>
-                      <Text style={{ fontSize: 13, color: '#374151', lineHeight: 19 }}>{item.content}</Text>
+                      <Text style={{ fontSize: 15, lineHeight: 22, color: color.textSecondary }}>{item.content}</Text>
                     </View>
                   </View>
                 )}
               />
             )}
 
-            {/* Add comment input */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: '#f3f4f6' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.s, padding: space.m, borderTopWidth: 1, borderTopColor: color.hairline, backgroundColor: color.card }}>
               <TextInput
                 ref={commentInputRef}
                 value={newComment}
                 onChangeText={setNewComment}
-                placeholder="Write a comment…"
-                placeholderTextColor="#9ca3af"
+                placeholder="Add a comment"
                 multiline
-                style={{ flex: 1, borderWidth: 1, borderColor: '#e5e7eb', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, color: '#111827', maxHeight: 80 }}
+                style={{ flex: 1, minHeight: 44, maxHeight: 96, backgroundColor: color.raised, borderRadius: radius.control, paddingHorizontal: space.m, paddingTop: 12, paddingBottom: 12, fontSize: 15 }}
               />
-              <TouchableOpacity
+              <Pressable
                 onPress={submitComment}
                 disabled={postingComment || !newComment.trim()}
-                style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: newComment.trim() ? '#FE6B36' : '#f3f4f6', alignItems: 'center', justifyContent: 'center' }}
+                accessibilityLabel="Post comment"
+                style={{ width: 44, height: 44, borderRadius: radius.control, backgroundColor: newComment.trim() ? color.accent : color.sunken, alignItems: 'center', justifyContent: 'center' }}
               >
                 {postingComment
-                  ? <ActivityIndicator size="small" color="white" />
-                  : <Ionicons name="send" size={18} color={newComment.trim() ? 'white' : '#9ca3af'} />}
-              </TouchableOpacity>
+                  ? <ActivityIndicator size="small" color={color.onAccent} />
+                  : <Ionicons name="arrow-up" size={icon.m} color={newComment.trim() ? color.onAccent : color.textDisabled} />}
+              </Pressable>
             </View>
           </KeyboardAvoidingView>
         </SafeAreaView>
@@ -433,3 +537,9 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
     </View>
   );
 }
+
+const socialBtn = {
+  height: control.l, minWidth: 64, paddingHorizontal: space.m, borderRadius: radius.control,
+  flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 6,
+  backgroundColor: color.card, borderWidth: 1, borderColor: color.hairlineStrong,
+};

@@ -1,20 +1,30 @@
+import ssl
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy.orm import DeclarativeBase
 from app.core.config import settings
-
-class Base(DeclarativeBase):
-    pass
 
 # Base class for all SQLAlchemy models
 class Base(DeclarativeBase):
     pass
 
+# Managed Postgres (e.g. Supabase) requires SSL. asyncpg takes it via connect_args,
+# not a ?sslmode= URL param. We use an encrypt-but-don't-verify context (the
+# equivalent of sslmode=require): the Supabase pooler cert isn't verifiable
+# against the local CA store, which would otherwise fail the handshake.
+if settings.POSTGRES_SSL:
+    _ssl_ctx = ssl.create_default_context()
+    _ssl_ctx.check_hostname = False
+    _ssl_ctx.verify_mode = ssl.CERT_NONE
+    connect_args = {"ssl": _ssl_ctx}
+else:
+    connect_args = {}
+
 # Create asynchronous engine for PostgreSQL connection
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=True,
-    future=True
+    future=True,
+    connect_args=connect_args,
 )
 
 # Create session maker for active transactions

@@ -1,10 +1,20 @@
+import asyncio
+import sys
+# Windows consoles default to cp1252 and crash on the ✅/❌ emojis in our
+# startup prints. Force UTF-8 so the app can boot on Windows.
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, func
 from app.core.config import settings
 from app.db.session import engine, Base, SessionLocal
-from app.routers import auth, recommendations, recipes, posts, profile, social
+from app.routers import auth, recommendations, recipes, posts, profile, social, uploads
 from app.db.neo4j import close_driver, check_neo4j_connection, normalize_title
 import app.models.user    # noqa: F401
 import app.models.recipe  # noqa: F401
@@ -67,6 +77,10 @@ async def lifespan(app: FastAPI):
         else:
             print(f"SQL database already has {count} recipes. Skipping seeding.")
 
+    # Load the recipe list used by Pantry matching in the background
+    from app.routers.recipes import warm_match_cache
+    asyncio.create_task(warm_match_cache())
+
     yield
     await engine.dispose()
     close_driver()
@@ -125,3 +139,4 @@ app.include_router(posts.router,           prefix="/api/v1")
 app.include_router(recommendations.router, prefix="/api/v1")
 app.include_router(profile.router,         prefix="/api/v1")
 app.include_router(social.router,          prefix="/api/v1")
+app.include_router(uploads.router,         prefix="/api/v1")

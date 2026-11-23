@@ -1,8 +1,10 @@
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 sqlalchemy>=2.0.35
+greenlet>=3.0.0        # required by sqlalchemy async engine
 asyncpg>=0.30.0
 pydantic>=2.9.0
+email-validator>=2.0.0   # required by pydantic EmailStr
 pydantic-settings>=2.5.0
 python-dotenv>=1.0.1
 passlib[bcrypt]>=1.7.4
@@ -11,3 +13,6 @@ pyjwt>=2.9.0
 cryptography>=43.0.0
 networkx>=3.4
 neo4j==6.1.0
+fastembed>=0.3.0          # local ONNX text embeddings for ingredient→product matching
+pgvector>=0.3.0           # pgvector SQLAlchemy/asyncpg types for semantic search
+cloudinary>=1.41.0

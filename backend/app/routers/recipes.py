@@ -4,14 +4,18 @@ from sqlalchemy import select, func
 from typing import List, Optional
 from pydantic import BaseModel
 from datetime import datetime
+import re
+import time
+import asyncio
 
-from app.db.session import get_db
+from app.db.session import get_db, SessionLocal
 from app.db.neo4j import get_neo4j, driver, run_neo4j, run_neo4j_transaction, normalize_title
 from app.models.recipe import Recipe
-from app.services import canonical_ingredients
+from app.services import canonical_ingredients, dietary
 from app.models.user import User
 from app.models.social import SavedRecipe, Comment
-from app.core.security import create_access_token, get_current_user_dep
+from app.core.security import create_access_token, get_current_user_dep, get_optional_user_dep
+from app.models.user import Profile
 from neo4j import Session as Neo4jSession
 
 router = APIRouter(prefix="/recipes", tags=["Recipes"])
@@ -27,7 +31,8 @@ class RecipeResponse(BaseModel):
     prep_time: Optional[int]
     cook_time: Optional[int]
     servings: Optional[int]
-    ingredients: list
+    ingredients: list                       # shown to users: pantry staples hidden
+    all_ingredients: Optional[list] = None  # every line, for editing the recipe
     steps: list
     tags: Optional[list]
     image_url: Optional[str]
@@ -71,6 +76,8 @@ async def _enrich(recipes: list, db: AsyncSession) -> List[RecipeResponse]:
     result = []
     for r in recipes:
         resp = RecipeResponse.model_validate(r)
+        resp.all_ingredients = list(r.ingredients or [])
+        resp.ingredients = canonical_ingredients.visible_ingredients(r.ingredients)
         resp.saves_count = saves_map.get(r.id, 0)
         resp.comments_count = comments_map.get(r.id, 0)
         resp.contributor_username = users_map.get(r.contributor_id) if r.contributor_id else None
@@ -92,19 +99,42 @@ class RecipeCreate(BaseModel):
 
 class IngredientMatchRequest(BaseModel):
     ingredients: List[str]
+    # Diets to respect (FR40). None = use the signed-in user's saved preferences (FR19).
+    dietary: Optional[List[str]] = None
 
 class MatchSuggestion(BaseModel):
     id: int
     title: str
     image_url: Optional[str]
+    cuisine: Optional[str] = None
     missing_ingredients: List[str]
     missing_count: int
+    match_percent: int = 0          # share of the recipe's ingredients already at home (FR43)
 
 class CanCookSuggestion(BaseModel):
     id: int
     title: str
     image_url: Optional[str]
+    cuisine: Optional[str] = None
     ingredient_count: int
+    match_percent: int = 100
+
+class GrocerySuggestionRequest(BaseModel):
+    ingredients: List[str]           # pantry
+    shopping: List[str] = []         # already on the shopping list
+    dietary: Optional[List[str]] = None
+
+class GroceryRecipe(BaseModel):
+    id: int
+    title: str
+
+class GrocerySuggestion(BaseModel):
+    name: str
+    category: str
+    unlocks: int                     # recipes this ingredient alone would complete (FR46)
+    closer: int                      # recipes it brings within one ingredient
+    on_list: bool
+    recipes: List[GroceryRecipe]
 
 # --- Endpoints ---
 
@@ -123,7 +153,7 @@ async def get_recipes(
         query = query.where(Recipe.source == "user")
     elif dataset_only:
         query = query.where(Recipe.source == "dataset")
-    query = query.offset(offset).limit(limit).order_by(Recipe.created_at.desc())
+    query = query.offset(offset).limit(limit).order_by(Recipe.created_at.desc(), Recipe.id.desc())
     result = await db.execute(query)
     return await _enrich(result.scalars().all(), db)
 
@@ -133,28 +163,133 @@ async def search_recipes(
     q: Optional[str] = Query(None),
     cuisine: Optional[str] = Query(None),
     difficulty: Optional[str] = Query(None),
+    max_time: Optional[int] = Query(None, ge=1, description="prep + cook minutes"),
+    tag: Optional[str] = Query(None),
     dataset_only: bool = Query(False),
     db: AsyncSession = Depends(get_db)
 ):
-    """Search and filter recipes by title, cuisine or difficulty."""
+    """Search and filter recipes by title, cuisine, difficulty, total time and tag (FR21)."""
     query = select(Recipe)
     if dataset_only:
         query = query.where(Recipe.source == "dataset")
     if q:
-        query = query.where(Recipe.title.ilike(f"%{q}%"))
+        # title or any ingredient line (FR22); JSON list searched as text
+        from sqlalchemy import or_, cast, String
+        query = query.where(or_(Recipe.title.ilike(f"%{q}%"), cast(Recipe.ingredients, String).ilike(f"%{q}%")))
     if cuisine:
         query = query.where(Recipe.cuisine == cuisine)
     if difficulty:
         query = query.where(Recipe.difficulty == difficulty)
+    if max_time:
+        total = func.coalesce(Recipe.prep_time, 0) + func.coalesce(Recipe.cook_time, 0)
+        query = query.where(total > 0, total <= max_time)
 
-    result = await db.execute(query.order_by(Recipe.created_at.desc()))
-    return await _enrich(result.scalars().all(), db)
+    result = await db.execute(query.order_by(Recipe.created_at.desc(), Recipe.id.desc()))
+    recipes = result.scalars().all()
+    if tag:  # tags is a JSON list; few enough rows to filter here
+        t = tag.strip().lower()
+        recipes = [r for r in recipes if any(str(x).strip().lower() == t for x in (r.tags or []))]
+    if q:  # rank by relevance (FR23); the sort is stable, so newest first within a rank
+        recipes = sorted(recipes, key=lambda r: _relevance(r, q.strip().lower()))
+    return await _enrich(recipes, db)
+
+
+def _relevance(recipe: Recipe, q: str) -> int:
+    """Lower is better: exact title, title starts with, a title word starts
+    with, title contains, then ingredient-only matches."""
+    title = (recipe.title or "").lower()
+    if title == q:
+        return 0
+    if title.startswith(q):
+        return 1
+    if re.search(r"" + re.escape(q), title):
+        return 2
+    if q in title:
+        return 3
+    return 4
+
+
+# Pantry matching only needs four columns of every recipe. The remote database
+# is slow to answer (seconds per query), so the list is kept in memory: loaded
+# once at startup, shared by /match and /can-cook, refreshed every 10 minutes
+# and cleared whenever a recipe is created, edited or deleted.
+_MATCH_TTL = 600  # seconds
+_match_cache: dict = {"at": 0.0, "rows": []}
+_match_lock = asyncio.Lock()
+
+
+async def _match_candidates(db: AsyncSession):
+    if time.time() - _match_cache["at"] < _MATCH_TTL:
+        return _match_cache["rows"]
+    async with _match_lock:  # concurrent callers wait for one query
+        if time.time() - _match_cache["at"] < _MATCH_TTL:
+            return _match_cache["rows"]
+        result = await db.execute(
+            select(Recipe.id, Recipe.title, Recipe.image_url, Recipe.ingredients, Recipe.cuisine)
+        )
+        rows = result.all()
+        _match_cache.update(at=time.time(), rows=rows)
+        return rows
+
+
+async def warm_match_cache():
+    """Called at startup so the first Pantry visit doesn't wait on the database."""
+    async with SessionLocal() as db:
+        await _match_candidates(db)
+
+
+class IngredientStatusRequest(BaseModel):
+    lines: List[str]                 # a recipe's ingredient lines, as shown
+    pantry: List[str] = []           # what the user has at home
+    shopping: List[str] = []         # what is already on their shopping list
+
+
+class IngredientStatus(BaseModel):
+    canonical: Optional[str]
+    at_home: bool
+    on_list: bool
+
+
+async def _diet_rules(requested: Optional[List[str]], user, db: AsyncSession) -> list:
+    """Diets from the request, or else the signed-in user's saved preferences."""
+    if requested is None and user is not None:
+        prof = (await db.execute(select(Profile).where(Profile.user_id == user.id))).scalar_one_or_none()
+        requested = (prof.dietary_preferences if prof else None) or []
+    return dietary.active_rules(requested)
+
+
+def _canon_any(text: str) -> Optional[str]:
+    """Canonical name for a recipe line or a free-typed pantry/shopping item."""
+    return canonical_ingredients.recipe_ingredient(text) or canonical_ingredients.pantry_item(text)
+
+
+@router.post("/ingredient-status", response_model=List[IngredientStatus])
+async def ingredient_status(data: IngredientStatusRequest):
+    """For each recipe ingredient line, say whether the user already has it at
+    home or already has it on their shopping list. Uses the same canonical
+    matching as /match and /can-cook, so "santan" at home covers
+    "1 box coconut milk". Pure computation, no database access."""
+    at_home = {c for c in (canonical_ingredients.pantry_item(p) for p in data.pantry) if c}
+    on_list = {c for c in (_canon_any(s) for s in data.shopping) if c}
+    pantry_text = {p.strip().lower() for p in data.pantry}
+    list_text = {s.strip().lower() for s in data.shopping}
+    out = []
+    for line in data.lines:
+        canon = canonical_ingredients.recipe_ingredient(line)
+        low = line.strip().lower()
+        out.append(IngredientStatus(
+            canonical=canon,
+            at_home=(canon in at_home) if canon else low in pantry_text,
+            on_list=(canon in on_list) if canon else low in list_text,
+        ))
+    return out
 
 
 @router.post("/match", response_model=List[MatchSuggestion])
 async def match_recipes(
     data: IngredientMatchRequest,
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_optional_user_dep),
 ):
     """Find recipes the user can almost cook — missing only 1–3 ingredients.
 
@@ -166,13 +301,13 @@ async def match_recipes(
     if not pantry:
         return []
 
-    result = await db.execute(select(Recipe))
-    recipes = result.scalars().all()
+    recipes = await _match_candidates(db)
+    rules = await _diet_rules(data.dietary, user, db)
 
     scored = []
     for recipe in recipes:
         needed = canonical_ingredients.recipe_ingredients(recipe.ingredients)
-        if not needed:
+        if not needed or not dietary.recipe_ok(needed, rules):
             continue
         missing = [ing for ing in needed if ing not in pantry]
 
@@ -183,8 +318,10 @@ async def match_recipes(
                 id=recipe.id,
                 title=recipe.title,
                 image_url=recipe.image_url,
+                cuisine=recipe.cuisine,
                 missing_ingredients=missing,
                 missing_count=len(missing),
+                match_percent=round(coverage * 100),
             )))
 
     scored.sort(key=lambda t: (t[0], t[1]))
@@ -195,28 +332,71 @@ async def match_recipes(
 async def can_cook_recipes(
     data: IngredientMatchRequest,
     db: AsyncSession = Depends(get_db),
+    user=Depends(get_optional_user_dep),
 ):
     """Find recipes the user can cook right now — every canonical ingredient is in the pantry."""
     pantry = {c for c in (canonical_ingredients.pantry_item(i) for i in data.ingredients) if c}
     if not pantry:
         return []
 
-    result = await db.execute(select(Recipe))
-    recipes = result.scalars().all()
+    recipes = await _match_candidates(db)
+    rules = await _diet_rules(data.dietary, user, db)
 
     suggestions: List[CanCookSuggestion] = []
     for recipe in recipes:
         needed = canonical_ingredients.recipe_ingredients(recipe.ingredients)
-        if needed and all(ing in pantry for ing in needed):
+        if needed and all(ing in pantry for ing in needed) and dietary.recipe_ok(needed, rules):
             suggestions.append(CanCookSuggestion(
                 id=recipe.id,
                 title=recipe.title,
                 image_url=recipe.image_url,
+                cuisine=recipe.cuisine,
                 ingredient_count=len(needed),
             ))
 
     suggestions.sort(key=lambda x: x.ingredient_count, reverse=True)
     return suggestions[:10]
+
+
+@router.post("/grocery-suggestions", response_model=List[GrocerySuggestion])
+async def grocery_suggestions(
+    data: GrocerySuggestionRequest,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_optional_user_dep),
+):
+    """Ingredients worth buying (FR45-FR48). For every recipe that respects the
+    user's diet, the canonical ingredients not in the pantry are "missing". An
+    ingredient that is the ONLY thing missing from a recipe unlocks it. Ranked by
+    recipes unlocked, then by recipes it brings within one ingredient."""
+    pantry = {c for c in (canonical_ingredients.pantry_item(i) for i in data.ingredients) if c}
+    if not pantry:
+        return []
+    on_list = {c for c in (_canon_any(s) for s in data.shopping) if c}
+    rules = await _diet_rules(data.dietary, user, db)
+
+    unlocks: dict = {}
+    closer: dict = {}
+    for recipe in await _match_candidates(db):
+        needed = canonical_ingredients.recipe_ingredients(recipe.ingredients)
+        if not needed or not dietary.recipe_ok(needed, rules):
+            continue
+        missing = [i for i in needed if i not in pantry]
+        if len(missing) == 1:
+            unlocks.setdefault(missing[0], []).append(GroceryRecipe(id=recipe.id, title=recipe.title))
+        elif len(missing) == 2:
+            for m in missing:
+                closer[m] = closer.get(m, 0) + 1
+
+    names = set(unlocks) | {n for n, c in closer.items() if c >= 2}
+    ranked = sorted(names, key=lambda n: (-len(unlocks.get(n, [])), -closer.get(n, 0), n))
+    return [GrocerySuggestion(
+        name=n,
+        category=dietary.category(n),
+        unlocks=len(unlocks.get(n, [])),
+        closer=closer.get(n, 0),
+        on_list=n in on_list,
+        recipes=unlocks.get(n, [])[:3],
+    ) for n in ranked[:10]]
 
 
 @router.get("/{recipe_id}", response_model=RecipeResponse)
@@ -472,6 +652,7 @@ async def create_recipe(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
+    _match_cache["at"] = 0.0  # recipe list changed: rematch
     """
     User submits a new recipe.
     Saves to PostgreSQL AND updates Neo4j graph with Concept-Versioning structure.
@@ -515,6 +696,7 @@ async def update_recipe(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
+    _match_cache["at"] = 0.0  # recipe list changed: rematch
     """Update an existing recipe. Only the contributor can edit it."""
     result = await db.execute(select(Recipe).where(Recipe.id == recipe_id))
     recipe = result.scalar_one_or_none()
@@ -568,6 +750,7 @@ async def delete_recipe(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user_dep),
 ):
+    _match_cache["at"] = 0.0  # recipe list changed: rematch
     """
     Delete a user-contributed recipe directly.
     Only the contributor can delete it.
