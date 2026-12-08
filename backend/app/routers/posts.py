@@ -185,12 +185,61 @@ async def get_following_feed(
 
 # ── GET /api/v1/posts/feed/personalized  ─────────────────────────────────────
 
+MIN_FOR_YOU_CARDS = 6
+
+
+async def _popular_posts(db: AsyncSession, user: User, skip_recipe_ids: set, limit: int):
+    """Most liked posts the user has not saved or liked, within their diet."""
+    profile = (await db.execute(
+        select(Profile).where(Profile.user_id == user.id))).scalar_one_or_none()
+    prefs = (profile.dietary_preferences or []) if profile else []
+
+    saved = select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == user.id)
+    liked = (select(Post.recipe_id).join(PostLike, PostLike.post_id == Post.id)
+             .where(PostLike.user_id == user.id))
+    likes = (select(PostLike.post_id, func.count(PostLike.id).label("cnt"))
+             .group_by(PostLike.post_id).subquery())
+    result = await db.execute(
+        select(Post)
+        .outerjoin(likes, likes.c.post_id == Post.id)
+        .where(Post.posted_by_id != user.id,
+               Post.recipe_id.not_in(saved),
+               Post.recipe_id.not_in(liked))
+        .options(selectinload(Post.recipe), selectinload(Post.posted_by))
+        .order_by(func.coalesce(likes.c.cnt, 0).desc(), Post.created_at.desc())
+    )
+
+    picked, seen = [], set(skip_recipe_ids)
+    for post in result.scalars():
+        if len(picked) >= limit:
+            break
+        if post.recipe_id in seen or not passes_dietary_filter(post.recipe.ingredients or [], prefs):
+            continue
+        seen.add(post.recipe_id)
+        picked.append(post)
+
+    enriched = await _enrich_posts(picked, db, current_user_id=user.id)
+    for p in enriched:
+        p.reason = "Popular right now"
+    return enriched
+
+
 @router.get("/feed/personalized", response_model=List[PostResponse])
 async def get_personalized_post_feed(
     db: AsyncSession = Depends(get_db),
     session: Session = Depends(get_neo4j),
     current_user: User = Depends(get_current_user_dep),
 ):
+    """Personalized posts, topped up with popular ones when there are too few."""
+    posts = await _matched_posts(db, session, current_user)
+    if len(posts) < MIN_FOR_YOU_CARDS:
+        posts += await _popular_posts(
+            db, current_user, {p.recipe.id for p in posts},
+            MIN_FOR_YOU_CARDS - len(posts))
+    return posts
+
+
+async def _matched_posts(db: AsyncSession, session: Session, current_user: User):
     """
     Personalized feed of posts based on Neo4j social graph and collaborative filtering.
     """

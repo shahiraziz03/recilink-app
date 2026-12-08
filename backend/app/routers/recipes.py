@@ -41,6 +41,7 @@ def passes_dietary_filter(ingredients: list, preferences: list) -> bool:
     """
     if not preferences or not ingredients:
         return True
+    preferences = [str(p).strip().lower() for p in preferences]
     flat = [i.lower() for i in ingredients]
     if "halal" in preferences:
         if any(h in ing for ing in flat for h in NON_HALAL_INGREDIENTS):
