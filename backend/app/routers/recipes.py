@@ -25,7 +25,8 @@ NON_VEGETARIAN_INGREDIENTS = [
     "crab", "squid", "anchov", "bacon", "ham", "mutton", "duck",
     "turkey", "tuna", "salmon", "sardine", "oyster", "clam",
     "scallop", "lobster", "venison",
-    "ikan", "mackerel", "snapper", "sea bass", "stingray", "cockle", "mussel"
+    "ikan", "mackerel", "snapper", "sea bass", "stingray", "cockle", "mussel",
+    "gelatin", "marshmallow"
 ]
 
 NON_VEGAN_INGREDIENTS = NON_VEGETARIAN_INGREDIENTS + [
