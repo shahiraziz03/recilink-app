@@ -28,6 +28,30 @@ function MetaPill({ icon, label, value }) {
   )
 }
 
+// Ingredient quantities
+const cleanName = (text) => String(text || '').toLowerCase().trim().replace(/\s+/g, ' ')
+const INTERNAL_NOTE = /not stated|vague|flexible|transcript|needs_review|not filmed|not shown/i
+const PLURAL_UNITS = ['cup', 'clove', 'can', 'slice']
+
+function formatNote(note) {
+  return String(note || '')
+    .replace(/\s*\([^)]*(transcript|not shown|not filmed)[^)]*\)/gi, '')
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part && !INTERNAL_NOTE.test(part))
+    .join(', ')
+}
+
+function formatAmount({ quantity, unit, note }) {
+  if (quantity === null || quantity === undefined) return ''
+  // With no unit, a note like "1 small box" already says the amount
+  if (!unit && /^\d/.test(note || '')) return ''
+  const whole = Math.floor(quantity)
+  const number = quantity - whole === 0.5 ? `${whole || ''}½` : String(quantity)
+  if (!unit) return number
+  return `${number} ${unit}${quantity > 1 && PLURAL_UNITS.includes(unit) ? 's' : ''}`
+}
+
 export default function RecipeDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -245,14 +269,24 @@ export default function RecipeDetail() {
             </span>
           </div>
           <ul className="space-y-3">
-            {recipe.ingredients?.map((ingredient, i) => (
-              <li key={i} className="flex items-center gap-3 text-sm text-[#261814] py-2 border-b border-[#f7ddd5] last:border-0">
-                <span className="w-5 h-5 rounded-full bg-[#fff1ed] flex items-center justify-center flex-shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-[#FF6B35]" />
-                </span>
-                <span className="capitalize">{ingredient}</span>
-              </li>
-            ))}
+            {recipe.ingredients?.map((ingredient, i) => {
+              // Only use the quantity if it still belongs to this ingredient
+              const detail = recipe.ingredient_details?.find((d) => cleanName(d.name) === cleanName(ingredient))
+              const amount = detail ? formatAmount(detail) : ''
+              const note = detail ? formatNote(detail.note) : ''
+              return (
+                <li key={i} className="flex items-center gap-3 text-sm text-[#261814] py-2 border-b border-[#f7ddd5] last:border-0">
+                  <span className="w-5 h-5 rounded-full bg-[#fff1ed] flex items-center justify-center flex-shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-[#FF6B35]" />
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="capitalize">{ingredient}</span>
+                    {note && <span className="block text-xs text-[#8d7168]">{note}</span>}
+                  </span>
+                  {amount && <span className="font-semibold text-[#594139] whitespace-nowrap">{amount}</span>}
+                </li>
+              )
+            })}
           </ul>
 
           {/* Grocery button */}
