@@ -37,3 +37,6 @@ Thumbs.db
 # --- Databases / Local ---
 *.sqlite3
 *.db
+
+.claude/
+CLAUDE.md
