@@ -19,6 +19,37 @@ import {
 
 
 
+// ── Stable masonry grid ───────────────────────────────────────────────────────
+// Each post is given a fixed column, so cards do not jump around while images load.
+
+function columnCount() {
+  const width = window.innerWidth
+  if (width >= 1536) return 5
+  if (width >= 1280) return 4
+  if (width >= 768) return 3
+  return 2
+}
+
+function MasonryGrid({ items, renderItem }) {
+  const [count, setCount] = useState(columnCount)
+
+  useEffect(() => {
+    const onResize = () => setCount(columnCount())
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  return (
+    <div className="flex items-start gap-4">
+      {Array.from({ length: count }, (_, col) => (
+        <div key={col} className="flex-1 min-w-0">
+          {items.filter((_, i) => i % count === col).map(renderItem)}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ── Skeleton card ─────────────────────────────────────────────────────────────
 
 function SkeletonCard({ tall }) {
@@ -835,8 +866,6 @@ export default function Community() {
     })
   }, [posts, selectedCuisine, search])
 
-  // CSS columns masonry — fluid responsive
-
   return (
     <div className="min-h-screen bg-[#fff8f6]">
       {/* ── Slim 2-row sticky header ───────────────────────────── */}
@@ -1030,8 +1059,9 @@ export default function Community() {
 
         {/* Masonry grid */}
         {!loading && !error && filtered.length > 0 && (
-          <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
-            {filtered.map((post) => (
+          <MasonryGrid
+            items={filtered}
+            renderItem={(post) => (
               <PostCard
                 key={post.id}
                 post={post}
@@ -1039,8 +1069,8 @@ export default function Community() {
                 onLikeToggle={handleLikeToggle}
                 currentUser={user}
               />
-            ))}
-          </div>
+            )}
+          />
         )}
       </div>
 
