@@ -181,8 +181,9 @@ def get_personalized_recipe_scores(user_id: int, session) -> dict:
         # Query 3 — cuisine affinity
         q3 = session.run("""
             MATCH (me:User {id: $uid})-[:SAVED|LIKED]->(r:Recipe)
-            WHERE r.cuisine IS NOT NULL
-            RETURN r.cuisine AS cuisine, count(r) AS cuisine_count
+            MATCH (c:DishConcept {name: toLower(trim(r.name))})
+            WHERE c.cuisine IS NOT NULL
+            RETURN c.cuisine AS cuisine, count(r) AS cuisine_count
             ORDER BY cuisine_count DESC LIMIT 3
         """, uid=user_id).data()
 

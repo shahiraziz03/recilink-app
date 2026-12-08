@@ -241,7 +241,7 @@ async def get_personalized_post_feed(
     ]
 
     scored_recipes.sort(key=lambda x: x[1], reverse=True)
-    top_recipes = scored_recipes[:12]
+    top_recipes = scored_recipes
     if not top_recipes:
         return []
 
@@ -251,14 +251,17 @@ async def get_personalized_post_feed(
     top_recipe_ids = [r.id for (r, score, reason) in top_recipes]
     posts_result = await db.execute(
         select(Post)
-        .where(Post.recipe_id.in_(top_recipe_ids))
+        .where(
+            Post.recipe_id.in_(top_recipe_ids),
+            Post.posted_by_id != current_user.id,
+        )
         .options(selectinload(Post.recipe), selectinload(Post.posted_by))
     )
     posts = posts_result.scalars().all()
     if not posts:
         return []
 
-    posts = sorted(posts, key=lambda p: recipe_order_map.get(p.recipe_id, 9999))
+    posts = sorted(posts, key=lambda p: recipe_order_map.get(p.recipe_id, 9999))[:12]
     enriched = await _enrich_posts(posts, db, current_user_id=current_user.id)
 
     for p in enriched:

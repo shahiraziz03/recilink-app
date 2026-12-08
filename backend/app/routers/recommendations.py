@@ -186,10 +186,10 @@ async def get_similar_recipes(
 
     # ── 2. Neo4j — Jaccard similarity on ingredient sets ──────────────────────
     neo4j_results = neo4j.run("""
-        MATCH (target:Recipe {name: $title})-[:CONTAINS]->(ti:Ingredient)
+        MATCH (target:DishConcept {name: $title})-[:CONTAINS]->(ti:Ingredient)
         WITH collect(ti.name) AS target_ings
 
-        MATCH (other:Recipe)-[:CONTAINS]->(si:Ingredient)
+        MATCH (other:DishConcept)-[:CONTAINS]->(si:Ingredient)
         WHERE si.name IN target_ings AND other.name <> $title
         WITH other, count(si) AS shared, size(target_ings) AS target_total
 
@@ -202,7 +202,7 @@ async def get_similar_recipes(
         ORDER BY jaccard DESC
         LIMIT $limit
         RETURN other.name AS recipe_name, jaccard, shared AS shared_ingredients
-    """, title=recipe.title, limit=limit).data()
+    """, title=normalize_title(recipe.title), limit=limit).data()
 
     if not neo4j_results:
         return []
@@ -210,7 +210,10 @@ async def get_similar_recipes(
     # ── 3. Look up matched titles in PostgreSQL ────────────────────────────────
     recipe_titles = [r["recipe_name"] for r in neo4j_results]
     pg_result = await db.execute(
-        select(Recipe).where(Recipe.title.in_(recipe_titles))
+        select(Recipe).where(
+            func.lower(func.trim(Recipe.title)).in_(recipe_titles),
+            Recipe.id != recipe_id,
+        )
     )
     similar = pg_result.scalars().all()
 
@@ -231,7 +234,7 @@ async def get_similar_recipes(
 
     # Sort by descending Jaccard score
     score_map = {r["recipe_name"]: r["jaccard"] for r in neo4j_results}
-    similar.sort(key=lambda r: score_map.get(r.title, 0), reverse=True)
+    similar.sort(key=lambda r: score_map.get(normalize_title(r.title), 0), reverse=True)
 
     # ── 4. Enrich with saves / comments counts ─────────────────────────────────
     ids = [r.id for r in similar]
@@ -261,9 +264,9 @@ async def get_similar_recipes(
             "image_url": r.image_url,
             "saves_count": saves_map.get(r.id, 0),
             "comments_count": comments_map.get(r.id, 0),
-            "jaccard_score": round(score_map.get(r.title, 0), 3),
+            "jaccard_score": round(score_map.get(normalize_title(r.title), 0), 3),
             "shared_ingredients": next(
-                (x["shared_ingredients"] for x in neo4j_results if x["recipe_name"] == r.title), 0
+                (x["shared_ingredients"] for x in neo4j_results if x["recipe_name"] == normalize_title(r.title)), 0
             ),
         }
         for r in similar
