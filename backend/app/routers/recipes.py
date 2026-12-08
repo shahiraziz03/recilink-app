@@ -22,9 +22,10 @@ NON_HALAL_INGREDIENTS = [
 
 NON_VEGETARIAN_INGREDIENTS = [
     "chicken", "beef", "lamb", "pork", "fish", "prawn", "shrimp",
-    "crab", "squid", "anchovy", "bacon", "ham", "mutton", "duck",
+    "crab", "squid", "anchov", "bacon", "ham", "mutton", "duck",
     "turkey", "tuna", "salmon", "sardine", "oyster", "clam",
-    "scallop", "lobster", "venison"
+    "scallop", "lobster", "venison",
+    "ikan", "mackerel", "snapper", "sea bass", "stingray", "cockle", "mussel"
 ]
 
 NON_VEGAN_INGREDIENTS = NON_VEGETARIAN_INGREDIENTS + [
@@ -169,12 +170,16 @@ async def get_recipes(
         query = query.where(Recipe.source == "user")
     elif dataset_only:
         query = query.where(Recipe.source == "dataset")
-    query = query.offset(offset).limit(limit).order_by(Recipe.created_at.desc())
-    result = await db.execute(query)
-    recipes = result.scalars().all()
-    if preferences:
-        prefs_list = [p.strip().lower() for p in preferences.split(",") if p.strip()]
-        recipes = [r for r in recipes if passes_dietary_filter(r.ingredients or [], prefs_list)]
+    query = query.order_by(Recipe.created_at.desc(), Recipe.id.desc())
+    prefs_list = [p.strip().lower() for p in (preferences or "").split(",") if p.strip()]
+    if prefs_list:
+        # Filter first, then cut the page, so every page stays full
+        result = await db.execute(query)
+        matching = [r for r in result.scalars().all() if passes_dietary_filter(r.ingredients or [], prefs_list)]
+        recipes = matching[offset:offset + limit]
+    else:
+        result = await db.execute(query.offset(offset).limit(limit))
+        recipes = result.scalars().all()
     return await _enrich(recipes, db)
 
 
@@ -184,6 +189,7 @@ async def search_recipes(
     cuisine: Optional[str] = Query(None),
     difficulty: Optional[str] = Query(None),
     dataset_only: bool = Query(False),
+    preferences: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db)
 ):
     """Search and filter recipes by title, cuisine or difficulty."""
@@ -198,7 +204,11 @@ async def search_recipes(
         query = query.where(Recipe.difficulty == difficulty)
 
     result = await db.execute(query.order_by(Recipe.created_at.desc()))
-    return await _enrich(result.scalars().all(), db)
+    recipes = result.scalars().all()
+    prefs_list = [p.strip().lower() for p in (preferences or "").split(",") if p.strip()]
+    if prefs_list:
+        recipes = [r for r in recipes if passes_dietary_filter(r.ingredients or [], prefs_list)]
+    return await _enrich(recipes, db)
 
 
 @router.post("/match", response_model=List[MatchSuggestion])

@@ -111,16 +111,6 @@ function RightPanel({ recentRecipes }) {
           ReciLink uses a <span className="text-[#FF6B35] font-semibold">knowledge graph</span> to power
           personalised recipe recommendations. Every recipe you post makes the graph smarter.
         </p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <div className="bg-[#fff1ed] rounded-xl p-2 text-center">
-            <p className="text-[#FF6B35] font-bold text-sm">{recentRecipes.length}+</p>
-            <p className="text-[10px] text-[#8d7168]">Recipes</p>
-          </div>
-          <div className="bg-[#fff1ed] rounded-xl p-2 text-center">
-            <p className="text-[#FF6B35] font-bold text-sm">Neo4j</p>
-            <p className="text-[10px] text-[#8d7168]">Powered</p>
-          </div>
-        </div>
       </div>
     </aside>
   )
@@ -211,7 +201,7 @@ export default function Home() {
           </svg>
           <input
             type="text"
-            placeholder="Search recipes, ingredients..."
+            placeholder="Search recipe names..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="input-field pl-11 pr-4 py-3 shadow-sm"
@@ -253,7 +243,7 @@ export default function Home() {
             <h2 className="text-lg font-bold text-[#261814]">
               {searchQuery || activeCuisine !== 'All' || activeDifficulty
                 ? `Results (${recipes.length})`
-                : `All Recipes (${recipes.length})`}
+                : 'All Recipes'}
             </h2>
             {activeDietary.length > 0 && (
               <p className="text-xs text-[#8d7168] mt-0.5">
