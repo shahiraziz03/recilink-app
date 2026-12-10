@@ -152,6 +152,43 @@ def sync_follow_to_neo4j(follower_id: int, following_id: int,
         pass
 
 
+LINK_PREDICTION_QUERY = """
+    MATCH (me:User {id: $uid})-[:SAVED|LIKED]->(shared:Recipe)<-[:SAVED|LIKED]-(other:User)
+    WHERE other.id <> $uid
+    WITH DISTINCT me, other, shared
+    MATCH (shared)<-[:SAVED|LIKED]-(u:User)
+    WITH me, other, shared, count(DISTINCT u) AS degree
+    WITH me, other, count(shared) AS cn, sum(1.0 / log(degree)) AS aa
+    MATCH (other)-[:SAVED|LIKED]->(rec:Recipe)
+    WHERE NOT (me)-[:SAVED|LIKED]->(rec)
+    WITH DISTINCT rec, other, cn, aa
+    RETURN rec.name AS recipe_name, sum(cn) AS cn, sum(aa) AS aa
+"""
+
+
+def get_link_prediction_scores(user_id: int, session) -> dict:
+    """
+    User-based link prediction on the (User)-[:SAVED|LIKED]->(Recipe) graph.
+
+    Similarity between me and another user:
+      Common Neighbours  cn = number of recipes we both saved or liked
+      Adamic-Adar        aa = sum over shared recipes of 1 / log(degree),
+                         where degree = users who saved or liked that recipe
+                         (always >= 2, so log > 0)
+    A recipe's score is the sum of the similarity of every other user who has
+    it. Recipes I already saved or liked are left out. Same method as
+    scripts/evaluate_recommenders.py.
+
+    Returns { recipe_name: {"cn": float, "aa": float} }, or {} on any error.
+    """
+    try:
+        rows = session.run(LINK_PREDICTION_QUERY, uid=user_id).data()
+        return {r["recipe_name"]: {"cn": float(r["cn"]), "aa": float(r["aa"])}
+                for r in rows if r.get("recipe_name")}
+    except Exception:
+        return {}
+
+
 def get_personalized_recipe_scores(user_id: int, session) -> dict:
     """
     Runs the four personalization Cypher queries and returns a dict of:
