@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from pydantic import BaseModel, field_validator
 
 from app.db.session import get_db
@@ -317,8 +317,9 @@ async def build_for_you_ranking(db: AsyncSession, session: Session, user: User) 
             if aa_part <= 0 and follow_part <= 0:
                 continue
             cuisine_part = bonus.get((r.cuisine or "").strip().lower(), 0.0)
-            reason = ("Cooks like you saved this" if aa_part >= follow_part
-                      else "Saved by people you follow")
+            # Show social proof when it exists, like "Followed by X" on Instagram
+            reason = ("Saved by people you follow" if follow_by_title.get(key, 0) > 0
+                      else "Cooks like you saved this")
             scored[r.id] = (aa_part + follow_part + cuisine_part,
                             lp_by_title.get(key, {}).get("cn", 0.0), reason)
 
@@ -346,17 +347,24 @@ async def build_for_you_ranking(db: AsyncSession, session: Session, user: User) 
 
 @router.get("/feed/personalized", response_model=List[PostResponse])
 async def get_personalized_post_feed(
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 12,
     db: AsyncSession = Depends(get_db),
     session: Session = Depends(get_neo4j),
     current_user: User = Depends(get_current_user_dep),
 ):
-    """Personalized posts, topped up with popular ones when there are too few."""
-    posts = await _matched_posts(db, session, current_user)
-    if len(posts) < MIN_FOR_YOU_CARDS:
-        posts += await _popular_posts(
-            db, current_user, {p.recipe.id for p in posts},
-            MIN_FOR_YOU_CARDS - len(posts))
-    return posts
+    """
+    For You, one page at a time (default: first 12 cards).
+    Ranked by link prediction (Adamic-Adar) with small follow and cuisine
+    boosts, diet filtered, then popular posts. See build_for_you_ranking.
+    """
+    ranking = await build_for_you_ranking(db, session, current_user)
+    page = ranking[offset:offset + limit]
+    enriched = await _enrich_posts([p for p, _, _ in page], db, current_user_id=current_user.id)
+    reasons = {p.id: reason for p, reason, _ in page}
+    for e in enriched:
+        e.reason = reasons.get(e.id)
+    return enriched
 
 
 async def _matched_posts(db: AsyncSession, session: Session, current_user: User):
