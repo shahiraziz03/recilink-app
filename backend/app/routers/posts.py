@@ -13,7 +13,10 @@ from app.models.social import SavedRecipe, Comment, Follow, PostLike
 from app.schemas.post import PostCreate, PostResponse, RecipeInPost, AuthorInPost
 from app.core.security import get_current_user_dep, get_optional_user_dep
 from neo4j import Session
-from app.db.neo4j import run_neo4j, normalize_title, get_neo4j, get_personalized_recipe_scores
+from app.db.neo4j import (
+    run_neo4j, normalize_title, get_neo4j, get_personalized_recipe_scores,
+    get_link_prediction_scores, get_follow_and_cuisine_signals,
+)
 from app.routers.recipes import sync_recipe_to_neo4j, cleanup_deleted_recipe_in_neo4j, passes_dietary_filter
 from app.models.user import Profile
 
@@ -222,6 +225,123 @@ async def _popular_posts(db: AsyncSession, user: User, skip_recipe_ids: set, lim
     for p in enriched:
         p.reason = "Popular right now"
     return enriched
+
+
+# ── For You ranking (link prediction) ───────────────────────────────────────
+#
+# Score for a recipe:
+#   Adamic-Adar / user's max Adamic-Adar          (0 to 1, main signal)
+#   + 0.3 x followed users who have it / max      (0 to 0.3)
+#   + cuisine bonus 0.2 / 0.1 / 0.05 for the user's top 3 cuisines
+# Ties: Common Neighbours, then title. One post per recipe, newest post.
+# Then every other post the user can see, most liked first ("Popular right now").
+
+FOR_YOU_FOLLOW_WEIGHT = 0.3
+FOR_YOU_CUISINE_BONUS = [0.2, 0.1, 0.05]
+
+
+async def _dietary_prefs(db: AsyncSession, user: User) -> list:
+    profile = (await db.execute(
+        select(Profile).where(Profile.user_id == user.id))).scalar_one_or_none()
+    return (profile.dietary_preferences or []) if profile else []
+
+
+async def _popular_rows(db: AsyncSession, user: User, prefs: list, skip_recipe_ids: set) -> list:
+    """All posts the user can see, most liked first, one per recipe, within diet."""
+    saved = select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == user.id)
+    liked = (select(Post.recipe_id).join(PostLike, PostLike.post_id == Post.id)
+             .where(PostLike.user_id == user.id))
+    likes = (select(PostLike.post_id, func.count(PostLike.id).label("cnt"))
+             .group_by(PostLike.post_id).subquery())
+    result = await db.execute(
+        select(Post)
+        .outerjoin(likes, likes.c.post_id == Post.id)
+        .where(Post.posted_by_id != user.id,
+               Post.recipe_id.not_in(saved),
+               Post.recipe_id.not_in(liked))
+        .options(selectinload(Post.recipe), selectinload(Post.posted_by))
+        .order_by(func.coalesce(likes.c.cnt, 0).desc(), Post.created_at.desc(), Post.id)
+    )
+    picked, seen = [], set(skip_recipe_ids)
+    for post in result.scalars():
+        if post.recipe_id in seen or not passes_dietary_filter(post.recipe.ingredients or [], prefs):
+            continue
+        seen.add(post.recipe_id)
+        picked.append(post)
+    return picked
+
+
+async def build_for_you_ranking(db: AsyncSession, session: Session, user: User) -> list:
+    """
+    Full For You order as a list of (post, reason, score).
+    Personalised posts first (link prediction + follows + cuisine), then popular.
+    Works without Neo4j: the link prediction part is just empty.
+    """
+    prefs = await _dietary_prefs(db, user)
+    lp = get_link_prediction_scores(user.id, session)
+    follows, cuisines = get_follow_and_cuisine_signals(user.id, session)
+
+    lp_by_title, follow_by_title = {}, {}
+    for name, v in lp.items():
+        t = lp_by_title.setdefault(name.lower(), {"aa": 0.0, "cn": 0.0})
+        t["aa"] += v["aa"]
+        t["cn"] += v["cn"]
+    for name, n in follows.items():
+        follow_by_title[name.lower()] = follow_by_title.get(name.lower(), 0) + n
+
+    ranked = []
+    titles = set(lp_by_title) | set(follow_by_title)
+    if titles:
+        bonus = {c: FOR_YOU_CUISINE_BONUS[i] for i, c in enumerate(cuisines[:3])}
+
+        # Already saved or liked in Postgres: never recommend (in case Neo4j lags)
+        saved = select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == user.id)
+        liked = (select(Post.recipe_id).join(PostLike, PostLike.post_id == Post.id)
+                 .where(PostLike.user_id == user.id))
+        recipes = (await db.execute(
+            select(Recipe).where(func.lower(Recipe.title).in_(list(titles)),
+                                 Recipe.id.not_in(saved), Recipe.id.not_in(liked))
+        )).scalars().all()
+        allowed = [r for r in recipes if passes_dietary_filter(r.ingredients or [], prefs)]
+
+        # Scale within the recipes this user can actually get
+        max_aa = max((lp_by_title.get(r.title.lower(), {}).get("aa", 0.0) for r in allowed),
+                     default=0.0) or 1.0
+        max_f = max((follow_by_title.get(r.title.lower(), 0) for r in allowed), default=0) or 1
+
+        scored = {}  # recipe_id -> (score, cn, reason)
+        for r in allowed:
+            key = r.title.lower()
+            aa_part = lp_by_title.get(key, {}).get("aa", 0.0) / max_aa
+            follow_part = FOR_YOU_FOLLOW_WEIGHT * follow_by_title.get(key, 0) / max_f
+            if aa_part <= 0 and follow_part <= 0:
+                continue
+            cuisine_part = bonus.get((r.cuisine or "").strip().lower(), 0.0)
+            reason = ("Cooks like you saved this" if aa_part >= follow_part
+                      else "Saved by people you follow")
+            scored[r.id] = (aa_part + follow_part + cuisine_part,
+                            lp_by_title.get(key, {}).get("cn", 0.0), reason)
+
+        if scored:
+            posts = (await db.execute(
+                select(Post)
+                .where(Post.recipe_id.in_(list(scored)), Post.posted_by_id != user.id)
+                .options(selectinload(Post.recipe), selectinload(Post.posted_by))
+                .order_by(Post.created_at.desc(), Post.id.desc())
+            )).scalars().all()
+            seen = set()
+            for p in posts:  # newest post per recipe
+                if p.recipe_id in seen:
+                    continue
+                seen.add(p.recipe_id)
+                score, _, reason = scored[p.recipe_id]
+                ranked.append((p, reason, round(score, 4)))
+            ranked.sort(key=lambda x: (-x[2], -scored[x[0].recipe_id][1],
+                                       x[0].recipe.title.lower()))
+
+    popular = await _popular_rows(db, user, prefs, {p.recipe_id for p, _, _ in ranked})
+    ranked += [(p, "Popular right now", 0.0) for p in popular]
+    return ranked
 
 
 @router.get("/feed/personalized", response_model=List[PostResponse])

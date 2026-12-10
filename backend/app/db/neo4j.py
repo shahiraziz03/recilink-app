@@ -189,6 +189,42 @@ def get_link_prediction_scores(user_id: int, session) -> dict:
         return {}
 
 
+FOLLOW_SIGNAL_QUERY = """
+    MATCH (me:User {id: $uid})-[:FOLLOWS]->(f:User)-[:SAVED|LIKED]->(rec:Recipe)
+    WHERE f.id <> $uid AND NOT (me)-[:SAVED|LIKED]->(rec)
+    RETURN rec.name AS recipe_name, count(DISTINCT f) AS n
+"""
+
+CUISINE_SIGNAL_QUERY = """
+    MATCH (me:User {id: $uid})-[:SAVED|LIKED]->(r:Recipe)
+    MATCH (c:DishConcept {name: toLower(trim(r.name))})
+    WHERE c.cuisine IS NOT NULL
+    RETURN c.cuisine AS cuisine, count(DISTINCT r) AS n
+    ORDER BY n DESC, cuisine
+    LIMIT 3
+"""
+
+
+def get_follow_and_cuisine_signals(user_id: int, session):
+    """
+    Extra For You signals, used next to link prediction.
+      follows:  { recipe_name: number of people I follow who saved or liked it }
+                (recipes I already saved or liked are left out)
+      cuisines: my top 3 cuisines by saves and likes, most first (lowercase)
+    Returns ({}, []) on any error.
+    """
+    try:
+        follows = {r["recipe_name"]: int(r["n"])
+                   for r in session.run(FOLLOW_SIGNAL_QUERY, uid=user_id).data()
+                   if r.get("recipe_name")}
+        cuisines = [str(r["cuisine"]).strip().lower()
+                    for r in session.run(CUISINE_SIGNAL_QUERY, uid=user_id).data()
+                    if r.get("cuisine")]
+        return follows, cuisines
+    except Exception:
+        return {}, []
+
+
 def get_personalized_recipe_scores(user_id: int, session) -> dict:
     """
     Runs the four personalization Cypher queries and returns a dict of:
