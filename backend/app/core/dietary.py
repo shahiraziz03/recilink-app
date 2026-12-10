@@ -1,0 +1,124 @@
+"""
+Ingredient-based dietary filter (halal, vegetarian, vegan).
+
+How it matches:
+  - Whole words only, so "rum" does not match "drumstick", "ham" does not
+    match "graham", "egg" does not match "eggplant", "gin" not "ginger".
+    Plural "s" / "es" is allowed ("eggs", "anchovies" is listed itself).
+    Joined words like "meatball" and "buttermilk" are listed on their own.
+  - Safe phrases are removed first, so "coconut milk", "santan" and
+    "peanut butter" do not count as dairy for vegans.
+  - English and Malay ingredient names.
+
+Limitation: this checks ingredient names only. It cannot confirm halal
+slaughter or certification.
+"""
+
+import re
+
+# ── Word lists ──────────────────────────────────────────────────────────────
+
+NON_HALAL = [
+    # pork
+    "pork", "lard", "bacon", "ham", "prosciutto", "pancetta", "salami",
+    "pepperoni", "chorizo", "char siu", "babi", "khinzir",
+    # alcohol
+    "wine", "beer", "alcohol", "rum", "brandy", "sake", "mirin", "shaoxing",
+    "hua tiao", "whisky", "whiskey", "vodka", "gin", "liqueur", "kahlua",
+    "cognac", "sherry", "arak",
+    # usually from pork
+    "gelatin", "gelatine", "marshmallow", "suet",
+]
+
+MEAT_AND_SEAFOOD = [
+    # meat (English)
+    "chicken", "beef", "lamb", "pork", "mutton", "veal", "duck", "turkey",
+    "venison", "goose", "meat", "bacon", "ham", "sausage", "pepperoni",
+    "salami", "chorizo", "lard", "suet",
+    # seafood (English)
+    "fish", "prawn", "shrimp", "crab", "squid", "octopus", "anchovy",
+    "anchovies", "tuna", "salmon", "sardine", "mackerel", "snapper",
+    "sea bass", "stingray", "oyster", "clam", "scallop", "lobster",
+    "cockle", "mussel", "seafood",
+    # meat and seafood (Malay)
+    "ayam", "daging", "kambing", "lembu", "itik", "udang", "sotong",
+    "ketam", "kerang", "ikan", "hebi",
+    # hidden seafood (Malaysian pastes and sauces)
+    "belacan", "budu", "cincalok", "petis",
+    # animal gelatin
+    "gelatin", "gelatine", "marshmallow",
+    # joined words that whole-word matching would miss
+    "meatball", "fishball", "fishcake", "crabmeat", "crabstick",
+    "keropok lekor", "otak-otak",
+]
+
+ANIMAL_PRODUCTS = [
+    "milk", "cream", "butter", "cheese", "egg", "honey", "yogurt", "yoghurt",
+    "ghee", "whey", "mayonnaise", "mayo", "custard",
+    # Malay
+    "telur", "susu", "keju", "mentega", "madu", "dadih",
+    # joined words that whole-word matching would miss
+    "buttermilk", "buttercream", "cheesecake", "eggnog", "milkshake",
+]
+
+# Removed from the ingredient text before checking
+SAFE_PHRASES = {
+    "halal": [
+        "halal gelatin", "halal gelatine", "halal marshmallow",
+        "halal marshmallows",
+    ],
+    "vegetarian": [
+        "oyster mushroom", "vegetarian oyster sauce", "mushroom oyster sauce",
+    ],
+    "vegan": [
+        "oyster mushroom", "vegetarian oyster sauce", "mushroom oyster sauce",
+        "coconut milk", "coconut cream", "santan", "peanut butter",
+        "almond milk", "soy milk", "soya milk", "oat milk", "rice milk",
+        "cocoa butter", "vegan butter", "vegan cheese", "vegan mayo",
+        "vegan mayonnaise", "eggless", "egg free", "egg-free", "dairy free",
+        "dairy-free", "susu kelapa",
+    ],
+}
+
+RULES = {
+    "halal": NON_HALAL,
+    "vegetarian": MEAT_AND_SEAFOOD,
+    "vegan": MEAT_AND_SEAFOOD + ANIMAL_PRODUCTS,
+}
+
+
+def _pattern(words):
+    # longest first, so "sea bass" is tried before shorter words
+    alts = "|".join(re.escape(w) for w in sorted(set(words), key=len, reverse=True))
+    return re.compile(rf"(?<![a-z])({alts})(?:s|es)?(?![a-z])")
+
+
+_PATTERNS = {diet: _pattern(words) for diet, words in RULES.items()}
+_SAFE = {diet: _pattern(words) for diet, words in SAFE_PHRASES.items()}
+
+
+# ── API ─────────────────────────────────────────────────────────────────────
+
+def violations(ingredients: list, diet: str) -> list:
+    """List of (ingredient, matched word) that break this diet."""
+    diet = str(diet).strip().lower()
+    pattern = _PATTERNS.get(diet)
+    if pattern is None:
+        return []
+    found = []
+    for ing in ingredients or []:
+        text = re.sub(r"\s+", " ", str(ing).lower())
+        safe = _SAFE.get(diet)
+        if safe is not None:
+            text = safe.sub(" ", text)
+        m = pattern.search(text)
+        if m:
+            found.append((str(ing), m.group(1)))
+    return found
+
+
+def passes_dietary_filter(ingredients: list, preferences: list) -> bool:
+    """True if the recipe fits every dietary preference the user set."""
+    if not preferences or not ingredients:
+        return True
+    return not any(violations(ingredients, p) for p in preferences)

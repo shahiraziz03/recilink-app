@@ -14,47 +14,10 @@ from app.core.security import create_access_token, get_current_user_dep
 from neo4j import Session as Neo4jSession
 
 
-NON_HALAL_INGREDIENTS = [
-    "pork", "lard", "bacon", "ham", "prosciutto", "pancetta",
-    "wine", "beer", "alcohol", "rum", "brandy", "sake",
-    "gelatin", "suet"
-]
+# Dietary filter lives in app/core/dietary.py (whole-word match, Malay names,
+# safe phrases). Imported here so existing imports from this module still work.
+from app.core.dietary import passes_dietary_filter  # noqa: F401
 
-NON_VEGETARIAN_INGREDIENTS = [
-    "chicken", "beef", "lamb", "pork", "fish", "prawn", "shrimp",
-    "crab", "squid", "anchov", "bacon", "ham", "mutton", "duck",
-    "turkey", "tuna", "salmon", "sardine", "oyster", "clam",
-    "scallop", "lobster", "venison",
-    "ikan", "mackerel", "snapper", "sea bass", "stingray", "cockle", "mussel",
-    "gelatin", "marshmallow"
-]
-
-NON_VEGAN_INGREDIENTS = NON_VEGETARIAN_INGREDIENTS + [
-    "milk", "cream", "butter", "cheese", "egg", "honey",
-    "yogurt", "ghee", "whey"
-]
-
-
-def passes_dietary_filter(ingredients: list, preferences: list) -> bool:
-    """
-    Returns True if the recipe passes all the user's dietary filters.
-    ingredients: list of ingredient name strings from the recipe
-    preferences: list of strings e.g. ["halal", "vegetarian"]
-    """
-    if not preferences or not ingredients:
-        return True
-    preferences = [str(p).strip().lower() for p in preferences]
-    flat = [i.lower() for i in ingredients]
-    if "halal" in preferences:
-        if any(h in ing for ing in flat for h in NON_HALAL_INGREDIENTS):
-            return False
-    if "vegetarian" in preferences:
-        if any(h in ing for ing in flat for h in NON_VEGETARIAN_INGREDIENTS):
-            return False
-    if "vegan" in preferences:
-        if any(h in ing for ing in flat for h in NON_VEGAN_INGREDIENTS):
-            return False
-    return True
 
 router = APIRouter(prefix="/recipes", tags=["Recipes"])
 
