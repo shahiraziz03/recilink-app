@@ -113,9 +113,17 @@ export default function Sidebar() {
               title={user.username}
               className="flex items-center gap-3 px-2 lg:px-4 py-2 hover:bg-[#fff1ed] rounded-xl cursor-pointer transition-colors w-full justify-center lg:justify-start"
             >
-              <div className="w-8 h-8 rounded-full bg-[#FF6B35]/20 flex items-center justify-center text-[#FF6B35] font-bold text-sm flex-shrink-0">
-                {user.username?.[0]?.toUpperCase()}
-              </div>
+              {user.avatar_url ? (
+                <img
+                  src={user.avatar_url}
+                  alt=""
+                  className="w-8 h-8 rounded-full object-cover flex-shrink-0"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-[#FF6B35]/20 flex items-center justify-center text-[#FF6B35] font-bold text-sm flex-shrink-0">
+                  {user.username?.[0]?.toUpperCase()}
+                </div>
+              )}
               <div className="min-w-0 hidden lg:block">
                 <p className="text-sm font-semibold text-[#261814] truncate">{user.username}</p>
                 <p className="text-xs text-[#8d7168] truncate">{user.email}</p>

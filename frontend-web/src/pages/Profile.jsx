@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { 
@@ -11,6 +11,9 @@ import {
   getUserFollowers,
   getUserFollowing
 } from '../api/recipes'
+import { uploadMedia } from '../api/posts'
+
+const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
 const DIETARY_OPTIONS = [
   'Halal',
@@ -63,6 +66,11 @@ export default function Profile() {
   const [newIngredient, setNewIngredient] = useState('')
   const [ingredients, setIngredients] = useState([])
 
+  // Avatar upload (FR12)
+  const avatarInputRef = useRef(null)
+  const [avatarUploading, setAvatarUploading] = useState(false)
+  const [avatarError, setAvatarError] = useState('')
+
   // Action states
   const [updating, setUpdating] = useState(false)
   const [checkinLoading, setCheckinLoading] = useState(false)
@@ -94,7 +102,8 @@ export default function Profile() {
           updateUser({
             id: profileData.user_id,
             username: profileData.username,
-            email: profileData.email
+            email: profileData.email,
+            avatar_url: profileData.avatar_url || null
           })
         }
 
@@ -185,6 +194,38 @@ export default function Profile() {
     }
   }
 
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // allow picking the same file again later
+    if (!file) return
+    setAvatarError('')
+    if (!file.type.startsWith('image/')) {
+      setAvatarError('Please choose an image file (JPG, PNG or WebP).')
+      return
+    }
+    if (file.size > MAX_AVATAR_MB * 1024 * 1024) {
+      setAvatarError(`Image is too large (max ${MAX_AVATAR_MB}MB).`)
+      return
+    }
+    setAvatarUploading(true)
+    try {
+      const uploaded = await uploadMedia(file, token)
+      const res = await updateMyProfile({ avatar_url: uploaded.url })
+      setProfile(res.data)
+      updateUser?.({ avatar_url: res.data.avatar_url })
+    } catch (err) {
+      // Upload errors already have a friendly message; profile save errors come from axios
+      const detail = err?.response?.data?.detail
+      setAvatarError(
+        (typeof detail === 'string' && detail) ||
+        (err?.response ? 'Could not save your new photo. Please try again.' : err?.message) ||
+        'Could not upload the photo. Please try again.'
+      )
+    } finally {
+      setAvatarUploading(false)
+    }
+  }
+
   const openFollowersModal = async () => {
     const targetId = profile?.user_id || user?.id
     if (!targetId) return
@@ -227,18 +268,66 @@ export default function Profile() {
   return (
     <div className="min-h-screen bg-white py-6 sm:py-8 max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-10">
       
+      {error && (
+        <div role="alert" className="max-w-lg mx-auto flex items-start justify-between gap-3 bg-red-50 text-red-600 p-3 rounded-xl text-sm border border-red-200">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="font-bold leading-none" aria-label="Dismiss">×</button>
+        </div>
+      )}
+
       {/* ── Center Pinterest Header ───────────────────────────────── */}
       <div className="flex flex-col items-center text-center space-y-4 max-w-lg mx-auto">
         {/* Large Avatar */}
         <div className="relative group">
-          <div className="w-28 h-28 rounded-full bg-gradient-to-br from-[#FF6B35] to-[#ff9a72] flex items-center justify-center text-white text-3xl font-extrabold shadow-md transition-transform duration-300 hover:scale-105">
-            {getInitials(user?.username)}
-          </div>
+          {profile?.avatar_url ? (
+            <img
+              src={profile.avatar_url}
+              alt={`${user?.username || 'User'} profile photo`}
+              className="w-28 h-28 rounded-full object-cover shadow-md transition-transform duration-300 hover:scale-105"
+            />
+          ) : (
+            <div className="w-28 h-28 rounded-full bg-gradient-to-br from-[#FF6B35] to-[#ff9a72] flex items-center justify-center text-white text-3xl font-extrabold shadow-md transition-transform duration-300 hover:scale-105">
+              {getInitials(user?.username)}
+            </div>
+          )}
+          {avatarUploading && (
+            <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center">
+              <svg className="animate-spin w-7 h-7 text-white" viewBox="0 0 24 24" fill="none">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+              </svg>
+            </div>
+          )}
+          {/* Change photo (FR12) */}
+          <button
+            type="button"
+            onClick={() => avatarInputRef.current?.click()}
+            disabled={avatarUploading}
+            title="Change profile photo"
+            aria-label="Change profile photo"
+            className="absolute -bottom-1 -left-1 w-9 h-9 rounded-full bg-white border border-[#ffe9e3] shadow-sm flex items-center justify-center text-[#594139] hover:text-[#FF6B35] hover:bg-[#fff1ed] transition-colors disabled:opacity-60"
+          >
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleAvatarChange}
+            className="hidden"
+          />
           {/* Subtle Cooking Streak Indicator Badge over avatar */}
           <div className="absolute -bottom-1 -right-1 bg-white border border-[#ffe9e3] shadow-sm rounded-full px-2 py-0.5 flex items-center gap-0.5 text-[11px] font-bold text-[#FF6B35]">
             🔥 {streakInfo?.cooking_streak || 0}
           </div>
         </div>
+
+        {avatarError && (
+          <p role="alert" className="text-xs text-red-600">{avatarError}</p>
+        )}
 
         {/* Username + Edit Profile Icon */}
         <div className="flex items-center gap-2 mt-2">
@@ -256,6 +345,11 @@ export default function Profile() {
             </svg>
           </button>
         </div>
+
+        {/* Account email (FR10), only on your own profile */}
+        {(profile?.email || user?.email) && (
+          <p className="text-sm text-gray-500 -mt-2">{profile?.email || user?.email}</p>
+        )}
 
         {/* Inline Social Stats */}
         <div className="flex items-center gap-4 text-sm text-gray-500 font-medium">
