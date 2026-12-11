@@ -5,13 +5,16 @@ import { useState } from 'react'
  * Media block (rounded, no card border) with the text below it on the page
  * background. Badges show on hover, and always on touch screens.
  * The parent sets the masonry wrapper (break-inside-avoid mb-5).
+ * likesCount (optional): for posts. When given, the muted row shows a heart
+ * and the likes count instead of the bookmark and saves count.
  */
-export default function RecipeTile({ recipe, onClick }) {
+export default function RecipeTile({ recipe, onClick, likesCount }) {
   const [imgError, setImgError] = useState(false)
 
   const totalTime = (recipe?.prep_time || 0) + (recipe?.cook_time || 0)
   const hasImage = Boolean(recipe?.image_url) && !imgError
-  const saves = recipe?.saves_count || 0
+  const showLikes = likesCount !== undefined && likesCount !== null
+  const first = showLikes ? (likesCount || 0) : (recipe?.saves_count || 0)
   const comments = recipe?.comments_count || 0
 
   const open = () => onClick && onClick(recipe)
@@ -93,14 +96,20 @@ export default function RecipeTile({ recipe, onClick }) {
           {recipe?.title || 'Untitled Recipe'}
         </p>
 
-        {(saves > 0 || comments > 0) && (
+        {(first > 0 || comments > 0) && (
           <div className="flex items-center gap-3 mt-1 text-xs text-[#8d7168]">
-            {saves > 0 && (
-              <span className="flex items-center gap-1" title={`${saves} saves`}>
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                </svg>
-                {saves}
+            {first > 0 && (
+              <span className="flex items-center gap-1" title={showLikes ? `${first} likes` : `${first} saves`}>
+                {showLikes ? (
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                  </svg>
+                ) : (
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                  </svg>
+                )}
+                {first}
               </span>
             )}
             {comments > 0 && (

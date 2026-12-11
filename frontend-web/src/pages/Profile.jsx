@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import {
   getMyProfile,
   updateMyProfile,
-  getUserRecipes,
+  getUserPosts,
   getSavedRecipes,
   getUserFollowers,
   getUserFollowing
@@ -16,6 +16,34 @@ const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
 // Shared look for the header action buttons (Edit profile, Share profile)
 const ACTION_BTN = 'bg-white ring-1 ring-inset ring-[#f7ddd5] hover:bg-[#fff1ed] text-[#261814] text-xs px-5 py-2 rounded-full font-bold transition-colors flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+
+const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+
+// Display only: "halal" -> "Halal", and one tag per spelling (saved data unchanged)
+function displayDietTags(list) {
+  const seen = new Set()
+  const out = []
+  for (const raw of list || []) {
+    const value = String(raw).trim()
+    const key = value.toLowerCase()
+    if (!value || seen.has(key)) continue
+    seen.add(key)
+    out.push(value.charAt(0).toUpperCase() + value.slice(1))
+  }
+  return out
+}
+
+// A post as a RecipeTile recipe (posts have no prep/cook time)
+function postAsRecipe(post) {
+  return {
+    id: post.id,
+    title: post.recipe_title,
+    image_url: post.cover_photo_url || post.recipe_image_url,
+    cuisine: post.recipe_cuisine,
+    difficulty: post.recipe_difficulty,
+    comments_count: post.comments_count,
+  }
+}
 
 function getInitials(username) {
   return username ? username.slice(0, 2).toUpperCase() : '?'
@@ -40,7 +68,7 @@ export default function Profile() {
 
   // Profile data states
   const [profile, setProfile] = useState(null)
-  const [myRecipes, setMyRecipes] = useState([])
+  const [myPosts, setMyPosts] = useState([])
   const [savedRecipes, setSavedRecipes] = useState([])
   const [activeSubTab, setActiveSubTab] = useState('created')
   const [loading, setLoading] = useState(true)
@@ -87,19 +115,23 @@ export default function Profile() {
           })
         }
 
-        const [savedRes, recRes] = await Promise.all([
+        const [savedRes, postsRes] = await Promise.all([
           getSavedRecipes().catch(err => {
             console.error('Failed to load saved recipes:', err)
             return { data: [] }
           }),
-          currentUserId ? getUserRecipes(currentUserId).catch(err => {
-            console.error('Failed to load created recipes:', err)
+          currentUserId ? getUserPosts(currentUserId).catch(err => {
+            console.error('Failed to load your posts:', err)
             return { data: [] }
           }) : Promise.resolve({ data: [] })
         ])
 
-        setSavedRecipes(savedRes.data || [])
-        setMyRecipes(recRes.data || [])
+        const saved = savedRes.data || []
+        const posts = postsRes.data || []
+        setSavedRecipes(saved)
+        setMyPosts(posts)
+        // Smart default tab, decided once on load
+        setActiveSubTab(posts.length > 0 ? 'created' : saved.length > 0 ? 'saved' : 'created')
       } catch (err) {
         setError('Failed to load profile details.')
         console.error(err)
@@ -306,7 +338,7 @@ export default function Profile() {
         {/* Dietary preference inline tags */}
         {profile?.dietary_preferences?.length > 0 && (
           <div className="flex flex-wrap justify-center gap-1 mt-2">
-            {profile.dietary_preferences.map(pref => (
+            {displayDietTags(profile.dietary_preferences).map(pref => (
               <span key={pref} className="text-[10px] font-bold bg-gray-100 text-[#594139] px-2.5 py-1 rounded-full">
                 {pref}
               </span>
@@ -362,31 +394,33 @@ export default function Profile() {
         <div className="flex border-b border-gray-100 text-sm font-semibold gap-6 justify-center">
           <button
             onClick={() => setActiveSubTab('created')}
-            className={`pb-3 text-center transition-all ${
+            className={`pb-3 text-center transition-all rounded-sm ${FOCUS_RING} ${
               activeSubTab === 'created'
                 ? 'border-b-2 border-[#261814] text-[#261814] font-bold'
                 : 'text-gray-400 hover:text-gray-600'
             }`}
           >
-            Created Recipes ({myRecipes.length})
+            Created ({myPosts.length})
           </button>
           <button
             onClick={() => setActiveSubTab('saved')}
-            className={`pb-3 text-center transition-all ${
+            className={`pb-3 text-center transition-all rounded-sm ${FOCUS_RING} ${
               activeSubTab === 'saved'
                 ? 'border-b-2 border-[#261814] text-[#261814] font-bold'
                 : 'text-gray-400 hover:text-gray-600'
             }`}
           >
-            Saved Recipes ({savedRecipes.length})
+            Saved ({savedRecipes.length})
           </button>
         </div>
 
-        {/* Recipe masonry (same columns as the Community feed) */}
+        {/* Masonry (same columns as the Community feed).
+            Created = your posts, open the post popup.
+            Saved = recipes, open the recipe page. */}
         {activeSubTab === 'created' ? (
-          myRecipes.length === 0 ? (
+          myPosts.length === 0 ? (
             <div className="text-center py-16 text-gray-400 space-y-3">
-              <p className="text-sm">You haven't contributed any recipes yet.</p>
+              <p className="text-sm">You haven't shared any recipes yet.</p>
               <button
                 onClick={() => navigate('/post')}
                 className="bg-gray-100 hover:bg-[#ffe9e3] text-[#FF6B35] text-xs font-bold px-4 py-2 rounded-full active:scale-95 transition-all"
@@ -396,9 +430,13 @@ export default function Profile() {
             </div>
           ) : (
             <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
-              {myRecipes.map(recipe => (
-                <div key={recipe.id} className="break-inside-avoid mb-5">
-                  <RecipeTile recipe={recipe} onClick={() => navigate(`/recipes/${recipe.id}`)} />
+              {myPosts.map(post => (
+                <div key={post.id} className="break-inside-avoid mb-5">
+                  <RecipeTile
+                    recipe={postAsRecipe(post)}
+                    likesCount={post.likes_count || 0}
+                    onClick={() => navigate(`/community?post=${post.id}`)}
+                  />
                 </div>
               ))}
             </div>
