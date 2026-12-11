@@ -34,7 +34,10 @@ function Layout() {
       <Sidebar />
 
       {/* Main content — offset by sidebar width */}
-      <main className="flex-1 ml-[72px] lg:ml-56 h-screen overflow-y-auto overflow-x-hidden min-w-0">
+      {/* relative: makes main the containing block for absolute children
+          (e.g. sr-only inputs), so they can't stretch the window and add a
+          second scrollbar. Only main scrolls. */}
+      <main className="relative flex-1 ml-[72px] lg:ml-56 h-screen overflow-y-auto overflow-x-hidden min-w-0">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/recipes/:id" element={<RecipeDetail />} />
