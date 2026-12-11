@@ -158,8 +158,13 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
         </div>
       ) : (
         /* Fallback when no media or load failed */
-        <div className="w-full aspect-[4/3] rounded-2xl bg-gradient-to-br from-[#ffe9e3] to-[#fde3db] flex items-center justify-center relative hover:shadow-md transition-shadow duration-300">
-          <span className="text-4xl">🍽️</span>
+        <div className="w-full aspect-[4/3] rounded-2xl bg-[#fff1ed] flex items-center justify-center relative text-[#e1bfb5]">
+          {/* Simple plate icon (same as RecipeTile) */}
+          <svg className="w-12 h-12" fill="none" viewBox="0 0 48 48" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <circle cx="24" cy="26" r="14" />
+            <circle cx="24" cy="26" r="8" />
+            <path strokeLinecap="round" d="M6 8v10M10 8v10M8 18v22M42 8c-3 2-4 6-4 10h4v22" />
+          </svg>
           {recipe?.difficulty && (
             <div className="absolute top-2.5 left-2.5 pointer-events-none">
               <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full text-white ${

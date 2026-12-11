@@ -1,15 +1,18 @@
 import { useState, useRef, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { createRecipePost, uploadMedia } from '../api/posts'
 import PostCard from '../components/PostCard'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 const CUISINES = [
-  'Malaysian', 'Chinese', 'Indian', 'Western', 'Japanese',
-  'Korean', 'Thai', 'Italian', 'Mexican', 'Middle Eastern', 'Other'
+  'Malaysian', 'Chinese', 'Indian', 'Indonesian', 'Thai', 'Japanese', 'Korean',
+  'Western', 'Italian', 'American', 'Middle Eastern', 'Fusion', 'Other'
 ]
 
 const DIFFICULTY_OPTIONS = ['Easy', 'Medium', 'Hard']
+
+const UNITS = ['g', 'kg', 'ml', 'l', 'tsp', 'tbsp', 'cup', 'clove', 'piece', 'slice', 'can', 'pinch']
 
 const SUGGESTED_TAGS = [
   'halal', 'vegetarian', 'vegan', 'gluten-free', 'spicy',
@@ -17,32 +20,101 @@ const SUGGESTED_TAGS = [
 ]
 
 const STEPS = [
-  { id: 'details', label: 'Recipe Details', icon: '📋' },
-  { id: 'ingredients', label: 'Ingredients', icon: '🥗' },
-  { id: 'steps', label: 'Cooking Steps', icon: '👨‍🍳' },
-  { id: 'post', label: 'Post & Share', icon: '🚀' }
+  { id: 'media', label: 'Photo or video', title: 'Photo or video', helper: 'Start with how your dish looks, then give it a name.' },
+  { id: 'details', label: 'Details', title: 'Details', helper: 'Cuisine, difficulty and timing help people find your recipe.' },
+  { id: 'ingredients', label: 'Ingredients', title: 'Ingredients', helper: 'One ingredient per row. Put amounts in the Amount and Unit boxes.' },
+  { id: 'steps', label: 'Steps', title: 'Steps', helper: 'Walk people through it, one step at a time.' },
 ]
+
+const CAPTION_MAX = 280
+
+// ── Shared styles (quiet form, like Settings) ────────────────────────────────
+const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+const INPUT = 'w-full h-11 px-4 rounded-xl border border-[#e1bfb5] bg-white text-[15px] text-[#261814] placeholder:text-[#8d7168] focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30'
+const TEXTAREA = 'w-full px-4 py-3 rounded-xl border border-[#e1bfb5] bg-white text-[15px] text-[#261814] placeholder:text-[#8d7168] leading-relaxed focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30'
+const ICON_BTN = `w-9 h-9 rounded-full flex items-center justify-center text-[#8d7168] hover:text-[#261814] hover:bg-[#fff1ed] transition-colors flex-shrink-0 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent ${FOCUS_RING}`
+const TEXT_BTN = `inline-flex items-center gap-1.5 h-9 text-sm font-semibold text-[#261814] hover:text-[#FF6B35] rounded transition-colors ${FOCUS_RING}`
+// Ingredient rows: one grid for the header and every row (Name | Amount | Unit | remove).
+// Below sm the Name spans the first line, then Amount | Unit | remove.
+const ING_GRID = 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.5rem] sm:grid-cols-[minmax(0,1fr)_6.5rem_7.5rem_2.5rem] gap-3 items-center'
+const ING_INPUT = 'w-full min-w-0 h-11 rounded-xl border border-[#e1bfb5] bg-white px-3 text-[15px] text-[#261814] placeholder:text-[#8d7168] focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30'
+
+// Stable keys for ingredient and step rows
+let rowSeq = 0
+const newIngredientRow = () => ({ id: ++rowSeq, name: '', amount: '', unit: '' })
+const newStepRow = () => ({ id: ++rowSeq, text: '' })
+
+const startsWithNumber = (text) => /^\s*\d/.test(text)
+
+// Validation: a value needs real letters, not only numbers or symbols.
+// \p{L} matches letters in any script (Malay, Chinese, Tamil...).
+const hasLetters = (text) => /\p{L}/u.test(text)
+// An ingredient name like "200g" or "2 cups" is only an amount: drop a
+// leading number and a known unit word, then the rest needs letters.
+const LEADING_AMOUNT = /^\s*[\d.,/\s-]+(?:(?:g|gm|grams?|kg|ml|l|litres?|liters?|tsp|tbsp|cups?|cloves?|pieces?|pcs|slices?|cans?|pinch(?:es)?|oz|lbs?)\b)?/i
+const isIngredientNameOk = (name) => hasLetters(name.replace(LEADING_AMOUNT, ''))
+const isStepTextOk = (text) => hasLetters(text) && text.trim().length >= 3
+const ERROR_TEXT = 'text-[13px] text-[#b42318]'
+const INVALID = '!border-[#b42318] focus:!ring-[#b42318]/20'
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+// ── Small pieces ──────────────────────────────────────────────────────────────
+function Field({ label, htmlFor, required, helper, children }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={htmlFor} className="text-sm font-semibold text-[#261814]">{label}</label>
+        {required && <span className="text-[13px] text-[#8d7168]">Required</span>}
+      </div>
+      {children}
+      {helper && <p className="text-[13px] text-[#8d7168]">{helper}</p>}
+    </div>
+  )
+}
+
+function XIcon({ className = 'w-4 h-4' }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+    </svg>
+  )
+}
+
+function PlusIcon() {
+  return (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+  )
+}
+
+// Grows with its content
+function autoGrow(el) {
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
 
 export default function PostRecipe() {
   const navigate = useNavigate()
   const { token, user } = useAuth()
 
   const [currentStep, setCurrentStep] = useState(0)
+  const [maxReached, setMaxReached] = useState(0) // highest step opened so far
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [submitSuccess, setSubmitSuccess] = useState(false)
   const [error, setError] = useState(null)
 
   // Recipe fields
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [cuisine, setCuisine] = useState('')
-  const [customCuisine, setCustomCuisine] = useState('') // New custom other input state
+  const [customCuisine, setCustomCuisine] = useState('') // custom "Other" input
   const [difficulty, setDifficulty] = useState('Medium')
   const [prepTime, setPrepTime] = useState('')
   const [cookTime, setCookTime] = useState('')
   const [servings, setServings] = useState(4)
-  const [ingredients, setIngredients] = useState(['', ''])
-  const [cookingSteps, setCookingSteps] = useState([''])
+  const [ingredientRows, setIngredientRows] = useState(() => [newIngredientRow(), newIngredientRow(), newIngredientRow()])
+  const [stepRows, setStepRows] = useState(() => [newStepRow()])
   const [tags, setTags] = useState([])
   const [tagInput, setTagInput] = useState('')
 
@@ -62,9 +134,15 @@ export default function PostRecipe() {
   const fileInputRef = useRef(null)
   const abortControllerRef = useRef(null)
 
+  // Ingredient name inputs, so Enter can move to the next row
+  const ingredientInputsRef = useRef({})
+  const focusRowRef = useRef(null)
+
   // ── Cleanup on unmount only ───────────────────────────
   const activePreviewRef = useRef(null)
-  activePreviewRef.current = mediaPreview
+  useEffect(() => {
+    activePreviewRef.current = mediaPreview
+  }, [mediaPreview])
 
   useEffect(() => {
     return () => {
@@ -108,7 +186,6 @@ export default function PostRecipe() {
   // ── Process file selection / drop ──────────────────────
   const processFile = async (file) => {
     if (!file) return
-
 
     setUploadError(null)
 
@@ -232,22 +309,47 @@ export default function PostRecipe() {
   }
 
   // ── Ingredient helpers ─────────────────────────────────
-  const addIngredient = () => setIngredients([...ingredients, ''])
-  const removeIngredient = (i) => setIngredients(ingredients.filter((_, idx) => idx !== i))
-  const updateIngredient = (i, val) => {
-    const next = [...ingredients]
-    next[i] = val
-    setIngredients(next)
+  const updateIngredientRow = (id, patch) =>
+    setIngredientRows((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+  const removeIngredientRow = (id) =>
+    setIngredientRows((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : [newIngredientRow()]))
+  const addIngredientRow = () => {
+    const row = newIngredientRow()
+    focusRowRef.current = row.id
+    setIngredientRows((rows) => [...rows, row])
   }
 
-  // ── Step helpers ───────────────────────────────────────
-  const addStep = () => setCookingSteps([...cookingSteps, ''])
-  const removeStep = (i) => setCookingSteps(cookingSteps.filter((_, idx) => idx !== i))
-  const updateStep = (i, val) => {
-    const next = [...cookingSteps]
-    next[i] = val
-    setCookingSteps(next)
+  // Enter in a name box: go to the next row, adding one at the end
+  const handleIngredientEnter = (e, index) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    const next = ingredientRows[index + 1]
+    if (next) ingredientInputsRef.current[next.id]?.focus()
+    else addIngredientRow()
   }
+
+  // Focus a newly added ingredient row
+  useEffect(() => {
+    const id = focusRowRef.current
+    if (id == null) return
+    focusRowRef.current = null
+    ingredientInputsRef.current[id]?.focus()
+  }, [ingredientRows])
+
+  // ── Step helpers ───────────────────────────────────────
+  const updateStepRow = (id, text) =>
+    setStepRows((rows) => rows.map((r) => (r.id === id ? { ...r, text } : r)))
+  const removeStepRow = (id) =>
+    setStepRows((rows) => (rows.length > 1 ? rows.filter((r) => r.id !== id) : [newStepRow()]))
+  const addStepRow = () => setStepRows((rows) => [...rows, newStepRow()])
+  const moveStepRow = (index, direction) =>
+    setStepRows((rows) => {
+      const target = index + direction
+      if (target < 0 || target >= rows.length) return rows
+      const next = [...rows]
+      ;[next[index], next[target]] = [next[target], next[index]]
+      return next
+    })
 
   // ── Tag helpers ────────────────────────────────────────
   const addTag = (tag) => {
@@ -272,15 +374,126 @@ export default function PostRecipe() {
     return cuisine
   }
 
+  const namedIngredients = ingredientRows.filter((r) => r.name.trim())
+  const filledSteps = stepRows.filter((s) => s.text.trim())
+  const hasMedia = Boolean(coverUrl || videoUrl)
+
   // ── Step validation ────────────────────────────────────
-  const canProceed = () => {
-    if (currentStep === 0) {
-      const validCuisine = cuisine === 'Other' ? customCuisine.trim().length > 0 : cuisine !== ''
-      return title.trim().length > 0 && validCuisine
-    }
-    if (currentStep === 1) return ingredients.some((i) => i.trim())
-    if (currentStep === 2) return cookingSteps.some((s) => s.trim())
+  // Errors only show for filled-in values, so a fresh empty form has none.
+  // Empty rows are fine and are dropped on submit.
+  const titleInvalid = title.trim() !== '' && !hasLetters(title)
+  const badIngredientIds = new Set(
+    ingredientRows.filter((r) => r.name.trim() && !isIngredientNameOk(r.name)).map((r) => r.id)
+  )
+  const badStepIds = new Set(
+    stepRows.filter((r) => r.text.trim() && !isStepTextOk(r.text)).map((r) => r.id)
+  )
+
+  const isStepValid = (idx) => {
+    if (idx === 0) return hasMedia && !uploading && title.trim().length > 0 && !titleInvalid
+    if (idx === 1) return cuisine === 'Other' ? customCuisine.trim().length > 0 : cuisine !== ''
+    if (idx === 2) return namedIngredients.length > 0 && badIngredientIds.size === 0
+    if (idx === 3) return filledSteps.length > 0 && badStepIds.size === 0
     return true
+  }
+  const canProceed = () => isStepValid(currentStep)
+
+  // A stepper item can be clicked if it was reached and every step before it is still valid
+  const canJumpTo = (idx) => {
+    if (idx === currentStep || idx > maxReached) return false
+    for (let i = 0; i < idx; i++) if (!isStepValid(i)) return false
+    return true
+  }
+
+  const blockedMessage = (() => {
+    if (currentStep === 0) {
+      return titleInvalid ? 'Use a dish name for the title to continue.' : 'Add a photo or video and a title to continue.'
+    }
+    if (currentStep === 1) return 'Choose a cuisine to continue.'
+    if (currentStep === 2) {
+      return badIngredientIds.size ? 'Fix the highlighted ingredient to continue.' : 'Add at least one ingredient to continue.'
+    }
+    return badStepIds.size ? 'Fix the highlighted step to post your recipe.' : 'Add at least one step to continue.'
+  })()
+
+  // ── Leave guard ────────────────────────────────────────
+  // BrowserRouter has no useBlocker, so: links are caught on click, browser
+  // Back is caught with one extra history entry, refresh/close with
+  // beforeunload.
+  const isDirty = Boolean(
+    title.trim() || caption.trim() || description.trim() || mediaPreview || coverUrl || videoUrl ||
+    cuisine || prepTime || cookTime || tags.length ||
+    ingredientRows.some((r) => r.name.trim() || r.amount !== '') ||
+    stepRows.some((s) => s.text.trim())
+  )
+  const leavingRef = useRef(false)   // true once leaving is allowed (discard or posted)
+  const armedRef = useRef(false)     // the extra history entry is in place
+  const [pendingLeave, setPendingLeave] = useState(null) // { type: 'link', to } | { type: 'back' }
+
+  useEffect(() => {
+    if (!isDirty) return
+    const onBeforeUnload = (e) => {
+      if (leavingRef.current) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [isDirty])
+
+  useEffect(() => {
+    if (!isDirty) return
+    // Capture phase on document: runs before the router's Link handler
+    const onClick = (e) => {
+      if (leavingRef.current || e.defaultPrevented || e.button !== 0) return
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const anchor = e.target.closest?.('a[href]')
+      if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return
+      const url = new URL(anchor.href, window.location.href)
+      if (url.origin !== window.location.origin) return
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return
+      e.preventDefault()
+      e.stopPropagation()
+      setPendingLeave({ type: 'link', to: `${url.pathname}${url.search}${url.hash}` })
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [isDirty])
+
+  useEffect(() => {
+    if (!isDirty) return
+    if (!armedRef.current) {
+      window.history.pushState(window.history.state, '')
+      armedRef.current = true
+    }
+    const onPop = () => {
+      if (leavingRef.current) return
+      // Back took us to the real /post entry: ask before going further
+      armedRef.current = false
+      setPendingLeave({ type: 'back' })
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [isDirty])
+
+  const keepEditing = () => {
+    if (pendingLeave?.type === 'back' && !armedRef.current) {
+      window.history.pushState(window.history.state, '')
+      armedRef.current = true
+    }
+    setPendingLeave(null)
+  }
+
+  const discardAndLeave = () => {
+    const leave = pendingLeave
+    leavingRef.current = true
+    setPendingLeave(null)
+    if (leave?.type === 'link') {
+      // Replace the extra history entry so Back stays tidy
+      navigate(leave.to, { replace: armedRef.current })
+    } else {
+      window.history.back()
+    }
   }
 
   // ── Submit ─────────────────────────────────────────────
@@ -322,6 +535,18 @@ export default function PostRecipe() {
         recipeImageUrl = coverUrl
       }
 
+      // Names only in `ingredients` (the graph uses them); amounts go in
+      // ingredient_details, sent only when at least one row has an amount
+      const details = namedIngredients.map((r) => {
+        const quantity = r.amount === '' ? null : Number(r.amount)
+        return {
+          name: r.name.trim(),
+          quantity: Number.isFinite(quantity) ? quantity : null,
+          unit: r.unit || null,
+          note: null,
+        }
+      })
+
       const recipeData = {
         title: title.trim(),
         description: description.trim() || null,
@@ -330,47 +555,33 @@ export default function PostRecipe() {
         prep_time: prepTime ? parseInt(prepTime) : null,
         cook_time: cookTime ? parseInt(cookTime) : null,
         servings: parseInt(servings),
-        ingredients: ingredients.filter((i) => i.trim()),
-        steps: cookingSteps.filter((s) => s.trim()),
+        ingredients: namedIngredients.map((r) => r.name.trim()),
+        steps: filledSteps.map((s) => s.text.trim()),
         tags: tags.length ? tags : null,
         image_url: recipeImageUrl,
         source: 'user',
       }
+      if (details.some((d) => d.quantity !== null)) {
+        recipeData.ingredient_details = details
+      }
 
-
-      await createRecipePost(recipeData, postData, token)
-      setSubmitSuccess(true)
-      setTimeout(() => navigate('/community'), 2500)
+      const newPost = await createRecipePost(recipeData, postData, token)
+      // Open the new post in the feed popup
+      leavingRef.current = true
+      navigate(`/community?post=${newPost.id}`, { replace: armedRef.current })
     } catch (err) {
       setError(err.message || 'Failed to submit recipe')
-    } finally {
       setIsSubmitting(false)
     }
   }
 
-  // ── Success screen ─────────────────────────────────────
-  if (submitSuccess) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#fff8f6]">
-        <div className="text-center space-y-6 animate-fade-in">
-          <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#FF6B35] to-[#ff9a72] flex items-center justify-center mx-auto shadow-xl animate-bounce-once">
-            <svg className="w-12 h-12 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <div>
-            <h2 className="text-3xl font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-              Recipe Posted! 🎉
-            </h2>
-            <p className="text-[#8d7168] mt-2">Your recipe is now live on the community feed.</p>
-          </div>
-          <div className="w-48 h-1.5 bg-[#ffe9e3] rounded-full mx-auto overflow-hidden">
-            <div className="h-full bg-[#FF6B35] rounded-full animate-progress" />
-          </div>
-          <p className="text-sm text-[#8d7168]">Redirecting to the feed...</p>
-        </div>
-      </div>
-    )
+  const goNext = () => {
+    if (!canProceed()) return
+    if (currentStep < STEPS.length - 1) {
+      const next = currentStep + 1
+      setCurrentStep(next)
+      setMaxReached((m) => Math.max(m, next))
+    } else handleSubmit()
   }
 
   const mockPost = {
@@ -381,14 +592,14 @@ export default function PostRecipe() {
     likes_count: 0,
     is_liked: false,
     recipe: {
-      title: title.trim() || 'Your Recipe Title',
+      title: title.trim() || 'Your recipe title',
       cuisine: getSelectedCuisine() || undefined,
       difficulty,
       prep_time: prepTime ? parseInt(prepTime) : 0,
       cook_time: cookTime ? parseInt(cookTime) : 0,
       tags: tags.length ? tags : [],
-      ingredients: ingredients.filter((i) => i.trim()),
-      steps: cookingSteps.filter((s) => s.trim()),
+      ingredients: namedIngredients.map((r) => r.name.trim()),
+      steps: filledSteps.map((s) => s.text.trim()),
     },
     posted_by: {
       id: user?.id || 0,
@@ -396,150 +607,311 @@ export default function PostRecipe() {
     },
   }
 
-  return (
-    <div className="min-h-screen bg-[#fff8f6] py-6 sm:py-8 px-4 sm:px-6">
-      {/* Header */}
-      <div className="max-w-4xl mx-auto mb-8">
-        <div className="flex items-center gap-3 mb-1">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF6B35] to-[#ff9a72] flex items-center justify-center shadow-sm">
-            <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v6m3-3H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-              Share Your Recipe
-            </h1>
-            <p className="text-sm text-[#8d7168]">Let the world taste your culinary masterpiece</p>
-          </div>
-        </div>
+  const preview = (
+    <div className="space-y-3">
+      <p className="text-sm font-semibold text-[#261814]">Preview</p>
+      <div className="w-full max-w-[20rem]">
+        <PostCard post={mockPost} onClick={() => {}} />
+        <p className="text-[13px] text-[#8d7168] mt-3">
+          {plural(namedIngredients.length, 'ingredient')} · {plural(filledSteps.length, 'step')}
+        </p>
       </div>
+    </div>
+  )
 
-      {/* Progress stepper */}
-      <div className="max-w-4xl mx-auto mb-8 overflow-x-auto pb-2 scrollbar-none">
-        <div className="flex items-center gap-0 min-w-[500px] sm:min-w-0">
-          {STEPS.map((step, idx) => (
-            <div key={step.id} className="flex items-center flex-1">
+  const step = STEPS[currentStep]
+  const isLastStep = currentStep === STEPS.length - 1
+  const nextDisabled = !canProceed() || isSubmitting || (isLastStep && !token)
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 min-w-0">
+      {/* ── Header ─────────────────────────────────────────────── */}
+      <h1 className="text-[28px] font-bold text-[#261814] leading-tight" style={{ fontFamily: 'Plus Jakarta Sans' }}>
+        New recipe
+      </h1>
+      <p className="text-[15px] text-[#8d7168] mt-1">Share a dish you love with the community.</p>
+
+      {/* ── Stepper ────────────────────────────────────────────── */}
+      <p className="md:hidden mt-6 text-sm font-semibold text-[#261814]">
+        Step {currentStep + 1} of {STEPS.length} <span className="text-[#8d7168] font-normal">· {step.label}</span>
+      </p>
+      <ol className="hidden md:flex items-center mt-6 max-w-2xl" aria-label="Progress">
+        {STEPS.map((s, idx) => {
+          const active = idx === currentStep
+          const clickable = canJumpTo(idx)
+          // Tick: reached, still valid and reachable. Plain number otherwise.
+          const done = clickable && isStepValid(idx)
+          return (
+            <li key={s.id} className={`flex items-center ${idx < STEPS.length - 1 ? 'flex-1' : ''}`}>
               <button
-                onClick={() => idx < currentStep && setCurrentStep(idx)}
-                className={`flex flex-col items-center gap-1.5 group transition-all duration-300 ${
-                  idx <= currentStep ? 'cursor-pointer' : 'cursor-default'
-                }`}
+                type="button"
+                onClick={() => clickable && setCurrentStep(idx)}
+                aria-disabled={!clickable}
+                aria-current={active ? 'step' : undefined}
+                className={`group flex items-center gap-2 rounded-full pr-1 ${clickable ? 'cursor-pointer' : 'cursor-default'} ${FOCUS_RING}`}
               >
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all duration-300 shadow-sm ${
-                  idx < currentStep
-                    ? 'bg-[#FF6B35] text-white scale-95'
-                    : idx === currentStep
-                    ? 'bg-[#FF6B35] text-white ring-4 ring-[#FF6B35]/20 scale-110'
-                    : 'bg-white border-2 border-[#e1bfb5] text-[#8d7168]'
+                <span className={`w-7 h-7 rounded-full flex items-center justify-center text-[13px] font-semibold flex-shrink-0 ${
+                  active ? 'bg-[#261814] text-white'
+                    : clickable ? 'ring-1 ring-inset ring-[#261814] text-[#261814]'
+                    : 'ring-1 ring-inset ring-[#e1bfb5] text-[#8d7168]'
                 }`}>
-                  {idx < currentStep ? (
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  {done ? (
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                     </svg>
-                  ) : (
-                    <span>{step.icon}</span>
-                  )}
-                </div>
-                <span className={`text-xs font-medium whitespace-nowrap ${
-                  idx === currentStep ? 'text-[#FF6B35]' : idx < currentStep ? 'text-[#594139]' : 'text-[#8d7168]'
-                }`}>
-                  {step.label}
+                  ) : idx + 1}
+                </span>
+                <span className={`text-[13px] whitespace-nowrap ${active || clickable ? 'text-[#261814] font-semibold' : 'text-[#8d7168]'} ${clickable ? 'group-hover:underline underline-offset-4' : ''}`}>
+                  {s.label}
                 </span>
               </button>
-              {idx < STEPS.length - 1 && (
-                <div className={`flex-1 h-0.5 mx-3 mb-5 rounded-full transition-all duration-500 ${
-                  idx < currentStep ? 'bg-[#FF6B35]' : 'bg-[#e1bfb5]'
-                }`} />
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
+              {idx < STEPS.length - 1 && <span className="flex-1 h-px bg-[#e1bfb5] mx-3" aria-hidden="true" />}
+            </li>
+          )
+        })}
+      </ol>
 
-      {/* Card container */}
-      <div className="max-w-4xl mx-auto">
-        <div className="bg-white rounded-3xl shadow-sm border border-[#f7ddd5] overflow-hidden">
+      <div className="mt-6 lg:flex lg:items-start lg:gap-8">
+        {/* ── Form card ────────────────────────────────────────── */}
+        <div className="flex-1 min-w-0 bg-white border border-[#f7ddd5] rounded-2xl p-6 lg:p-8">
+          <h2 className="text-xl font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>{step.title}</h2>
+          <p className="text-sm text-[#8d7168] mt-1">{step.helper}</p>
 
-          {/* ── STEP 0: Recipe Details ────────────────────────── */}
-          {currentStep === 0 && (
-            <div className="p-8 space-y-6 animate-slide-in">
-              <div className="flex items-center gap-3 mb-6">
-                <span className="text-2xl">📋</span>
-                <div>
-                  <h2 className="text-xl font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>Recipe Details</h2>
-                  <p className="text-sm text-[#8d7168]">Tell us about your dish</p>
-                </div>
-              </div>
-
-              {/* Title */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Recipe Name *</label>
-                <input
-                  id="recipe-title"
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Mum's Nasi Lemak"
-                  className="input-field text-base"
-                />
-              </div>
-
-              {/* Description */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Description</label>
-                <textarea
-                  id="recipe-description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="What makes this recipe special?"
-                  rows={3}
-                  className="input-field resize-none"
-                />
-              </div>
-
-              {/* Cuisine + Difficulty */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="mt-6 space-y-6">
+            {/* ── STEP 1: Photo or video ──────────────────────── */}
+            {currentStep === 0 && (
+              <>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Cuisine *</label>
-                  <div className="space-y-2">
-                    <select
-                      id="recipe-cuisine"
-                      value={cuisine}
-                      onChange={(e) => setCuisine(e.target.value)}
-                      className="input-field"
-                    >
-                      <option value="">Select Cuisine</option>
-                      {CUISINES.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="text-sm font-semibold text-[#261814]">Photo or video</span>
+                    <span className="text-[13px] text-[#8d7168]">Required</span>
+                  </div>
 
-                    {/* Custom text field showing if "Other" is picked */}
-                    {cuisine === 'Other' && (
-                      <input
-                        id="recipe-custom-cuisine"
-                        type="text"
-                        value={customCuisine}
-                        onChange={(e) => setCustomCuisine(e.target.value)}
-                        placeholder="Type custom cuisine (e.g. Nyonya, Peranakan)"
-                        className="input-field text-sm animate-fade-in"
-                      />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*,video/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0]
+                      if (file) processFile(file)
+                    }}
+                  />
+
+                  {!mediaPreview ? (
+                    /* Empty State */
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      aria-label="Upload photo or video"
+                      onClick={() => fileInputRef.current?.click()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          fileInputRef.current?.click()
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault()
+                        setIsDragging(true)
+                      }}
+                      onDragLeave={(e) => {
+                        e.preventDefault()
+                        setIsDragging(false)
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        setIsDragging(false)
+                        const file = e.dataTransfer.files?.[0]
+                        if (file) processFile(file)
+                      }}
+                      className={`relative w-full max-w-sm aspect-[4/5] max-h-[420px] rounded-2xl border-2 border-dashed flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors ${FOCUS_RING} ${
+                        isDragging
+                          ? 'border-[#FF6B35] bg-[#fff1ed]'
+                          : 'border-[#e1bfb5] hover:border-[#FF6B35] bg-white'
+                      }`}
+                    >
+                      <svg className="w-8 h-8 text-[#8d7168] mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75} aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+                      </svg>
+                      <p className="text-[15px] font-semibold text-[#261814]">Add a photo or video</p>
+                      <p className="text-[13px] text-[#8d7168] mt-1.5 max-w-[240px]">
+                        Drag it here or click to choose. JPG, PNG or MP4. Photo max 10MB, video max 50MB.
+                      </p>
+                    </div>
+                  ) : (
+                    /* Filled State */
+                    <div className="relative w-full max-w-sm aspect-[4/5] max-h-[420px] rounded-2xl bg-[#14100e] overflow-hidden flex items-center justify-center">
+                      {mediaType === 'video' ? (
+                        <video
+                          src={mediaPreview}
+                          controls
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <img
+                          src={mediaPreview}
+                          alt="Your recipe photo"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+
+                      {/* Remove / cancel */}
+                      <button
+                        type="button"
+                        onClick={handleRemoveMedia}
+                        aria-label={uploading ? 'Cancel upload' : 'Remove media'}
+                        className={`absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-colors z-30 ${FOCUS_RING}`}
+                      >
+                        <XIcon />
+                      </button>
+
+                      {/* Replace */}
+                      {!uploading && (
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className={`absolute top-3 left-3 h-9 px-4 rounded-full bg-black/60 hover:bg-black/80 text-white text-[13px] font-semibold transition-colors z-10 ${FOCUS_RING}`}
+                        >
+                          Replace
+                        </button>
+                      )}
+
+                      {/* Upload progress inside the box */}
+                      {uploading && (
+                        <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center p-6 text-white z-20">
+                          <p className="text-sm font-semibold">Uploading {uploadProgress}%</p>
+                          <div className="w-full max-w-[200px] h-1.5 bg-white/30 rounded-full overflow-hidden mt-3">
+                            <div
+                              className="h-full bg-white rounded-full transition-all duration-200"
+                              style={{ width: `${uploadProgress}%` }}
+                            />
+                          </div>
+                          <p className="text-[13px] text-white/80 mt-2">Tap the X to cancel</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {uploadError && (
+                    <p className="text-[13px] text-red-600 font-medium" role="alert">{uploadError}</p>
+                  )}
+
+                  {hasMedia && !uploading && !uploadError && (
+                    <p className="text-[13px] text-[#594139] flex items-center gap-1.5">
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3} aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                      Uploaded{mediaFile?.name ? `: ${mediaFile.name}` : ''}
+                    </p>
+                  )}
+
+                  {/* URL fallback */}
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowUrlFallback(!showUrlFallback)}
+                      className={`h-9 text-[13px] text-[#8d7168] hover:text-[#261814] underline underline-offset-4 decoration-[#e1bfb5] rounded ${FOCUS_RING}`}
+                    >
+                      {showUrlFallback ? 'Hide URL input' : 'Or paste an image URL'}
+                    </button>
+                    {showUrlFallback && (
+                      <div className="flex gap-2 mt-1 max-w-sm">
+                        <label htmlFor="fallback-url" className="sr-only">Image URL</label>
+                        <input
+                          id="fallback-url"
+                          type="url"
+                          value={fallbackUrlInput}
+                          onChange={(e) => setFallbackUrlInput(e.target.value)}
+                          placeholder="https://example.com/photo.jpg"
+                          className={INPUT}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleApplyUrl}
+                          className={`h-11 px-4 rounded-xl bg-[#261814] hover:bg-black text-white text-sm font-semibold flex-shrink-0 transition-colors ${FOCUS_RING}`}
+                        >
+                          Apply
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
 
+                <Field label="Title" htmlFor="recipe-title" required>
+                  <input
+                    id="recipe-title"
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Mum's nasi lemak"
+                    aria-invalid={titleInvalid || undefined}
+                    aria-describedby={titleInvalid ? 'recipe-title-error' : undefined}
+                    className={`${INPUT} ${titleInvalid ? INVALID : ''}`}
+                  />
+                  {titleInvalid && (
+                    <p id="recipe-title-error" className={ERROR_TEXT}>Use a dish name, e.g. Nasi lemak.</p>
+                  )}
+                </Field>
+
+                <Field label="Caption" htmlFor="post-caption">
+                  <textarea
+                    id="post-caption"
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    maxLength={CAPTION_MAX}
+                    placeholder="Share the story behind this dish"
+                    rows={3}
+                    className={`${TEXTAREA} resize-none`}
+                  />
+                  <p className={`text-[13px] text-right ${caption.length > 250 ? 'text-[#594139] font-semibold' : 'text-[#8d7168]'}`}>
+                    {caption.length} / {CAPTION_MAX}
+                  </p>
+                </Field>
+              </>
+            )}
+
+            {/* ── STEP 2: Details ─────────────────────────────── */}
+            {currentStep === 1 && (
+              <>
+                <Field label="Cuisine" htmlFor="recipe-cuisine" required>
+                  <select
+                    id="recipe-cuisine"
+                    value={cuisine}
+                    onChange={(e) => setCuisine(e.target.value)}
+                    className={INPUT}
+                  >
+                    <option value="">Choose a cuisine</option>
+                    {CUISINES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  {cuisine === 'Other' && (
+                    <input
+                      id="recipe-custom-cuisine"
+                      type="text"
+                      value={customCuisine}
+                      onChange={(e) => setCustomCuisine(e.target.value)}
+                      placeholder="Type the cuisine (e.g. Nyonya, Peranakan)"
+                      aria-label="Custom cuisine"
+                      className={`${INPUT} mt-2`}
+                    />
+                  )}
+                </Field>
+
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Difficulty</label>
-                  <div className="flex gap-2">
+                  <span className="block text-sm font-semibold text-[#261814]" id="difficulty-label">Difficulty</span>
+                  <div className="flex w-fit p-1 rounded-full ring-1 ring-inset ring-[#e1bfb5]" role="group" aria-labelledby="difficulty-label">
                     {DIFFICULTY_OPTIONS.map((d) => (
                       <button
                         key={d}
                         id={`difficulty-${d.toLowerCase()}`}
                         type="button"
                         onClick={() => setDifficulty(d)}
-                        className={`flex-1 py-2.5 rounded-full text-sm font-semibold transition-all duration-200 ${
-                          difficulty === d
-                            ? 'bg-[#FF6B35] text-white shadow-sm scale-105'
-                            : 'bg-[#fff1ed] text-[#594139] hover:bg-[#ffe9e3]'
+                        aria-pressed={difficulty === d}
+                        className={`h-9 px-5 rounded-full text-sm font-semibold transition-colors ${FOCUS_RING} ${
+                          difficulty === d ? 'bg-[#261814] text-white' : 'text-[#594139] hover:bg-[#fff1ed]'
                         }`}
                       >
                         {d}
@@ -547,581 +919,277 @@ export default function PostRecipe() {
                     ))}
                   </div>
                 </div>
-              </div>
 
-              {/* Times + Servings */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Prep Time</label>
-                  <div className="relative">
-                    <input
-                      id="recipe-prep-time"
-                      type="number"
-                      value={prepTime}
-                      onChange={(e) => setPrepTime(e.target.value)}
-                      placeholder="15"
-                      min="0"
-                      className="input-field pr-12"
-                    />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-[#8d7168] font-medium">min</span>
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <Field label="Prep time" htmlFor="recipe-prep-time" helper="Minutes">
+                    <input id="recipe-prep-time" type="number" min="0" inputMode="numeric" value={prepTime}
+                      onChange={(e) => setPrepTime(e.target.value)} placeholder="15" className={INPUT} />
+                  </Field>
+                  <Field label="Cook time" htmlFor="recipe-cook-time" helper="Minutes">
+                    <input id="recipe-cook-time" type="number" min="0" inputMode="numeric" value={cookTime}
+                      onChange={(e) => setCookTime(e.target.value)} placeholder="30" className={INPUT} />
+                  </Field>
+                  <Field label="Servings" htmlFor="recipe-servings">
+                    <input id="recipe-servings" type="number" min="1" inputMode="numeric" value={servings}
+                      onChange={(e) => setServings(e.target.value)} className={INPUT} />
+                  </Field>
                 </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Cook Time</label>
-                  <div className="relative">
-                    <input
-                      id="recipe-cook-time"
-                      type="number"
-                      value={cookTime}
-                      onChange={(e) => setCookTime(e.target.value)}
-                      placeholder="30"
-                      min="0"
-                      className="input-field pr-12"
-                    />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-xs text-[#8d7168] font-medium">min</span>
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Servings</label>
-                  <input
-                    id="recipe-servings"
-                    type="number"
-                    value={servings}
-                    onChange={(e) => setServings(e.target.value)}
-                    min="1"
-                    className="input-field"
+
+                <Field label="Description" htmlFor="recipe-description">
+                  <textarea
+                    id="recipe-description"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="What makes this recipe special?"
+                    rows={3}
+                    className={`${TEXTAREA} resize-none`}
                   />
-                </div>
-              </div>
-            </div>
-          )}
+                </Field>
 
-          {/* ── STEP 1: Ingredients ───────────────────────────── */}
-          {currentStep === 1 && (
-            <div className="p-8 space-y-6 animate-slide-in">
-              <div className="flex items-center gap-3 mb-6">
-                <span className="text-2xl">🥗</span>
-                <div>
-                  <h2 className="text-xl font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>Ingredients</h2>
-                  <p className="text-sm text-[#8d7168]">List everything you'll need</p>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {ingredients.map((ing, idx) => (
-                  <div key={idx} className="flex items-center gap-3 group">
-                    <div className="w-7 h-7 rounded-full bg-[#ffe9e3] flex items-center justify-center text-xs font-bold text-[#FF6B35] flex-shrink-0">
-                      {idx + 1}
-                    </div>
+                <Field label="Tags" htmlFor="tag-input" helper="Press Enter or a comma to add a tag.">
+                  <div className="w-full min-h-11 px-3 py-1.5 rounded-xl border border-[#e1bfb5] bg-white flex flex-wrap items-center gap-2 focus-within:border-[#FF6B35] focus-within:ring-2 focus-within:ring-[#FF6B35]/30">
+                    {tags.map((tag) => (
+                      <span key={tag} className="inline-flex items-center gap-1 h-8 pl-3 pr-1 rounded-full bg-[#fff1ed] text-[13px] font-medium text-[#261814]">
+                        #{tag}
+                        <button
+                          id={`remove-tag-${tag}`}
+                          type="button"
+                          onClick={() => removeTag(tag)}
+                          aria-label={`Remove tag ${tag}`}
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[#8d7168] hover:text-[#261814] ${FOCUS_RING}`}
+                        >
+                          <XIcon className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
                     <input
-                      id={`ingredient-${idx}`}
+                      id="tag-input"
                       type="text"
-                      value={ing}
-                      onChange={(e) => updateIngredient(idx, e.target.value)}
-                      placeholder={`e.g. ${idx === 0 ? '2 cups coconut milk' : idx === 1 ? '1 cup jasmine rice' : 'Ingredient ' + (idx + 1)}`}
-                      className="input-field flex-1"
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={handleTagKeyDown}
+                      onBlur={() => tagInput.trim() && addTag(tagInput)}
+                      placeholder={tags.length === 0 ? 'e.g. spicy' : ''}
+                      className="flex-1 min-w-[100px] h-8 bg-transparent outline-none text-[15px] text-[#261814] placeholder:text-[#8d7168]"
                     />
-                    {ingredients.length > 1 && (
-                      <button
-                        id={`remove-ingredient-${idx}`}
-                        type="button"
-                        onClick={() => removeIngredient(idx)}
-                        className="w-8 h-8 rounded-full bg-[#fde3db] hover:bg-red-100 text-[#8d7168] hover:text-red-500 flex items-center justify-center transition-all duration-200 opacity-0 group-hover:opacity-100 flex-shrink-0"
-                      >
-                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                      </button>
-                    )}
                   </div>
-                ))}
-              </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {SUGGESTED_TAGS.filter((t) => !tags.includes(t)).slice(0, 6).map((tag) => (
+                      <button
+                        key={tag}
+                        id={`suggested-tag-${tag}`}
+                        type="button"
+                        onClick={() => addTag(tag)}
+                        className={`h-8 px-3 rounded-full ring-1 ring-inset ring-[#e1bfb5] text-[13px] text-[#594139] hover:bg-[#fff1ed] transition-colors ${FOCUS_RING}`}
+                      >
+                        #{tag}
+                      </button>
+                    ))}
+                  </div>
+                </Field>
+              </>
+            )}
 
-              <button
-                id="add-ingredient-btn"
-                type="button"
-                onClick={addIngredient}
-                className="flex items-center gap-2 text-sm font-semibold text-[#FF6B35] hover:text-[#e55928] transition-colors duration-200 mt-2"
-              >
-                <div className="w-7 h-7 rounded-full border-2 border-dashed border-[#FF6B35] flex items-center justify-center">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                  </svg>
+            {/* ── STEP 3: Ingredients ─────────────────────────── */}
+            {currentStep === 2 && (
+              <>
+                <div className={`hidden sm:grid ${ING_GRID} text-[13px] text-[#8d7168]`} aria-hidden="true">
+                  <span>Name</span>
+                  <span className="text-right pr-3">Amount</span>
+                  <span>Unit</span>
+                  <span />
                 </div>
-                Add Ingredient
-              </button>
+                <ul className="space-y-3 !mt-2">
+                  {ingredientRows.map((row, idx) => (
+                    <li key={row.id} className="relative">
+                      <div className={`grid ${ING_GRID}`}>
+                        <label htmlFor={`ingredient-name-${row.id}`} className="sr-only">Ingredient {idx + 1} name</label>
+                        <input
+                          id={`ingredient-name-${row.id}`}
+                          ref={(el) => {
+                            if (el) ingredientInputsRef.current[row.id] = el
+                            else delete ingredientInputsRef.current[row.id]
+                          }}
+                          type="text"
+                          value={row.name}
+                          onChange={(e) => updateIngredientRow(row.id, { name: e.target.value })}
+                          onKeyDown={(e) => handleIngredientEnter(e, idx)}
+                          placeholder="e.g. Coconut milk"
+                          aria-invalid={badIngredientIds.has(row.id) || undefined}
+                          aria-describedby={badIngredientIds.has(row.id) ? `ingredient-error-${row.id}` : undefined}
+                          className={`${ING_INPUT} col-span-3 sm:col-span-1 ${badIngredientIds.has(row.id) ? INVALID : ''}`}
+                        />
+                        <label htmlFor={`ingredient-amount-${row.id}`} className="sr-only">Ingredient {idx + 1} amount</label>
+                        <input
+                          id={`ingredient-amount-${row.id}`}
+                          type="number"
+                          min="0"
+                          step="0.25"
+                          inputMode="decimal"
+                          value={row.amount}
+                          onChange={(e) => updateIngredientRow(row.id, { amount: e.target.value })}
+                          placeholder="Amount"
+                          className={`${ING_INPUT} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+                        />
+                        <label htmlFor={`ingredient-unit-${row.id}`} className="sr-only">Ingredient {idx + 1} unit</label>
+                        <select
+                          id={`ingredient-unit-${row.id}`}
+                          value={row.unit}
+                          onChange={(e) => updateIngredientRow(row.id, { unit: e.target.value })}
+                          className={ING_INPUT}
+                        >
+                          <option value="">No unit</option>
+                          {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => removeIngredientRow(row.id)}
+                          aria-label={`Remove ingredient ${idx + 1}`}
+                          className={`w-10 h-10 rounded-full flex items-center justify-center text-[#8d7168] hover:text-[#261814] hover:bg-[#fff1ed] transition-colors ${FOCUS_RING}`}
+                        >
+                          <XIcon />
+                        </button>
+                      </div>
+                      {badIngredientIds.has(row.id) ? (
+                        <p id={`ingredient-error-${row.id}`} className={`${ERROR_TEXT} mt-1.5`}>Add the ingredient name, e.g. Egg.</p>
+                      ) : startsWithNumber(row.name) && (
+                        <p className="text-[13px] text-[#8d7168] mt-1.5">Put the amount in the Amount box</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <button id="add-ingredient-btn" type="button" onClick={addIngredientRow} className={TEXT_BTN}>
+                  <PlusIcon />
+                  Add ingredient
+                </button>
+              </>
+            )}
 
-              {/* Progress indicator */}
-              <div className="bg-[#fff1ed] rounded-2xl p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#FF6B35]/10 flex items-center justify-center">
-                  <span className="text-lg font-bold text-[#FF6B35]">{ingredients.filter(i => i.trim()).length}</span>
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-[#261814]">ingredients added</p>
-                  <p className="text-xs text-[#8d7168]">Aim for 3+ for best results</p>
-                </div>
-              </div>
+            {/* ── STEP 4: Steps ───────────────────────────────── */}
+            {currentStep === 3 && (
+              <>
+                <ol className="space-y-4">
+                  {stepRows.map((row, idx) => (
+                    <li key={row.id} className="flex gap-3">
+                      <span className="w-7 pt-2.5 text-lg font-extrabold text-[#E0531F] tabular-nums flex-shrink-0" style={{ fontFamily: 'Plus Jakarta Sans' }} aria-hidden="true">
+                        {idx + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <label htmlFor={`cooking-step-${row.id}`} className="sr-only">Step {idx + 1}</label>
+                        <textarea
+                          id={`cooking-step-${row.id}`}
+                          ref={autoGrow}
+                          value={row.text}
+                          onChange={(e) => {
+                            updateStepRow(row.id, e.target.value)
+                            autoGrow(e.target)
+                          }}
+                          placeholder={idx === 0 ? 'e.g. Wash the rice and soak it for 30 minutes.' : `Step ${idx + 1}`}
+                          rows={2}
+                          aria-invalid={badStepIds.has(row.id) || undefined}
+                          aria-describedby={badStepIds.has(row.id) ? `cooking-step-error-${row.id}` : undefined}
+                          className={`${TEXTAREA} resize-none overflow-hidden ${badStepIds.has(row.id) ? INVALID : ''}`}
+                        />
+                        {badStepIds.has(row.id) && (
+                          <p id={`cooking-step-error-${row.id}`} className={`${ERROR_TEXT} mt-1.5`}>Describe this step in a few words.</p>
+                        )}
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-center gap-0.5 pt-1">
+                        <button type="button" onClick={() => moveStepRow(idx, -1)} disabled={idx === 0}
+                          aria-label={`Move step ${idx + 1} up`} className={ICON_BTN}>
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+                          </svg>
+                        </button>
+                        <button type="button" onClick={() => moveStepRow(idx, 1)} disabled={idx === stepRows.length - 1}
+                          aria-label={`Move step ${idx + 1} down`} className={ICON_BTN}>
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                          </svg>
+                        </button>
+                        <button type="button" onClick={() => removeStepRow(row.id)}
+                          aria-label={`Remove step ${idx + 1}`} className={ICON_BTN}>
+                          <XIcon />
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <button id="add-step-btn" type="button" onClick={addStepRow} className={TEXT_BTN}>
+                  <PlusIcon />
+                  Add step
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* ── Error ─────────────────────────────────────────── */}
+          {error && (
+            <div className="mt-6 bg-red-50 border border-red-200 rounded-xl px-4 py-3" role="alert">
+              <p className="text-sm text-red-700">{error}</p>
             </div>
           )}
 
-          {/* ── STEP 2: Cooking Steps ─────────────────────────── */}
-          {currentStep === 2 && (
-            <div className="p-8 space-y-6 animate-slide-in">
-              <div className="flex items-center gap-3 mb-6">
-                <span className="text-2xl">👨‍🍳</span>
-                <div>
-                  <h2 className="text-xl font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>Cooking Steps</h2>
-                  <p className="text-sm text-[#8d7168]">Walk others through your process</p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                {cookingSteps.map((step, idx) => (
-                  <div key={idx} className="flex gap-3 group">
-                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-gradient-to-br from-[#FF6B35] to-[#ff9a72] flex items-center justify-center text-white text-sm font-bold shadow-sm mt-2">
-                      {idx + 1}
-                    </div>
-                    <div className="flex-1 relative">
-                      <textarea
-                        id={`cooking-step-${idx}`}
-                        value={step}
-                        onChange={(e) => updateStep(idx, e.target.value)}
-                        placeholder={
-                          idx === 0
-                            ? 'e.g. Wash the rice and soak for 30 minutes...'
-                            : idx === 1
-                            ? 'e.g. Bring coconut milk to a gentle simmer...'
-                            : `Step ${idx + 1}...`
-                        }
-                        rows={2}
-                        className="input-field resize-none w-full"
-                      />
-                      {cookingSteps.length > 1 && (
-                        <button
-                          id={`remove-step-${idx}`}
-                          type="button"
-                          onClick={() => removeStep(idx)}
-                          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#fde3db] hover:bg-red-100 text-[#8d7168] hover:text-red-500 flex items-center justify-center transition-all duration-200 opacity-0 group-hover:opacity-100"
-                        >
-                          <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                id="add-step-btn"
-                type="button"
-                onClick={addStep}
-                className="flex items-center gap-2 text-sm font-semibold text-[#FF6B35] hover:text-[#e55928] transition-colors duration-200"
-              >
-                <div className="w-7 h-7 rounded-full border-2 border-dashed border-[#FF6B35] flex items-center justify-center">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                  </svg>
-                </div>
-                Add Step
-              </button>
-            </div>
+          {!token && (
+            <p className="mt-6 text-sm text-[#594139]">
+              You need to{' '}
+              <Link to="/login" className={`font-semibold text-[#261814] underline underline-offset-4 decoration-[#e1bfb5] hover:text-[#FF6B35] rounded ${FOCUS_RING}`}>
+                log in
+              </Link>
+              {' '}to post a recipe.
+            </p>
           )}
 
-          {/* ── STEP 3: Post & Share ──────────────────────────── */}
-          {currentStep === 3 && (
-            <div className="p-8 space-y-6 animate-slide-in">
-              <div className="flex items-center gap-3 mb-6">
-                <span className="text-2xl">🚀</span>
-                <div>
-                  <h2 className="text-xl font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>Post & Share</h2>
-                  <p className="text-sm text-[#8d7168]">Add a photo and caption to share with the community</p>
-                </div>
-              </div>
+          {/* ── Footer ────────────────────────────────────────── */}
+          <div className="mt-8 pt-6 border-t border-[#f7ddd5] flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-3">
+            {currentStep > 0 ? (
+              <button
+                id="step-back-btn"
+                type="button"
+                onClick={() => setCurrentStep((s) => Math.max(0, s - 1))}
+                disabled={isSubmitting}
+                className={`h-11 px-4 rounded-full text-sm font-semibold text-[#594139] hover:text-[#261814] hover:bg-[#fff1ed] transition-colors w-full sm:w-auto ${FOCUS_RING}`}
+              >
+                Back
+              </button>
+            ) : <span className="hidden sm:block" />}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
-                {/* Left: Form */}
-                <div className="space-y-5">
-                  {/* Media Upload Container */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">
-                        Cover Photo or Video <span className="text-red-500">*</span>
-                      </label>
-                      <span className="text-xs text-red-500 font-medium">Required</span>
-                    </div>
-
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*,video/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0]
-                        if (file) processFile(file)
-                      }}
-                    />
-
-                    {!mediaPreview ? (
-                      /* Empty State */
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        aria-label="Upload photo or video"
-                        onClick={() => fileInputRef.current?.click()}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault()
-                            fileInputRef.current?.click()
-                          }
-                        }}
-                        onDragOver={(e) => {
-                          e.preventDefault()
-                          setIsDragging(true)
-                        }}
-                        onDragLeave={(e) => {
-                          e.preventDefault()
-                          setIsDragging(false)
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault()
-                          setIsDragging(false)
-                          const file = e.dataTransfer.files?.[0]
-                          if (file) processFile(file)
-                        }}
-                        className={`relative w-full aspect-[4/5] max-h-[420px] rounded-2xl border-2 border-dashed flex flex-col items-center justify-center p-6 text-center cursor-pointer transition-colors ${
-                          isDragging
-                            ? 'border-[#FF6B35] bg-[#fff1ed]'
-                            : 'border-[#e1bfb5] hover:border-[#FF6B35] bg-[#fffcfb]'
-                        }`}
-                      >
-                        <div className="w-14 h-14 rounded-full bg-[#ffe9e3] text-[#FF6B35] flex items-center justify-center mb-3 text-2xl shadow-sm">
-                          <svg className="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
-                          </svg>
-                        </div>
-                        <p className="text-sm font-semibold text-[#261814]">Add a photo or video</p>
-                        <p className="text-xs text-[#8d7168] mt-1.5 max-w-[220px]">
-                          JPG, PNG or MP4. Photo max 10MB, video max 50MB
-                        </p>
-                      </div>
-                    ) : (
-                      /* Filled State */
-                      <div className="relative w-full aspect-[4/5] max-h-[420px] rounded-2xl bg-neutral-100 overflow-hidden border border-gray-200 flex items-center justify-center group">
-                        {mediaType === 'video' ? (
-                          <video
-                            src={mediaPreview}
-                            controls
-                            muted
-                            playsInline
-                            preload="metadata"
-                            className="w-full h-full object-contain"
-                          />
-                        ) : (
-                          <img
-                            src={mediaPreview}
-                            alt="Media Preview"
-                            className="w-full h-full object-contain"
-                          />
-                        )}
-
-                        {/* Remove (X) button */}
-                        <button
-                          type="button"
-                          onClick={handleRemoveMedia}
-                          aria-label="Remove media"
-                          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-colors shadow-md z-30 focus:outline-none focus:ring-2 focus:ring-[#FF6B35]"
-                        >
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                          </svg>
-                        </button>
-
-                        {/* Replace button (bottom) */}
-                        {!uploading && (
-                          <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            aria-label="Replace media"
-                            className="absolute bottom-3 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-xs font-medium backdrop-blur-sm transition-colors shadow-md z-10 focus:outline-none focus:ring-2 focus:ring-[#FF6B35]"
-                          >
-                            Replace
-                          </button>
-                        )}
-
-                        {/* Upload progress overlay */}
-                        {uploading && (
-                          <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-white z-20">
-                            <p className="text-sm font-semibold tracking-wide">
-                              Uploading... {uploadProgress}%
-                            </p>
-                            <div className="w-full max-w-[200px] h-2 bg-white/30 rounded-full overflow-hidden mt-3 shadow-inner">
-                              <div
-                                className="h-full bg-[#FF6B35] rounded-full transition-all duration-200"
-                                style={{ width: `${uploadProgress}%` }}
-                              />
-                            </div>
-                            <p className="text-xs text-white/70 mt-2">Click X above to cancel</p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Pre-upload validation error or backend upload error */}
-                    {uploadError && (
-                      <p className="text-xs text-red-500 mt-1.5 font-medium">{uploadError}</p>
-                    )}
-
-                    {/* Upload success indicator */}
-                    {(coverUrl || videoUrl) && !uploading && !uploadError && (
-                      <p className="text-xs text-emerald-600 mt-1.5 flex items-center gap-1 font-medium">
-                        <span>✓</span> Uploaded {mediaFile?.name ? `: ${mediaFile.name}` : ''}
-                      </p>
-                    )}
-
-                    {/* Collapsed URL fallback */}
-                    <div className="pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setShowUrlFallback(!showUrlFallback)}
-                        className="text-xs text-[#8d7168] hover:text-[#FF6B35] underline underline-offset-2 transition-colors"
-                      >
-                        {showUrlFallback ? 'Hide URL input' : 'Or paste an image URL'}
-                      </button>
-                      {showUrlFallback && (
-                        <div className="flex gap-2 mt-2">
-                          <input
-                            type="url"
-                            value={fallbackUrlInput}
-                            onChange={(e) => setFallbackUrlInput(e.target.value)}
-                            placeholder="https://example.com/photo.jpg"
-                            className="input-field text-xs py-1.5 flex-1"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleApplyUrl}
-                            className="px-3 py-1.5 bg-[#594139] hover:bg-[#261814] text-white text-xs font-semibold rounded-xl transition-colors"
-                          >
-                            Apply
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Caption */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Caption</label>
-                    <textarea
-                      id="post-caption"
-                      value={caption}
-                      onChange={(e) => setCaption(e.target.value)}
-                      placeholder="Share the story behind this dish..."
-                      rows={4}
-                      className="input-field resize-none"
-                    />
-                    <p className={`text-xs text-right ${caption.length > 200 ? 'text-[#FF6B35]' : 'text-[#8d7168]'}`}>
-                      {caption.length} / 280
-                    </p>
-                  </div>
-
-                  {/* Tags */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Tags</label>
-                    <div className="input-field flex flex-wrap gap-2 min-h-[44px] items-center">
-                      {tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="flex items-center gap-1 bg-[#FF6B35] text-white text-xs font-medium px-3 py-1 rounded-full"
-                        >
-                          #{tag}
-                          <button
-                            id={`remove-tag-${tag}`}
-                            type="button"
-                            onClick={() => removeTag(tag)}
-                            className="hover:opacity-70 transition-opacity"
-                          >
-                            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                          </button>
-                        </span>
-                      ))}
-                      <input
-                        id="tag-input"
-                        type="text"
-                        value={tagInput}
-                        onChange={(e) => setTagInput(e.target.value)}
-                        onKeyDown={handleTagKeyDown}
-                        onBlur={() => tagInput.trim() && addTag(tagInput)}
-                        placeholder={tags.length === 0 ? 'Add tags...' : ''}
-                        className="outline-none text-sm flex-1 min-w-[80px] bg-transparent"
-                      />
-                    </div>
-                    {/* Suggested tags */}
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {SUGGESTED_TAGS.filter((t) => !tags.includes(t)).slice(0, 6).map((tag) => (
-                        <button
-                          key={tag}
-                          id={`suggested-tag-${tag}`}
-                          type="button"
-                          onClick={() => addTag(tag)}
-                          className="text-xs px-2.5 py-1 rounded-full border border-[#e1bfb5] text-[#594139] hover:border-[#FF6B35] hover:text-[#FF6B35] transition-all duration-200"
-                        >
-                          #{tag}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right: Preview card */}
-                <div className="space-y-3">
-                  <p className="text-xs font-semibold text-[#594139] uppercase tracking-wide">Preview</p>
-                  <div className="w-full max-w-[22rem] mx-auto md:mx-0">
-                    <PostCard post={mockPost} onClick={() => {}} />
-
-                    {/* Summary stats */}
-                    <div className="grid grid-cols-3 gap-2 mt-3">
-                      {[
-                        { label: 'Ingredients', value: ingredients.filter(i => i.trim()).length },
-                        { label: 'Steps', value: cookingSteps.filter(s => s.trim()).length },
-                        { label: 'Tags', value: tags.length },
-                      ].map((stat) => (
-                        <div key={stat.label} className="bg-[#fff1ed] rounded-xl p-2.5 text-center">
-                          <p className="text-lg font-bold text-[#FF6B35]">{stat.value}</p>
-                          <p className="text-xs text-[#8d7168]">{stat.label}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Error */}
-              {error && (
-                <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex items-center gap-3">
-                  <svg className="w-5 h-5 text-red-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
-                  </svg>
-                  <p className="text-sm text-red-700">{error}</p>
-                </div>
+            <div className="flex flex-col items-stretch sm:items-end gap-2 w-full sm:w-auto">
+              <button
+                id={isLastStep ? 'submit-post-btn' : 'step-next-btn'}
+                type="button"
+                onClick={goNext}
+                disabled={nextDisabled}
+                className={`h-11 px-7 rounded-full bg-[#261814] text-white text-sm font-semibold hover:bg-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#261814] w-full sm:w-auto ${FOCUS_RING}`}
+              >
+                {isSubmitting ? 'Posting...' : isLastStep ? 'Post recipe' : 'Next'}
+              </button>
+              {!canProceed() && !isSubmitting && (
+                <p className="text-[13px] text-[#8d7168] text-center sm:text-right">
+                  {blockedMessage}
+                </p>
               )}
             </div>
-          )}
-
-          {/* ── Navigation footer ─────────────────────────────── */}
-          <div className="px-8 py-5 bg-[#fff8f6] border-t border-[#f7ddd5] flex items-center justify-between">
-            <button
-              id="step-back-btn"
-              type="button"
-              onClick={() => setCurrentStep((s) => Math.max(0, s - 1))}
-              disabled={currentStep === 0}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold transition-all duration-200 ${
-                currentStep === 0
-                  ? 'text-[#c4a39a] cursor-not-allowed'
-                  : 'text-[#594139] hover:bg-[#ffe9e3] hover:text-[#FF6B35]'
-              }`}
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-              </svg>
-              Back
-            </button>
-
-            {/* Step indicator */}
-            <div className="flex gap-1.5">
-              {STEPS.map((_, idx) => (
-                <div
-                  key={idx}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${
-                    idx === currentStep ? 'w-6 bg-[#FF6B35]' : idx < currentStep ? 'w-1.5 bg-[#FF6B35]/40' : 'w-1.5 bg-[#e1bfb5]'
-                  }`}
-                />
-              ))}
-            </div>
-
-            {currentStep < STEPS.length - 1 ? (
-              <button
-                id="step-next-btn"
-                type="button"
-                onClick={() => setCurrentStep((s) => s + 1)}
-                disabled={!canProceed()}
-                className={`flex items-center gap-2 px-6 py-2.5 rounded-full text-sm font-semibold transition-all duration-200 ${
-                  canProceed()
-                    ? 'bg-[#FF6B35] text-white hover:bg-[#e55928] shadow-sm hover:shadow-md active:scale-95'
-                    : 'bg-[#fde3db] text-[#c4a39a] cursor-not-allowed'
-                }`}
-              >
-                Next
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-            ) : (
-              <div className="flex items-center gap-3">
-                {!coverUrl && !videoUrl && !uploading && !isSubmitting && (
-                  <span className="text-xs text-red-500 font-medium">
-                    Add a photo or video to continue
-                  </span>
-                )}
-                <button
-                  id="submit-post-btn"
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={isSubmitting || !token || uploading || (!coverUrl && !videoUrl)}
-                  title={!coverUrl && !videoUrl && !uploading && !isSubmitting ? 'Add a photo or video to continue' : undefined}
-                  className={`flex items-center gap-2 px-7 py-2.5 rounded-full text-sm font-bold transition-all duration-200 ${
-                    isSubmitting || !token || uploading || (!coverUrl && !videoUrl)
-                      ? 'bg-[#fde3db] text-[#c4a39a] cursor-not-allowed'
-                      : 'bg-gradient-to-r from-[#FF6B35] to-[#ff9a72] text-white shadow-md hover:shadow-lg active:scale-95 hover:from-[#e55928] hover:to-[#FF6B35]'
-                  }`}
-                >
-                  {isSubmitting ? (
-                    <>
-                      <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                      </svg>
-                      Posting...
-                    </>
-                  ) : uploading ? (
-                    <>
-                      <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                      </svg>
-                      Uploading... {uploadProgress}%
-                    </>
-                  ) : (
-                    <>
-                      Post Recipe
-                      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.269 20.876L5.999 12zm0 0h7.5" />
-                      </svg>
-                    </>
-                  )}
-                </button>
-              </div>
-            )}
           </div>
         </div>
 
-        {/* Login prompt if no token */}
-        {!token && (
-          <div className="mt-4 bg-amber-50 border border-amber-200 rounded-2xl px-5 py-4 flex items-center gap-3">
-            <svg className="w-5 h-5 text-amber-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
-            </svg>
-            <p className="text-sm text-amber-800">
-              You need to{' '}
-              <a href="/login" className="font-semibold text-[#FF6B35] hover:underline">log in</a>
-              {' '}to post a recipe.
-            </p>
-          </div>
-        )}
+        {/* ── Live preview ─────────────────────────────────────── */}
+        <aside className="hidden lg:block w-80 flex-shrink-0 lg:sticky lg:top-6">
+          {preview}
+        </aside>
+        {currentStep === 0 && <div className="lg:hidden mt-8">{preview}</div>}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingLeave)}
+        title="Discard this recipe?"
+        message="Your changes will be lost."
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        danger
+        onConfirm={discardAndLeave}
+        onCancel={keepEditing}
+      />
     </div>
   )
 }
