@@ -121,7 +121,7 @@ export default function Sidebar() {
                 />
               ) : (
                 <div className="w-8 h-8 rounded-full bg-[#FF6B35]/20 flex items-center justify-center text-[#FF6B35] font-bold text-sm flex-shrink-0">
-                  {user.username?.[0]?.toUpperCase()}
+                  {user.username?.slice(0, 2).toUpperCase()}
                 </div>
               )}
               <div className="min-w-0 hidden lg:block">
