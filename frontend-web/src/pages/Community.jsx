@@ -1,14 +1,14 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import PostCard, { getInitials, avatarColor, timeAgo } from '../components/PostCard'
+import ConfirmDialog from '../components/ConfirmDialog'
 import { getCommunityFeed, updateRecipePost, deleteRecipePost, getPostById, getPersonalizedPostFeed } from '../api/posts'
 import { 
   getComments, 
   createComment, 
   toggleSaveRecipe, 
   isRecipeSaved, 
-  getSimilarRecipes, 
   getUserProfile, 
   followUser, 
   unfollowUser,
@@ -68,7 +68,66 @@ function SkeletonCard({ tall }) {
 
 // ── Post detail modal ─────────────────────────────────────────────────────────
 
-function PostModal({ post, onClose, onPostUpdated }) {
+const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+const PILL_OUTLINE = 'bg-white text-[#261814] ring-1 ring-inset ring-[#e1bfb5] hover:bg-gray-50'
+const PREVIEW_INGREDIENTS = 6
+
+// Video sound choice, shared by all posts. Default (nothing saved): sound on.
+const VIDEO_MUTED_KEY = 'recilink_video_muted'
+
+function readVideoMuted() {
+  try {
+    return localStorage.getItem(VIDEO_MUTED_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function saveVideoMuted(muted) {
+  try {
+    localStorage.setItem(VIDEO_MUTED_KEY, String(muted))
+  } catch {
+    // Storage blocked: the choice just isn't remembered
+  }
+}
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+const capitalise = (text) => {
+  const s = String(text || '')
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+function PlateIcon({ className }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 48 48" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <circle cx="24" cy="26" r="14" />
+      <circle cx="24" cy="26" r="8" />
+      <path strokeLinecap="round" d="M6 8v10M10 8v10M8 18v22M42 8c-3 2-4 6-4 10h4v22" />
+    </svg>
+  )
+}
+
+function Avatar({ username, src, size }) {
+  if (src) {
+    return <img src={src} alt="" className={`${size} rounded-full object-cover flex-shrink-0`} />
+  }
+  return (
+    <span className={`${size} rounded-full bg-gradient-to-br ${avatarColor(username)} flex items-center justify-center text-white font-bold flex-shrink-0`}>
+      {getInitials(username)}
+    </span>
+  )
+}
+
+function Fact({ label, value }) {
+  return (
+    <div className="px-4 first:pl-0 last:pr-0">
+      <p className="text-xs text-[#8d7168]">{label}</p>
+      <p className="text-base font-semibold text-[#261814] whitespace-nowrap">{value}</p>
+    </div>
+  )
+}
+
+function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
   const navigate = useNavigate()
   const { user, token } = useAuth()
   const photo = post.cover_photo_url || post.recipe?.image_url
@@ -89,33 +148,39 @@ function PostModal({ post, onClose, onPostUpdated }) {
   const [servings, setServings] = useState(recipe?.servings || 4)
   const [ingredients, setIngredients] = useState(recipe?.ingredients?.join(', ') || '')
   const [steps, setSteps] = useState(recipe?.steps?.join('\n') || '')
-  
+
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState(null)
 
   // Social / Interactive States
   const [isSaved, setIsSaved] = useState(false)
-  const [isLiked, setIsLiked] = useState(post.is_liked || false)
-  const [likesCount, setLikesCount] = useState(post.likes_count || 0)
+  const [savesCount, setSavesCount] = useState(recipe?.saves_count || 0)
+  // Likes come straight from the post prop. The page updates the post after
+  // any like (popup or feed card), so there is no copy to keep in sync.
+  const isLiked = Boolean(post.is_liked)
+  const likesCount = post.likes_count || 0
   const [profile, setProfile] = useState(null)
   const [isFollowing, setIsFollowing] = useState(false)
   const [comments, setComments] = useState([])
   const [newComment, setNewComment] = useState('')
-  const [similar, setSimilar] = useState([])
-  const [activeTab, setActiveTab] = useState('ingredients') // 'ingredients' or 'steps'
 
-  useEffect(() => {
-    setIsLiked(post.is_liked || false)
-    setLikesCount(post.likes_count || 0)
-  }, [post.id, post.is_liked, post.likes_count])
+  // Layout states
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [captionExpanded, setCaptionExpanded] = useState(false)
+  const [captionClamped, setCaptionClamped] = useState(false)
+  const menuRef = useRef(null)
+
+  // Video: autoplay with sound (Instagram / TikTok style)
+  const videoRef = useRef(null)
+  const autoMutingRef = useRef(false) // true while WE mute it (browser blocked sound)
+  const [soundBlocked, setSoundBlocked] = useState(false)
 
   const handleLikeToggle = async () => {
     if (!token) return navigate('/login')
     try {
       const res = await toggleLikePost(post.id)
-      setIsLiked(res.data.liked)
-      setLikesCount(res.data.likes_count)
       onPostUpdated({ ...post, is_liked: res.data.liked, likes_count: res.data.likes_count })
     } catch (err) {
       console.error("Error toggling like:", err)
@@ -136,11 +201,6 @@ function PostModal({ post, onClose, onPostUpdated }) {
       getComments(recipe.id)
         .then(res => setComments(res.data))
         .catch(err => console.error("Error fetching comments:", err))
-
-      // Fetch similar recipes
-      getSimilarRecipes(recipe.id, 4)
-        .then(res => setSimilar(res.data))
-        .catch(err => console.error("Error fetching similar recipes:", err))
     }
   }, [recipe?.id, token])
 
@@ -156,17 +216,98 @@ function PostModal({ post, onClose, onPostUpdated }) {
     }
   }, [post.posted_by?.id, token])
 
+  // Autoplay the video once it mounts. Sound on unless the user muted last
+  // time. If the browser blocks sound, play muted and offer "Tap for sound".
+  // If even that fails, the poster and controls stay. Reduced motion: no
+  // autoplay. Cleanup pauses, so nothing plays on after close or an arrow.
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.muted = readVideoMuted()
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    let cancelled = false
+    video.play().catch(() => {
+      if (cancelled || video.muted) return
+      autoMutingRef.current = true
+      video.muted = true
+      video.play()
+        .then(() => { if (!cancelled) setSoundBlocked(true) })
+        .catch(() => {})
+    })
+
+    return () => {
+      cancelled = true
+      video.pause()
+    }
+  }, [])
+
+  // Remember the user's own mute / unmute (not our automatic mute)
+  const handleVolumeChange = (e) => {
+    if (autoMutingRef.current) {
+      autoMutingRef.current = false
+      return
+    }
+    saveVideoMuted(e.currentTarget.muted)
+    if (!e.currentTarget.muted) setSoundBlocked(false)
+  }
+
+  const handleTapForSound = () => {
+    const video = videoRef.current
+    if (!video) return
+    video.muted = false
+    saveVideoMuted(false)
+    setSoundBlocked(false)
+    if (video.paused) video.play().catch(() => {})
+  }
+
+  // Close the owner menu on a click outside it
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [menuOpen])
+
+  // Caption: only offer "more" when the 4-line clamp actually cuts text
+  const measureCaption = (el) => {
+    if (!el || captionExpanded) return
+    const clamped = el.scrollHeight > el.clientHeight + 1
+    if (clamped !== captionClamped) setCaptionClamped(clamped)
+  }
+
   // Close on backdrop click
   const handleBackdrop = (e) => {
     if (e.target === e.currentTarget && !isSaving && !isDeleting) onClose()
   }
 
-  // Close on Escape
+  // Escape closes (the confirm dialog and the menu handle their own Escape).
+  // ArrowLeft / ArrowRight move between posts on desktop, but not while
+  // typing, editing, in the menu or dialog, or on the video controls.
   useEffect(() => {
-    const handler = (e) => { if (e.key === 'Escape') onClose() }
+    const handler = (e) => {
+      if (confirmDelete) return
+      if (e.key === 'Escape') {
+        if (menuOpen) { setMenuOpen(false); return }
+        onClose()
+        return
+      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+      if (isEditing || menuOpen || e.altKey || e.ctrlKey || e.metaKey) return
+      const t = e.target
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'VIDEO'].includes(t.tagName))) return
+      if (!window.matchMedia('(min-width: 768px)').matches) return
+      const go = e.key === 'ArrowLeft' ? onPrev : onNext
+      if (go) {
+        e.preventDefault()
+        go()
+      }
+    }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onClose])
+  }, [onClose, onPrev, onNext, confirmDelete, menuOpen, isEditing])
 
   const handleUpdate = async (e) => {
     e.preventDefault()
@@ -185,7 +326,7 @@ function PostModal({ post, onClose, onPostUpdated }) {
         ingredients: ingredients.split(',').map(i => i.trim()).filter(Boolean),
         steps: steps.split('\n').map(s => s.trim()).filter(Boolean)
       }
-      
+
       const updatedPost = await updateRecipePost(post.id, payload, token)
       onPostUpdated(updatedPost)
       setIsEditing(false)
@@ -197,13 +338,12 @@ function PostModal({ post, onClose, onPostUpdated }) {
   }
 
   const handleDelete = async () => {
-    if (!window.confirm('Are you sure you want to delete this recipe post? This will delete the recipe from both the social feed and the recommendation engine.')) return
+    setConfirmDelete(false)
     setIsDeleting(true)
     setError(null)
     try {
       await deleteRecipePost(post.id, token)
-      onPostUpdated(null, post.id) // Remove from state
-      onClose()
+      onPostUpdated(null, post.id) // Removes it and closes the popup (once)
     } catch (err) {
       setError(err.message)
       setIsDeleting(false)
@@ -215,6 +355,7 @@ function PostModal({ post, onClose, onPostUpdated }) {
     try {
       const res = await toggleSaveRecipe(recipe.id)
       setIsSaved(res.data.saved)
+      if (typeof res.data.saves_count === 'number') setSavesCount(res.data.saves_count)
     } catch (err) {
       console.error("Error toggling save:", err)
     }
@@ -250,460 +391,490 @@ function PostModal({ post, onClose, onPostUpdated }) {
     }
   }
 
+  const profileLink = (userId, username) => {
+    const isOwn = (user?.id && Number(user.id) === Number(userId)) ||
+                  (user?.username && username && user.username === username)
+    return isOwn ? '/profile' : `/users/${userId}`
+  }
+
+  // "View full recipe": leaving the feed unmounts the popup. Browser Back
+  // returns to /community?post=:id, so the popup shows again.
+  const openFullRecipe = () => navigate(`/recipes/${recipe.id}`)
+
+  const totalTime = (recipe?.prep_time || 0) + (recipe?.cook_time || 0)
+  const kicker = [recipe?.cuisine, recipe?.difficulty].filter(Boolean).join(' · ')
+  const facts = [
+    recipe?.prep_time > 0 && { label: 'Prep', value: `${recipe.prep_time} min` },
+    recipe?.cook_time > 0 && { label: 'Cook', value: `${recipe.cook_time} min` },
+    totalTime > 0 && { label: 'Total', value: `${totalTime} min` },
+  ].filter(Boolean)
+  const ingredientList = recipe?.ingredients || []
+  const stepCount = recipe?.steps?.length || 0
+  const preview = ingredientList.slice(0, PREVIEW_INGREDIENTS).map(capitalise).join(' · ')
+  const moreCount = ingredientList.length - PREVIEW_INGREDIENTS
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm overflow-y-auto animate-fade-in"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm animate-fade-in md:flex md:items-center md:justify-center md:py-4 md:px-20"
       onClick={handleBackdrop}
     >
-      <div className="bg-white rounded-3xl w-full max-w-[min(95vw,64rem)] max-h-[90vh] overflow-y-auto shadow-2xl my-auto animate-slide-up relative flex flex-col">
-        {/* Close Button */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={recipe?.title || 'Post'}
+        className="fixed inset-0 bg-white overflow-y-auto animate-slide-up md:relative md:inset-auto md:w-full md:max-w-5xl md:h-[min(90vh,760px)] md:rounded-3xl md:overflow-hidden md:flex md:shadow-2xl"
+      >
+        {/* Close (mobile sheet): top-left over the media, clear of the
+            video controls. Desktop has its own X on the backdrop. */}
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center hover:bg-white transition-all shadow-md hover:scale-105 active:scale-95"
+          aria-label="Close"
+          className={`md:hidden absolute z-20 top-3 left-3 w-11 h-11 shadow-md rounded-full bg-white flex items-center justify-center text-[#261814] hover:bg-gray-50 transition-colors ${FOCUS_RING}`}
         >
-          <svg className="w-4 h-4 text-[#261814]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </button>
 
-        {error && (
-          <div className="m-6 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-xs font-semibold">
-            {error}
-          </div>
-        )}
-
-        {/* Top visual detail part */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 md:p-8">
-          {/* Left Column: Cover Image & Badges */}
-          <div className="relative flex flex-col justify-center rounded-2xl overflow-hidden bg-gray-50 max-h-[70vh] shadow-sm">
-            {post.video_url ? (
+        {/* ── Media ─────────────────────────────────────────────── */}
+        <div className="md:w-[55%] md:h-full flex-shrink-0">
+          {isVideo ? (
+            <div className="relative w-full h-full bg-[#14100e] flex items-center justify-center">
               <video
+                ref={videoRef}
                 src={post.video_url}
                 poster={post.cover_photo_url || undefined}
                 controls
                 playsInline
-                muted
-                className="w-full max-h-[70vh] object-contain"
+                loop
+                onVolumeChange={handleVolumeChange}
+                className="w-full max-h-[60vh] md:max-h-none md:h-full object-contain"
               />
-            ) : photo ? (
-              <img 
-                src={photo} 
-                alt={recipe?.title} 
-                className="w-full h-full object-cover rounded-2xl" 
-                style={{ minHeight: '350px', maxHeight: '550px' }}
-              />
-            ) : (
-              <div className="h-96 bg-gradient-to-br from-[#ffe9e3] to-[#fde3db] flex items-center justify-center rounded-2xl">
-                <span className="text-6xl">🍽️</span>
-              </div>
-            )}
-            
-            {/* Overlay Badges */}
-            <div className="absolute bottom-4 left-4 flex gap-2">
-              {recipe?.difficulty && (
-                <span className={`text-xs font-bold px-3.5 py-1.5 rounded-full text-white shadow-md backdrop-blur-sm ${
-                  recipe.difficulty === 'Easy' ? 'bg-emerald-500/90' :
-                  recipe.difficulty === 'Medium' ? 'bg-[#FF6B35]/90' : 'bg-red-500/90'
-                }`}>{recipe.difficulty}</span>
-              )}
-              {recipe?.cuisine && (
-                <span className="text-xs font-semibold px-3.5 py-1.5 rounded-full bg-white/95 text-[#594139] shadow-md backdrop-blur-sm">
-                  {recipe.cuisine}
-                </span>
+              {/* Above the native controls bar, never on top of it */}
+              {soundBlocked && (
+                <button
+                  type="button"
+                  onClick={handleTapForSound}
+                  className={`absolute left-3 bottom-16 h-10 px-4 inline-flex items-center gap-2 rounded-full bg-black/60 hover:bg-black/75 text-white text-[13px] font-semibold transition-colors ${FOCUS_RING}`}
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M11 5L6 9H3v6h3l5 4V5z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M17 9l4 6m0-6l-4 6" />
+                  </svg>
+                  Tap for sound
+                </button>
               )}
             </div>
-          </div>
+          ) : photo ? (
+            <img
+              src={photo}
+              alt={recipe?.title || 'Recipe photo'}
+              className="block w-full aspect-[4/5] max-h-[60vh] object-cover md:aspect-auto md:max-h-none md:h-full"
+            />
+          ) : (
+            <div
+              role="img"
+              aria-label={`${recipe?.title || 'Recipe'} (no photo)`}
+              className="w-full aspect-[4/5] max-h-[60vh] md:aspect-auto md:max-h-none md:h-full bg-[#fff1ed] flex items-center justify-center text-[#e1bfb5]"
+            >
+              <PlateIcon className="w-20 h-20" />
+            </div>
+          )}
+        </div>
 
-          {/* Right Column: Interaction Hub */}
-          <div className="flex flex-col justify-between space-y-5">
-            {isEditing ? (
-              /* Edit Form Layout */
-              <form onSubmit={handleUpdate} className="space-y-4 flex flex-col h-full justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between border-b border-[#f7ddd5] pb-2">
-                    <h3 className="font-bold text-[#261814] text-base">Edit Post & Recipe</h3>
-                    <button type="button" onClick={() => setIsEditing(false)} className="text-xs text-[#FF6B35] hover:underline font-semibold">
-                      Cancel
-                    </button>
-                  </div>
+        {/* ── Panel (the only part that scrolls on desktop) ─────── */}
+        <div className="md:w-[45%] md:h-full md:overflow-y-auto scroll-quiet p-6 lg:p-8">
+          {error && (
+            <div className="mb-5 bg-red-50 border border-red-200 rounded-xl px-4 py-3 text-red-600 text-sm font-semibold">
+              {error}
+            </div>
+          )}
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Title</label>
-                      <input type="text" value={title} onChange={e => setTitle(e.target.value)} required
-                        className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Cuisine</label>
-                      <select value={cuisine} onChange={e => setCuisine(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]">
-                        {['Malaysian', 'Chinese', 'Indian', 'Western', 'Japanese', 'Korean', 'Thai', 'Italian', 'Mexican', 'Other'].map(c => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Prep (m)</label>
-                      <input type="number" value={prepTime} onChange={e => setPrepTime(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Cook (m)</label>
-                      <input type="number" value={cookTime} onChange={e => setCookTime(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Servings</label>
-                      <input type="number" value={servings} onChange={e => setServings(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-1">Difficulty</label>
-                    <div className="flex gap-2">
-                      {['Easy', 'Medium', 'Hard'].map(d => (
-                        <button key={d} type="button" onClick={() => setDifficulty(d)}
-                          className={`flex-1 py-1 rounded-xl text-xs font-semibold border transition-all ${
-                            difficulty === d ? 'bg-[#FF6B35] text-white border-[#FF6B35]' : 'bg-[#fff8f6] text-[#594139] border-[#e1bfb5] hover:bg-[#ffe9e3]'
-                          }`}>
-                          {d}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Image URL</label>
-                    <input type="text" value={coverPhotoUrl} onChange={e => setCoverPhotoUrl(e.target.value)}
-                      placeholder="https://example.com/food.jpg"
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Caption</label>
-                    <textarea value={caption} onChange={e => setCaption(e.target.value)} rows="2"
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Ingredients (comma-separated)</label>
-                    <input type="text" value={ingredients} onChange={e => setIngredients(e.target.value)}
-                      placeholder="rice, egg, garlic"
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Steps (one per line)</label>
-                    <textarea value={steps} onChange={e => setSteps(e.target.value)} rows="2"
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                  </div>
-                </div>
-
-                <div className="flex gap-2 pt-2 border-t border-[#f7ddd5]">
-                  <button type="submit" disabled={isSaving} className="btn-primary flex-1 py-2 text-xs">
-                    {isSaving ? 'Saving...' : 'Save Changes'}
-                  </button>
-                  <button type="button" onClick={() => setIsEditing(false)} className="btn-secondary w-auto px-4 py-2 text-xs">
+          {isEditing ? (
+            /* Edit Form Layout */
+            <form onSubmit={handleUpdate} className="space-y-4 flex flex-col h-full justify-between md:pt-8">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between border-b border-[#f7ddd5] pb-2">
+                  <h3 className="font-bold text-[#261814] text-base">Edit Post & Recipe</h3>
+                  <button type="button" onClick={() => setIsEditing(false)} className="text-xs text-[#FF6B35] hover:underline font-semibold">
                     Cancel
                   </button>
                 </div>
-              </form>
-            ) : (
-              /* Interactive Pinterest-style Right Pane */
-              <>
-                <div className="space-y-4">
-                  {/* Action Bar (Like, Save & Owner buttons) */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      {/* Like Button */}
-                      <button
-                        onClick={handleLikeToggle}
-                        className={`flex items-center gap-1.5 px-5 py-2 rounded-full font-bold text-xs shadow-sm transition-all active:scale-95 ${
-                          isLiked
-                            ? 'bg-red-500 text-white hover:bg-red-600'
-                            : 'bg-gray-100 text-[#594139] hover:bg-red-50 hover:text-red-500 border border-gray-200'
-                        }`}
-                      >
-                        <svg className="w-4 h-4" fill={isLiked ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-                        </svg>
-                        <span>{isLiked ? 'Liked' : 'Like'}</span>
-                        <span className="opacity-80">({likesCount})</span>
-                      </button>
 
-                      {/* Save Button */}
-                      <button
-                        onClick={handleSaveToggle}
-                        className={`flex items-center gap-1.5 px-5 py-2 rounded-full font-bold text-xs shadow-sm transition-all active:scale-95 ${
-                          isSaved
-                            ? 'bg-[#261814] text-white hover:bg-black'
-                            : 'bg-[#FF6B35] text-white hover:bg-[#ff5516]'
-                        }`}
-                      >
-                        <svg className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                        </svg>
-                        {isSaved ? 'Saved' : 'Save'}
-                      </button>
-                    </div>
-
-                    {/* Owner Management */}
-                    {isOwner && (
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => setIsEditing(true)}
-                          className="w-8 h-8 rounded-full bg-gray-100 hover:bg-[#ffe9e3] flex items-center justify-center text-[#594139] transition-colors border border-gray-200"
-                          title="Edit Recipe"
-                        >
-                          <svg className="w-4 h-4 text-[#FF6B35]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                          </svg>
-                        </button>
-                        <button
-                          onClick={handleDelete}
-                          disabled={isDeleting}
-                          className="w-8 h-8 rounded-full bg-red-50 hover:bg-red-100 flex items-center justify-center text-red-600 transition-colors border border-red-100"
-                          title="Delete Recipe"
-                        >
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
-                      </div>
-                    )}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Title</label>
+                    <input type="text" value={title} onChange={e => setTitle(e.target.value)} required
+                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
                   </div>
-
-                  {/* Creator Info and Follow Toggle */}
-                  <div className="flex items-center justify-between bg-gradient-to-r from-[#fff8f6] to-white p-3 rounded-2xl border border-[#ffe9e3]">
-                    <div
-                      className="flex items-center gap-2.5 cursor-pointer hover:opacity-80 transition-opacity"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (!post.posted_by?.id) return
-                        const isOwn = (user?.id && Number(user.id) === Number(post.posted_by.id)) ||
-                                      (user?.username && user.username === post.posted_by.username)
-                        isOwn ? navigate('/profile') : navigate(`/users/${post.posted_by.id}`)
-                      }}
-                    >
-                      <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${avatarColor(post.posted_by?.username)} flex items-center justify-center text-white text-xs font-bold shadow-sm`}>
-                        {getInitials(post.posted_by?.username)}
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-[#261814] hover:text-[#FF6B35] transition-colors">{post.posted_by?.username || 'Anonymous'}</p>
-                        <p className="text-[10px] text-[#8d7168]">
-                          {profile ? `${profile.followers_count || 0} followers` : 'Contributor'}
-                        </p>
-                      </div>
-                    </div>
-                    
-                    {!isOwner && (
-                      <button
-                        onClick={handleFollowToggle}
-                        className={`text-xs font-bold px-4 py-2 rounded-full transition-all active:scale-95 shadow-sm ${
-                          isFollowing
-                            ? 'bg-[#261814] text-white hover:bg-black'
-                            : 'bg-[#ffe9e3] text-[#FF6B35] hover:bg-[#fde3db] border border-[#fde3db]'
-                        }`}
-                      >
-                        {isFollowing ? 'Following' : 'Follow'}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Title & Caption */}
-                  <div className="space-y-1">
-                    <h2 className="text-xl md:text-2xl font-extrabold text-[#261814] leading-snug" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-                      {recipe?.title}
-                    </h2>
-                    {post.caption && (
-                      <p className="text-xs text-[#594139] leading-relaxed italic border-l-2 border-[#FF6B35] pl-2 bg-[#fffcfb] py-1">
-                        "{post.caption}"
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Recipe Stats Bar */}
-                  <div className="flex gap-4 text-[11px] text-[#8d7168] bg-[#fffcfb] p-2.5 rounded-xl border border-[#fdf0ec]">
-                    {recipe?.prep_time && <span>⏱️ <b>{recipe.prep_time}m</b> prep</span>}
-                    {recipe?.cook_time && <span>🔥 <b>{recipe.cook_time}m</b> cook</span>}
-                    {recipe?.servings && <span>🍽️ <b>{recipe.servings}</b> servings</span>}
-                  </div>
-
-                  {/* Tabs: Ingredients vs Steps */}
-                  <div className="space-y-2">
-                    <div className="flex border-b border-[#f7ddd5] text-xs font-semibold">
-                      <button
-                        onClick={() => setActiveTab('ingredients')}
-                        className={`flex-1 pb-2 text-center transition-all ${
-                          activeTab === 'ingredients'
-                            ? 'border-b-2 border-[#FF6B35] text-[#FF6B35]'
-                            : 'text-[#8d7168] hover:text-[#594139]'
-                        }`}
-                      >
-                        Ingredients ({recipe?.ingredients?.length || 0})
-                      </button>
-                      <button
-                        onClick={() => setActiveTab('steps')}
-                        className={`flex-1 pb-2 text-center transition-all ${
-                          activeTab === 'steps'
-                            ? 'border-b-2 border-[#FF6B35] text-[#FF6B35]'
-                            : 'text-[#8d7168] hover:text-[#594139]'
-                        }`}
-                      >
-                        Steps ({recipe?.steps?.length || 0})
-                      </button>
-                    </div>
-
-                    {/* Tab Panels */}
-                    <div className="max-h-40 overflow-y-auto pr-1 text-xs text-[#594139] space-y-1.5 scrollbar-thin">
-                      {activeTab === 'ingredients' ? (
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {recipe?.ingredients?.map((ing, idx) => (
-                            <div key={idx} className="flex items-center gap-2 bg-[#fffcfb] px-2.5 py-1.5 rounded-lg border border-[#fef7f5]">
-                              <div className="w-1.5 h-1.5 rounded-full bg-[#FF6B35]" />
-                              <span>{ing}</span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div className="space-y-2">
-                          {recipe?.steps?.map((step, idx) => (
-                            <div key={idx} className="flex gap-2">
-                              <div className="w-5 h-5 rounded-full bg-[#FF6B35] text-white font-bold flex items-center justify-center flex-shrink-0 text-[10px]">
-                                {idx + 1}
-                              </div>
-                              <p className="leading-relaxed pt-0.5">{step}</p>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Cuisine</label>
+                    <select value={cuisine} onChange={e => setCuisine(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]">
+                      {['Malaysian', 'Chinese', 'Indian', 'Western', 'Japanese', 'Korean', 'Thai', 'Italian', 'Mexican', 'Other'].map(c => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
-                {/* Comments Section */}
-                <div className="border-t border-[#f7ddd5] pt-4 space-y-3">
-                  <h4 className="text-xs font-bold text-[#261814] flex items-center gap-1.5">
-                    <span>💬 Comments</span>
-                    <span className="bg-[#fff1ed] text-[#FF6B35] text-[10px] px-2 py-0.5 rounded-full">
-                      {comments.length}
-                    </span>
-                  </h4>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Prep (m)</label>
+                    <input type="number" value={prepTime} onChange={e => setPrepTime(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Cook (m)</label>
+                    <input type="number" value={cookTime} onChange={e => setCookTime(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Servings</label>
+                    <input type="number" value={servings} onChange={e => setServings(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
+                  </div>
+                </div>
 
-                  {/* Scrollable comments box */}
-                  <div className="max-h-40 overflow-y-auto space-y-2.5 pr-2 scrollbar-thin">
-                    {comments.length === 0 ? (
-                      <p className="text-[11px] text-[#8d7168] italic py-2">No comments yet. Start the conversation!</p>
-                    ) : (
-                      comments.map((comment) => (
-                        <div key={comment.id} className="flex items-start gap-2 text-xs">
-                          <div className={`w-6.5 h-6.5 rounded-full bg-gradient-to-br ${avatarColor(comment.username)} flex items-center justify-center text-white text-[9px] font-bold flex-shrink-0 mt-0.5`}>
-                            {getInitials(comment.username)}
-                          </div>
-                          <div className="flex-1 bg-[#fffcfb] p-2 rounded-xl border border-[#fef7f5]">
-                            <div className="flex justify-between items-baseline mb-0.5">
-                              <span className="font-bold text-[#261814] text-[10px]">{comment.username}</span>
-                              <span className="text-[8px] text-[#8d7168]">{timeAgo(comment.created_at)}</span>
-                            </div>
-                            <p className="text-[#594139] leading-relaxed text-[11px]">{comment.content}</p>
-                          </div>
-                        </div>
-                      ))
+                <div>
+                  <label className="block text-[10px] font-bold text-[#594139] mb-1">Difficulty</label>
+                  <div className="flex gap-2">
+                    {['Easy', 'Medium', 'Hard'].map(d => (
+                      <button key={d} type="button" onClick={() => setDifficulty(d)}
+                        className={`flex-1 py-1 rounded-xl text-xs font-semibold border transition-all ${
+                          difficulty === d ? 'bg-[#FF6B35] text-white border-[#FF6B35]' : 'bg-[#fff8f6] text-[#594139] border-[#e1bfb5] hover:bg-[#ffe9e3]'
+                        }`}>
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Image URL</label>
+                  <input type="text" value={coverPhotoUrl} onChange={e => setCoverPhotoUrl(e.target.value)}
+                    placeholder="https://example.com/food.jpg"
+                    className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Caption</label>
+                  <textarea value={caption} onChange={e => setCaption(e.target.value)} rows="2"
+                    className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Ingredients (comma-separated)</label>
+                  <input type="text" value={ingredients} onChange={e => setIngredients(e.target.value)}
+                    placeholder="rice, egg, garlic"
+                    className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Steps (one per line)</label>
+                  <textarea value={steps} onChange={e => setSteps(e.target.value)} rows="2"
+                    className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
+                </div>
+              </div>
+
+              <div className="flex gap-2 pt-2 border-t border-[#f7ddd5]">
+                <button type="submit" disabled={isSaving} className="btn-primary flex-1 py-2 text-xs">
+                  {isSaving ? 'Saving...' : 'Save Changes'}
+                </button>
+                <button type="button" onClick={() => setIsEditing(false)} className="btn-secondary w-auto px-4 py-2 text-xs">
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="flex flex-col gap-5">
+              {/* 1. Creator row */}
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => post.posted_by?.id && navigate(profileLink(post.posted_by.id, post.posted_by.username))}
+                  className={`flex items-center gap-3 min-w-0 min-h-10 rounded-lg text-left group ${FOCUS_RING}`}
+                >
+                  <Avatar username={post.posted_by?.username} src={profile?.avatar_url} size="w-9 h-9 text-xs" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-[#261814] group-hover:text-[#FF6B35] transition-colors truncate">
+                      {post.posted_by?.username || 'Anonymous'}
+                    </span>
+                    {profile && (
+                      <span className="block text-xs text-[#8d7168]">{plural(profile.followers_count || 0, 'follower')}</span>
+                    )}
+                  </span>
+                </button>
+
+                {!isOwner && (
+                  <button
+                    type="button"
+                    onClick={handleFollowToggle}
+                    aria-pressed={isFollowing}
+                    className={`h-10 px-4 rounded-full text-sm font-semibold flex-shrink-0 transition-colors ${FOCUS_RING} ${
+                      isFollowing ? 'bg-[#261814] text-white hover:bg-black' : PILL_OUTLINE
+                    }`}
+                  >
+                    {isFollowing ? 'Following' : 'Follow'}
+                  </button>
+                )}
+              </div>
+
+              {/* 2. Kicker and title */}
+              <div>
+                {kicker && (
+                  <p className="text-xs uppercase tracking-wide text-[#8d7168] font-medium mb-1.5">{kicker}</p>
+                )}
+                <h2 className="text-[26px] font-bold text-[#261814] leading-tight" style={{ fontFamily: 'Plus Jakarta Sans' }}>
+                  {recipe?.title}
+                </h2>
+              </div>
+
+              {/* 3. Caption and post age */}
+              <div>
+                {post.caption && (
+                  <>
+                    <p
+                      ref={measureCaption}
+                      className={`text-[15px] text-[#594139] leading-relaxed whitespace-pre-line break-words ${captionExpanded ? '' : 'line-clamp-4'}`}
+                    >
+                      {post.caption}
+                    </p>
+                    {captionClamped && !captionExpanded && (
+                      <button
+                        type="button"
+                        onClick={() => setCaptionExpanded(true)}
+                        className={`text-sm font-semibold text-[#261814] hover:text-[#FF6B35] rounded ${FOCUS_RING}`}
+                      >
+                        more
+                      </button>
+                    )}
+                  </>
+                )}
+                <p className="text-xs text-[#8d7168] mt-1.5">{timeAgo(post.created_at)}</p>
+              </div>
+
+              {/* 4. Actions */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleLikeToggle}
+                  aria-pressed={isLiked}
+                  aria-label={isLiked ? 'Unlike' : 'Like'}
+                  className={`h-10 px-4 inline-flex items-center gap-1.5 rounded-full text-sm font-semibold transition-colors ${PILL_OUTLINE} ${FOCUS_RING}`}
+                >
+                  <svg className={`w-4 h-4 ${isLiked ? 'text-[#E0531F]' : ''}`} fill={isLiked ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+                  </svg>
+                  <span className="tabular-nums">{likesCount}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSaveToggle}
+                  aria-pressed={isSaved}
+                  className={`h-10 px-4 inline-flex items-center gap-2 rounded-full text-sm font-semibold transition-colors ${FOCUS_RING} ${
+                    isSaved ? 'bg-[#261814] text-white hover:bg-black' : PILL_OUTLINE
+                  }`}
+                >
+                  <svg className="w-4 h-4" fill={isSaved ? 'currentColor' : 'none'} viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                  </svg>
+                  {isSaved ? 'Saved' : 'Save'}
+                </button>
+                {savesCount > 0 && (
+                  <span className="text-sm text-[#8d7168]">{plural(savesCount, 'save')}</span>
+                )}
+
+                {isOwner && (
+                  <div ref={menuRef} className="relative ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setMenuOpen((o) => !o)}
+                      aria-label="Post options"
+                      aria-haspopup="menu"
+                      aria-expanded={menuOpen}
+                      disabled={isDeleting}
+                      className={`w-10 h-10 rounded-full flex items-center justify-center text-[#594139] hover:bg-gray-50 transition-colors ${FOCUS_RING}`}
+                    >
+                      <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="5" cy="12" r="1.75" />
+                        <circle cx="12" cy="12" r="1.75" />
+                        <circle cx="19" cy="12" r="1.75" />
+                      </svg>
+                    </button>
+                    {menuOpen && (
+                      <div role="menu" className="absolute right-0 top-full mt-1 z-30 w-44 bg-white rounded-xl ring-1 ring-[#f7ddd5] shadow-lg py-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => { setMenuOpen(false); setIsEditing(true) }}
+                          className={`w-full h-10 px-4 text-left text-sm text-[#261814] hover:bg-gray-50 ${FOCUS_RING}`}
+                        >
+                          Edit post
+                        </button>
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => { setMenuOpen(false); setConfirmDelete(true) }}
+                          className={`w-full h-10 px-4 text-left text-sm text-red-600 hover:bg-red-50 ${FOCUS_RING}`}
+                        >
+                          Delete post
+                        </button>
+                      </div>
                     )}
                   </div>
+                )}
+              </div>
 
-                  {/* Comment Form */}
-                  <form onSubmit={handleCommentSubmit} className="flex gap-2">
+              {/* 5. Recipe summary */}
+              {recipe && (
+                <div className="border-t border-[#f7ddd5] pt-5 space-y-3">
+                  {facts.length > 0 && (
+                    <div className="flex flex-wrap divide-x divide-[#f7ddd5]">
+                      {facts.map((f) => <Fact key={f.label} label={f.label} value={f.value} />)}
+                    </div>
+                  )}
+                  <p className="text-sm text-[#594139]">
+                    {plural(ingredientList.length, 'ingredient')} · {plural(stepCount, 'step')}
+                  </p>
+                  {preview && (
+                    <p className="text-sm text-[#8d7168] leading-relaxed">
+                      {preview}{moreCount > 0 && ` +${moreCount} more`}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={openFullRecipe}
+                    className={`w-full h-11 rounded-full bg-[#261814] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 hover:bg-black transition-colors ${FOCUS_RING}`}
+                  >
+                    View full recipe
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                    </svg>
+                  </button>
+                </div>
+              )}
+
+              {/* 6. Comments */}
+              <div className="border-t border-[#f7ddd5] pt-5">
+                <h3 className="text-base font-bold text-[#261814]">
+                  Comments <span className="font-normal text-[#8d7168]">{comments.length}</span>
+                </h3>
+
+                {comments.length === 0 ? (
+                  <p className="text-sm text-[#8d7168] mt-3">No comments yet. Be the first to say something.</p>
+                ) : (
+                  <ul className="mt-4 space-y-4">
+                    {comments.map((comment) => (
+                      <li key={comment.id} className="flex items-start gap-2.5">
+                        <Avatar username={comment.username} size="w-7 h-7 text-[10px]" />
+                        <div className="min-w-0">
+                          <p className="leading-tight">
+                            <button
+                              type="button"
+                              onClick={() => comment.user_id && navigate(profileLink(comment.user_id, comment.username))}
+                              className={`text-[13px] font-semibold text-[#261814] hover:text-[#FF6B35] rounded ${FOCUS_RING}`}
+                            >
+                              {comment.username}
+                            </button>
+                            <span className="text-xs text-[#8d7168] ml-2">{timeAgo(comment.created_at)}</span>
+                          </p>
+                          <p className="text-sm text-[#261814] leading-relaxed mt-0.5 whitespace-pre-line break-words">{comment.content}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {token ? (
+                  <form onSubmit={handleCommentSubmit} className="flex gap-2 mt-5">
+                    <label htmlFor="post-comment" className="sr-only">Add a comment</label>
                     <input
+                      id="post-comment"
                       type="text"
-                      placeholder="Add a comment..."
+                      placeholder="Add a comment"
                       value={newComment}
                       onChange={(e) => setNewComment(e.target.value)}
-                      className="flex-1 px-3.5 py-2 bg-[#fff8f6] border border-[#e1bfb5] rounded-full text-xs focus:outline-none focus:border-[#FF6B35] focus:ring-1 focus:ring-[#FF6B35]"
+                      className="flex-1 min-w-0 h-10 px-4 bg-white border border-[#e1bfb5] rounded-full text-sm text-[#261814] placeholder:text-[#8d7168] focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30"
                     />
                     <button
                       type="submit"
                       disabled={!newComment.trim()}
-                      className="bg-[#FF6B35] hover:bg-[#ff5516] disabled:opacity-50 disabled:hover:bg-[#FF6B35] text-white font-bold text-xs px-4 py-2 rounded-full transition-colors active:scale-95"
+                      className={`h-10 px-5 rounded-full bg-[#FF6B35] hover:bg-[#E0531F] disabled:opacity-50 disabled:hover:bg-[#FF6B35] disabled:cursor-not-allowed text-white text-sm font-semibold transition-colors ${FOCUS_RING}`}
                     >
                       Post
                     </button>
                   </form>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Bottom "More Like This" similar recipes grid */}
-        {!isEditing && similar.length > 0 && (
-          <div className="border-t border-[#f7ddd5] bg-[#fffcfb] p-6 md:p-8">
-            <h3 className="text-sm font-bold text-[#261814] mb-4 flex items-center gap-1.5" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-              <span>✨ More Like This</span>
-              <span className="text-[10px] text-[#8d7168] font-normal">(Jaccard Similarity)</span>
-            </h3>
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {similar.map((sim) => {
-                const simPhoto = sim.image_url
-                const simTime = (sim.prep_time || 0) + (sim.cook_time || 0)
-
-                return (
-                  <div
-                    key={sim.id}
-                    onClick={() => {
-                      navigate(`/recipes/${sim.id}`)
-                      onClose()
-                    }}
-                    className="cursor-pointer rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 bg-white border border-[#fde3db] flex flex-col group"
-                  >
-                    {/* Small image */}
-                    <div className="h-28 w-full overflow-hidden bg-gray-100 relative">
-                      {simPhoto ? (
-                        <img 
-                          src={simPhoto} 
-                          alt={sim.title} 
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-[#ffe9e3] to-[#fde3db] flex items-center justify-center">
-                          <span className="text-2xl">🍽️</span>
-                        </div>
-                      )}
-                      
-                      {sim.cuisine && (
-                        <span className="absolute top-2 right-2 text-[8px] font-bold px-1.5 py-0.5 rounded bg-white/90 text-[#594139] shadow-sm">
-                          {sim.cuisine}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Small body */}
-                    <div className="p-2.5 flex-1 flex flex-col justify-between">
-                      <h4 className="text-[11px] font-bold text-[#261814] line-clamp-2 leading-tight group-hover:text-[#FF6B35] transition-colors mb-1.5">
-                        {sim.title}
-                      </h4>
-                      <div className="flex justify-between items-center text-[9px] text-[#8d7168]">
-                        <span className="capitalize">{sim.difficulty || 'Medium'}</span>
-                        {simTime > 0 && <span>⏱️ {simTime}m</span>}
-                      </div>
-                    </div>
-                  </div>
-                )
-              })}
+                ) : (
+                  <p className="mt-5 text-sm">
+                    <Link to="/login" className={`font-semibold text-[#261814] underline underline-offset-4 decoration-[#f7ddd5] hover:text-[#FF6B35] rounded ${FOCUS_RING}`}>
+                      Log in to comment
+                    </Link>
+                  </p>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
+
+      {/* ── Desktop controls on the backdrop, outside the modal ── */}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close"
+        className={`hidden md:flex fixed top-4 right-4 z-[60] w-11 h-11 rounded-full bg-black/30 hover:bg-black/50 text-white items-center justify-center transition-colors ${FOCUS_RING}`}
+      >
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      {onPrev && (
+        <button
+          type="button"
+          onClick={onPrev}
+          aria-label="Previous post"
+          className={`hidden md:flex fixed left-4 top-1/2 -translate-y-1/2 z-[60] w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#261814] shadow-sm items-center justify-center transition-colors ${FOCUS_RING}`}
+        >
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+      )}
+
+      {onNext && (
+        <button
+          type="button"
+          onClick={onNext}
+          aria-label="Next post"
+          className={`hidden md:flex fixed right-4 top-1/2 -translate-y-1/2 z-[60] w-11 h-11 rounded-full bg-white/90 hover:bg-white text-[#261814] shadow-sm items-center justify-center transition-colors ${FOCUS_RING}`}
+        >
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      )}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this post?"
+        message="This removes the recipe from the feed and from recommendations."
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        danger
+        onConfirm={handleDelete}
+        onCancel={() => setConfirmDelete(false)}
+      />
     </div>
   )
 }
 
 // ── Main Community page ───────────────────────────────────────────────────────
+
+const FOR_YOU_PAGE_SIZE = 12
 
 const CUISINE_FILTERS = ['All', 'Malaysian', 'Chinese', 'Indian', 'Western', 'Japanese', 'Korean', 'Thai', 'Italian']
 
@@ -717,65 +888,70 @@ export default function Community() {
   const [error, setError] = useState(null)
   const [selectedCuisine, setSelectedCuisine] = useState('All')
   const [search, setSearch] = useState('')
-  const [selectedPost, setSelectedPost] = useState(null)
-  const openedFromPageRef = useRef(false)
+  // A post opened from a direct link that is not in the loaded feed
+  const [linkedPost, setLinkedPost] = useState(null)
+  // Just deleted: never re-fetch it while the popup is closing
+  const [deletedPostId, setDeletedPostId] = useState(null)
+
+  // For You infinite scroll. offset = how far the server ranking has been
+  // read (not posts.length, so skipped duplicates never repeat an offset).
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [loadMoreError, setLoadMoreError] = useState(false)
+  const [offset, setOffset] = useState(0)
+  const feedGenRef = useRef(0)          // bumps on tab / token change: older pages are dropped
+  const loadingMoreRef = useRef(false)  // blocks a second request in the same frame
+  const loadMoreRef = useRef(null)
+  const sentinelRef = useRef(null)
 
   const postIdParam = searchParams.get('post')
 
-  // URL is the source of truth for opening/closing post popup
+  // URL is the source of truth for the popup: ?post=<id> picks the post.
+  // It comes from the loaded feed (always the latest likes / edits), or is
+  // fetched once when it isn't there (direct link).
+  const feedPost = postIdParam ? posts.find((p) => String(p.id) === String(postIdParam)) : null
+  const linkedMatches = Boolean(postIdParam && linkedPost && String(linkedPost.id) === String(postIdParam))
+  const selectedPost = postIdParam ? (feedPost || (linkedMatches ? linkedPost : null)) : null
+  const needsFetch = Boolean(
+    postIdParam && !feedPost && !linkedMatches && String(postIdParam) !== String(deletedPostId)
+  )
+
   useEffect(() => {
-    if (!postIdParam) {
-      setSelectedPost(null)
-      openedFromPageRef.current = false
-      return
-    }
-
-    if (selectedPost && String(selectedPost.id) === String(postIdParam)) {
-      const foundInPosts = posts.find((p) => String(p.id) === String(postIdParam))
-      if (foundInPosts && foundInPosts !== selectedPost) {
-        setSelectedPost(foundInPosts)
-      }
-      return
-    }
-
-    const found = posts.find((p) => String(p.id) === String(postIdParam))
-    if (found) {
-      setSelectedPost(found)
-      return
-    }
-
+    if (!needsFetch) return
     let isCancelled = false
     getPostById(postIdParam, token)
       .then((data) => {
-        if (!isCancelled) {
-          setSelectedPost(data)
-        }
+        if (!isCancelled) setLinkedPost(data)
       })
       .catch(() => {
-        if (!isCancelled) {
-          setSelectedPost(null)
-          const newParams = new URLSearchParams(searchParams)
-          newParams.delete('post')
-          setSearchParams(newParams, { replace: true })
-        }
+        if (isCancelled) return
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev)
+          next.delete('post')
+          return next
+        }, { replace: true })
       })
-
     return () => {
       isCancelled = true
     }
-  }, [postIdParam, posts, token])
+  }, [needsFetch, postIdParam, token, setSearchParams])
 
   const handlePostClick = (post) => {
-    openedFromPageRef.current = true
-    setSelectedPost(post)
     const newParams = new URLSearchParams(searchParams)
     newParams.set('post', String(post.id))
     setSearchParams(newParams)
   }
 
+  // Next / previous post in the popup. replace: true, so one browser Back
+  // still closes the popup instead of stepping through every post viewed.
+  const goToPost = (post) => {
+    if (!post) return
+    const newParams = new URLSearchParams(searchParams)
+    newParams.set('post', String(post.id))
+    setSearchParams(newParams, { replace: true })
+  }
+
   const handleClosePopup = () => {
-    setSelectedPost(null)
-    openedFromPageRef.current = false
     if (window.history.state && window.history.state.idx > 0) {
       navigate(-1)
     } else {
@@ -783,16 +959,30 @@ export default function Community() {
     }
   }
 
-  useEffect(() => {
+  // Tab or login changed: show the skeleton and reset paging during render
+  // (React's "reset state when a value changes" pattern)
+  const feedKey = `${feedTab}|${token || ''}`
+  const [shownFeedKey, setShownFeedKey] = useState(feedKey)
+  if (feedKey !== shownFeedKey) {
+    setShownFeedKey(feedKey)
     setLoading(true)
     setError(null)
+    setLoadingMore(false)
+    setLoadMoreError(false)
+    setHasMore(false)
+    setOffset(0)
+  }
+
+  useEffect(() => {
+    feedGenRef.current += 1
+    loadingMoreRef.current = false
     let fetcher
     if (feedTab === 'trending') {
       fetcher = getTrendingPosts().then(res => res.data)
     } else if (feedTab === 'following') {
       fetcher = getFollowingPosts().then(res => res.data)
     } else if (feedTab === 'foryou') {
-      fetcher = getPersonalizedPostFeed(token).then(res => res.data)
+      fetcher = getPersonalizedPostFeed(token, 0, FOR_YOU_PAGE_SIZE).then(res => res.data)
     } else {
       fetcher = getCommunityFeed(token)
     }
@@ -800,7 +990,13 @@ export default function Community() {
     let cancelled = false
     fetcher
       .then((d) => {
-        if (!cancelled) setPosts(d)
+        if (cancelled) return
+        setPosts(d)
+        if (feedTab === 'foryou') {
+          const count = Array.isArray(d) ? d.length : 0
+          setOffset(count)
+          setHasMore(count >= FOR_YOU_PAGE_SIZE)
+        }
       })
       .catch((e) => {
         if (!cancelled) setError(e.message)
@@ -814,18 +1010,71 @@ export default function Community() {
     }
   }, [feedTab, token])
 
+  // Next For You page: append, skip posts already shown, drop the response
+  // if the tab or token changed meanwhile
+  const loadMore = async () => {
+    if (feedTab !== 'foryou' || loading || !hasMore || loadingMoreRef.current) return
+    const gen = feedGenRef.current
+    const start = offset
+    loadingMoreRef.current = true
+    setLoadingMore(true)
+    setLoadMoreError(false)
+    try {
+      const res = await getPersonalizedPostFeed(token, start, FOR_YOU_PAGE_SIZE)
+      if (gen !== feedGenRef.current) return
+      const page = Array.isArray(res.data) ? res.data : []
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id))
+        return [...prev, ...page.filter((p) => !seen.has(p.id))]
+      })
+      setOffset(start + page.length)
+      if (page.length < FOR_YOU_PAGE_SIZE) setHasMore(false)
+    } catch {
+      if (gen === feedGenRef.current) setLoadMoreError(true)
+    } finally {
+      if (gen === feedGenRef.current) {
+        loadingMoreRef.current = false
+        setLoadingMore(false)
+      }
+    }
+  }
+
+  // The observer always calls the latest loadMore
+  useEffect(() => {
+    loadMoreRef.current = loadMore
+  })
+
+  // Load the next page 600px before the sentinel scrolls into <main>.
+  // Re-created after each page, so it fires again if the sentinel is still
+  // in range (e.g. a filter hides most of the new posts).
+  useEffect(() => {
+    if (feedTab !== 'foryou' || loading || loadingMore || !hasMore || loadMoreError) return
+    const el = sentinelRef.current
+    if (!el) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) loadMoreRef.current?.()
+      },
+      { root: document.querySelector('main'), rootMargin: '600px 0px' }
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [feedTab, loading, loadingMore, hasMore, loadMoreError, offset])
+
   const handlePostUpdated = (updatedPost, deletedPostId) => {
     if (deletedPostId) {
+      // The only place that closes the popup after a delete: one Back step
+      // (or replace to /community when there is no history)
+      const wasOpen = selectedPost && selectedPost.id === deletedPostId
+      setDeletedPostId(deletedPostId)
       setPosts(prev => prev.filter(p => p.id !== deletedPostId))
-      if (selectedPost && selectedPost.id === deletedPostId) {
-        handleClosePopup()
-      }
+      setLinkedPost(prev => (prev && prev.id === deletedPostId ? null : prev))
+      if (wasOpen) handleClosePopup()
       return
     }
     setPosts(prev => prev.map(p => p.id === updatedPost.id ? updatedPost : p))
-    if (selectedPost && selectedPost.id === updatedPost.id) {
-      setSelectedPost(prev => ({ ...prev, ...updatedPost }))
-    }
+    // A direct-link post is not in posts: update it too
+    setLinkedPost(prev => (prev && prev.id === updatedPost.id ? { ...prev, ...updatedPost } : prev))
   }
 
   const handleLikeToggle = async (postId) => {
@@ -842,13 +1091,12 @@ export default function Community() {
             : p
         )
       )
-      if (selectedPost && selectedPost.id === postId) {
-        setSelectedPost((prev) => ({
-          ...prev,
-          is_liked: res.data.liked,
-          likes_count: res.data.likes_count,
-        }))
-      }
+      // The popup reads from posts; a direct-link post lives in linkedPost
+      setLinkedPost((prev) =>
+        prev && prev.id === postId
+          ? { ...prev, is_liked: res.data.liked, likes_count: res.data.likes_count }
+          : prev
+      )
     } catch (err) {
       console.error('Error toggling like:', err)
     }
@@ -865,6 +1113,12 @@ export default function Community() {
       return matchCuisine && matchSearch
     })
   }, [posts, selectedCuisine, search])
+
+  // Where the open post sits in the visible feed (-1: opened from a direct
+  // link and not in this list, so no arrows)
+  const selectedIndex = selectedPost
+    ? filtered.findIndex((p) => String(p.id) === String(selectedPost.id))
+    : -1
 
   return (
     <div className="min-h-screen bg-[#fff8f6]">
@@ -1072,14 +1326,50 @@ export default function Community() {
             )}
           />
         )}
+
+        {/* ── For You: infinite scroll ──────────────────────────── */}
+        {feedTab === 'foryou' && !loading && !error && (
+          <>
+            {loadingMore && (
+              <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4 mt-1" aria-hidden="true">
+                {[1, 2, 3, 4].map((i) => (
+                  <SkeletonCard key={i} tall={i % 2 === 0} />
+                ))}
+              </div>
+            )}
+
+            {loadMoreError && (
+              <p className="text-center text-[13px] text-[#8d7168] py-6">
+                Couldn't load more posts.{' '}
+                <button
+                  type="button"
+                  onClick={() => loadMore()}
+                  className="font-semibold text-[#261814] underline underline-offset-4 decoration-[#e1bfb5] hover:text-[#FF6B35] rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35]"
+                >
+                  Try again
+                </button>
+              </p>
+            )}
+
+            {/* Sentinel stays even when a filter shows 0 posts, so more pages load */}
+            {hasMore && !loadMoreError && <div ref={sentinelRef} className="h-px" aria-hidden="true" />}
+
+            {!hasMore && !loadMoreError && posts.length > 0 && (
+              <p className="text-center text-[13px] text-[#8d7168] py-8">You're all caught up.</p>
+            )}
+          </>
+        )}
       </div>
 
       {/* ── Post detail modal ─────────────────────────────────────── */}
       {selectedPost && (
         <PostModal
+          key={selectedPost.id}
           post={selectedPost}
           onClose={handleClosePopup}
           onPostUpdated={handlePostUpdated}
+          onPrev={selectedIndex > 0 ? () => goToPost(filtered[selectedIndex - 1]) : null}
+          onNext={selectedIndex >= 0 && selectedIndex < filtered.length - 1 ? () => goToPost(filtered[selectedIndex + 1]) : null}
         />
       )}
     </div>

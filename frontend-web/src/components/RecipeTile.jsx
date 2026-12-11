@@ -5,10 +5,12 @@ import { useState } from 'react'
  * Media block (rounded, no card border) with the text below it on the page
  * background. Badges show on hover, and always on touch screens.
  * The parent sets the masonry wrapper (break-inside-avoid mb-5).
+ * fixedRatio (optional): 4:5 image box, so the height is known before the
+ * photo loads (use in a regular grid). Default: natural height for masonry.
  * likesCount (optional): for posts. When given, the muted row shows a heart
  * and the likes count instead of the bookmark and saves count.
  */
-export default function RecipeTile({ recipe, onClick, likesCount }) {
+export default function RecipeTile({ recipe, onClick, likesCount, fixedRatio = false }) {
   const [imgError, setImgError] = useState(false)
 
   const totalTime = (recipe?.prep_time || 0) + (recipe?.cook_time || 0)
@@ -35,17 +37,17 @@ export default function RecipeTile({ recipe, onClick, likesCount }) {
       className="group cursor-pointer rounded-2xl select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2"
     >
       {/* ── Media ─────────────────────────────────────────────── */}
-      <div className="relative w-full rounded-2xl overflow-hidden bg-neutral-100 group-hover:shadow-md transition-shadow duration-300">
+      <div className={`relative w-full rounded-2xl overflow-hidden bg-neutral-100 group-hover:shadow-md transition-shadow duration-300 ${fixedRatio ? 'aspect-[4/5]' : ''}`}>
         {hasImage ? (
           <img
             loading="lazy"
             src={recipe.image_url}
             alt={recipe?.title || 'Recipe'}
-            className="w-full block object-cover max-h-[420px]"
+            className={fixedRatio ? 'w-full h-full block object-cover' : 'w-full block object-cover max-h-[420px]'}
             onError={() => setImgError(true)}
           />
         ) : (
-          <div className="w-full aspect-[4/3] bg-[#fff1ed] flex items-center justify-center text-[#e1bfb5]">
+          <div className={`w-full ${fixedRatio ? 'h-full' : 'aspect-[4/3]'} bg-[#fff1ed] flex items-center justify-center text-[#e1bfb5]`}>
             {/* Simple plate icon */}
             <svg className="w-12 h-12" fill="none" viewBox="0 0 48 48" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <circle cx="24" cy="26" r="14" />

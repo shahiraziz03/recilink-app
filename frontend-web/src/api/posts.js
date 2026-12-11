@@ -144,8 +144,9 @@ export async function deleteRecipePost(postId, token) {
   return true
 }
 
-export const getPersonalizedPostFeed = (token) =>
+export const getPersonalizedPostFeed = (token, offset = 0, limit = 12) =>
   API.get('/posts/feed/personalized', {
+    params: { offset, limit },
     headers: token ? { Authorization: `Bearer ${token}` } : {}
   })
 
@@ -195,7 +196,10 @@ export function uploadMedia(file, token, onProgress = null, signal = null) {
       let data = {}
       try {
         data = JSON.parse(xhr.responseText)
-      } catch (e) {}
+      } catch {
+        // Not JSON (e.g. an HTML error page from a proxy): keep data = {}.
+        // The status check below still rejects with a clear message.
+      }
 
 
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -206,7 +210,7 @@ export function uploadMedia(file, token, onProgress = null, signal = null) {
       }
     }
 
-    xhr.onerror = (e) => {
+    xhr.onerror = () => {
       if (aborted) return
       reject(new Error('Network error during upload. Please check your server connection.'))
     }

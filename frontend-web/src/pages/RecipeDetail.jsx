@@ -175,7 +175,7 @@ export default function RecipeDetail() {
       try {
         const [recipeRes, savedRes] = await Promise.all([
           getRecipeById(id),
-          isRecipeSaved(id).catch(() => null)
+          token ? isRecipeSaved(id).catch(() => null) : Promise.resolve({ data: { saved: false } }) // logged out: not saved, no 401
         ])
         if (cancelled) return
         // If only the saved check failed, keep what the cache knew
@@ -195,7 +195,7 @@ export default function RecipeDetail() {
     }
     fetchRecipe()
     return () => { cancelled = true }
-  }, [id, attempt])
+  }, [id, attempt, token])
 
   // Comments and similar recipes load on their own; failures stay quiet
   useEffect(() => {
