@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import ConfirmDialog from './ConfirmDialog'
 
 const navItems = [
   {
@@ -53,16 +55,19 @@ export default function Sidebar() {
   const location = useLocation()
   const navigate = useNavigate()
   const { user, logoutUser } = useAuth()
+  const [confirmLogout, setConfirmLogout] = useState(false)
 
   // Hide sidebar on auth pages
   if (['/login', '/register'].includes(location.pathname)) return null
 
   const handleLogout = () => {
+    setConfirmLogout(false)
     logoutUser()
     navigate('/login')
   }
 
   return (
+    <>
     <aside className="fixed left-0 top-0 h-screen w-[72px] lg:w-56 bg-white border-r border-[#f7ddd5] flex flex-col z-40 shadow-sm transition-all duration-200">
       {/* Logo */}
       <div className="px-3 lg:px-5 py-4 lg:py-6 border-b border-[#f7ddd5] flex items-center justify-center lg:justify-start">
@@ -117,7 +122,7 @@ export default function Sidebar() {
               </div>
             </Link>
             <button
-              onClick={handleLogout}
+              onClick={() => setConfirmLogout(true)}
               title="Log Out"
               className="sidebar-link w-full text-left justify-center lg:justify-start px-2 lg:px-4"
             >
@@ -147,5 +152,14 @@ export default function Sidebar() {
         )}
       </div>
     </aside>
+    <ConfirmDialog
+      open={confirmLogout}
+      title="Log out?"
+      message="You will need to log in again to see your feed and saved recipes."
+      confirmLabel="Log Out"
+      onConfirm={handleLogout}
+      onCancel={() => setConfirmLogout(false)}
+    />
+    </>
   )
 }

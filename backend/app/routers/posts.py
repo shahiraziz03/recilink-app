@@ -488,6 +488,8 @@ async def create_post(
 
     cover_photo_url = data.cover_photo_url
     video_url = data.video_url
+    if not cover_photo_url and not video_url:  # UC-11: a post needs a photo or video
+        raise HTTPException(status_code=400, detail="Add a photo or video to share your recipe")
     if cover_photo_url and video_url:
         raise HTTPException(status_code=400, detail="Choose either a photo or a video, not both")
     if video_url and not cover_photo_url:

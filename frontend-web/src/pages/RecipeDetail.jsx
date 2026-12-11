@@ -65,9 +65,14 @@ export default function RecipeDetail() {
   const [isSaved, setIsSaved] = useState(false)
   const [savesCount, setSavesCount] = useState(0)
 
+  // error: null, 'not_found' (404) or 'failed' (network or server problem)
+  // attempt goes up on "Try Again", which runs the fetch below again (FR25)
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
     const fetchRecipe = async () => {
       setLoading(true)
+      setError(null)
       try {
         const [recipeRes, savedRes] = await Promise.all([
           getRecipeById(id),
@@ -76,14 +81,15 @@ export default function RecipeDetail() {
         setRecipe(recipeRes.data)
         setSavesCount(recipeRes.data.saves_count || 0)
         setIsSaved(savedRes.data.saved)
-      } catch {
-        setError('Recipe not found.')
+      } catch (err) {
+        setRecipe(null)
+        setError(err?.response?.status === 404 ? 'not_found' : 'failed')
       } finally {
         setLoading(false)
       }
     }
     fetchRecipe()
-  }, [id])
+  }, [id, attempt])
 
   const handleToggleSave = async () => {
     try {
@@ -116,6 +122,24 @@ export default function RecipeDetail() {
   }
 
   // ── Error state ─────────────────────────────────────────────────────────────
+  if (error === 'failed') {
+    return (
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-center">
+        <div className="text-5xl mb-4">⚠️</div>
+        <h2 className="text-xl font-bold text-[#261814] mb-2">Couldn't load this recipe</h2>
+        <p className="text-[#8d7168] mb-6">Please check your connection and try again.</p>
+        <div className="flex gap-3 justify-center">
+          <button onClick={() => setAttempt((a) => a + 1)} className="btn-primary w-auto px-6">
+            Try Again
+          </button>
+          <button onClick={() => navigate('/')} className="btn-outline w-auto px-6">
+            Back to Home
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   if (error || !recipe) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-center">
