@@ -202,7 +202,9 @@ async def get_similar_recipes(
         ORDER BY jaccard DESC
         LIMIT $limit
         RETURN other.name AS recipe_name, jaccard, shared AS shared_ingredients
-    """, title=normalize_title(recipe.title), limit=limit).data()
+    """, title=normalize_title(recipe.title), limit=limit * 5).data()
+    # limit * 5: extra candidates, because the dietary filter below can remove
+    # many of them (e.g. a vegetarian user on a meat dish). Cut to limit later.
 
     if not neo4j_results:
         return []
@@ -235,6 +237,9 @@ async def get_similar_recipes(
     # Sort by descending Jaccard score
     score_map = {r["recipe_name"]: r["jaccard"] for r in neo4j_results}
     similar.sort(key=lambda r: score_map.get(normalize_title(r.title), 0), reverse=True)
+
+    # Return only the requested number (and only enrich those)
+    similar = similar[:limit]
 
     # ── 4. Enrich with saves / comments counts ─────────────────────────────────
     ids = [r.id for r in similar]
