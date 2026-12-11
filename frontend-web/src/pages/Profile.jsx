@@ -15,16 +15,6 @@ import { uploadMedia } from '../api/posts'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
-const DIETARY_OPTIONS = [
-  'Halal',
-  'Vegetarian',
-  'Vegan',
-  'Gluten-Free',
-  'Dairy-Free',
-  'Keto',
-  'Nut-Free'
-]
-
 function getInitials(username) {
   return username ? username.slice(0, 2).toUpperCase() : '?'
 }
@@ -59,20 +49,12 @@ export default function Profile() {
   const [modalType, setModalType] = useState(null) // 'followers' | 'following'
   const [modalUsers, setModalUsers] = useState([])
 
-  // Configuration Modal state
-  const [showSettings, setShowSettings] = useState(false)
-  const [bio, setBio] = useState('')
-  const [dietary, setDietary] = useState([])
-  const [newIngredient, setNewIngredient] = useState('')
-  const [ingredients, setIngredients] = useState([])
-
   // Avatar upload (FR12)
   const avatarInputRef = useRef(null)
   const [avatarUploading, setAvatarUploading] = useState(false)
   const [avatarError, setAvatarError] = useState('')
 
   // Action states
-  const [updating, setUpdating] = useState(false)
   const [checkinLoading, setCheckinLoading] = useState(false)
 
   useEffect(() => {
@@ -91,9 +73,6 @@ export default function Profile() {
         
         const profileData = profRes.data
         setProfile(profileData)
-        setBio(profileData.bio || '')
-        setDietary(profileData.dietary_preferences || [])
-        setIngredients(profileData.frequently_used_ingredients || [])
         setStreakInfo(streakRes.data)
 
         const currentUserId = profileData.user_id || user?.id
@@ -152,45 +131,6 @@ export default function Profile() {
       console.error(err)
     } finally {
       setCheckinLoading(false)
-    }
-  }
-
-  const handleDietaryToggle = (pref) => {
-    setDietary(prev => 
-      prev.includes(pref) ? prev.filter(p => p !== pref) : [...prev, pref]
-    )
-  }
-
-  const handleAddIngredient = (e) => {
-    e.preventDefault()
-    if (newIngredient.trim() && !ingredients.includes(newIngredient.trim())) {
-      setIngredients(prev => [...prev, newIngredient.trim()])
-      setNewIngredient('')
-    }
-  }
-
-  const handleRemoveIngredient = (ing) => {
-    setIngredients(prev => prev.filter(i => i !== ing))
-  }
-
-  const handleSaveProfile = async (e) => {
-    e.preventDefault()
-    setUpdating(true)
-    setError(null)
-    try {
-      const payload = {
-        bio,
-        dietary_preferences: dietary,
-        frequently_used_ingredients: ingredients
-      }
-      const res = await updateMyProfile(payload)
-      setProfile(res.data)
-      setShowSettings(false)
-    } catch (err) {
-      setError('Failed to save profile changes.')
-      console.error(err)
-    } finally {
-      setUpdating(false)
     }
   }
 
@@ -329,21 +269,11 @@ export default function Profile() {
           <p role="alert" className="text-xs text-red-600">{avatarError}</p>
         )}
 
-        {/* Username + Edit Profile Icon */}
+        {/* Username */}
         <div className="flex items-center gap-2 mt-2">
           <h1 className="text-2xl font-extrabold text-[#261814] tracking-tight" style={{ fontFamily: 'Plus Jakarta Sans' }}>
             {user?.username}
           </h1>
-          <button
-            onClick={() => setShowSettings(true)}
-            className="p-1.5 rounded-full hover:bg-gray-100 text-gray-500 transition-colors"
-            title="Edit Profile Preferences"
-          >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-          </button>
         </div>
 
         {/* Account email (FR10), only on your own profile */}
@@ -379,7 +309,7 @@ export default function Profile() {
           </p>
         ) : (
           <button 
-            onClick={() => setShowSettings(true)}
+            onClick={() => navigate('/settings?tab=profile')}
             className="text-xs text-gray-400 hover:text-[#FF6B35] transition-colors"
           >
             Add a bio to express your cooking style
@@ -397,10 +327,10 @@ export default function Profile() {
           </div>
         )}
 
-        {/* Daily check-in inline badge button */}
-        <div className="pt-2">
+        {/* Daily check-in + Edit profile */}
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
           {streakInfo?.checked_in_today ? (
-            <div className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-600 text-xs px-4 py-1.5 rounded-full font-bold border border-emerald-100">
+            <div className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-600 text-xs px-4 py-2 rounded-full font-bold ring-1 ring-inset ring-emerald-100">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
               </svg>
@@ -415,6 +345,12 @@ export default function Profile() {
               📆 {checkinLoading ? 'Checking in...' : 'Claim Today\'s Cooking Streak'}
             </button>
           )}
+          <button
+            onClick={() => navigate('/settings?tab=profile')}
+            className="bg-white ring-1 ring-inset ring-[#f7ddd5] hover:bg-[#fff1ed] text-[#261814] text-xs px-5 py-2 rounded-full font-bold transition-colors flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2"
+          >
+            Edit profile
+          </button>
         </div>
       </div>
 
@@ -552,133 +488,6 @@ export default function Profile() {
           )
         )}
       </div>
-
-      {/* ── Settings Configuration Modal ──────────────────────────── */}
-      {showSettings && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl w-full max-w-[min(95vw,36rem)] max-h-[90vh] overflow-y-auto shadow-2xl p-4 sm:p-6 md:p-8 animate-slide-up relative">
-            
-            {/* Close Button */}
-            <button
-              onClick={() => setShowSettings(false)}
-              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200 text-gray-600 transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-
-            <div className="border-b border-gray-100 pb-3 mb-5">
-              <h2 className="text-lg font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-                Profile Preferences
-              </h2>
-            </div>
-
-            <form onSubmit={handleSaveProfile} className="space-y-5">
-              {/* Bio Description */}
-              <div className="space-y-1">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">Biography</label>
-                <textarea
-                  value={bio}
-                  onChange={e => setBio(e.target.value)}
-                  placeholder="Tell the community about yourself..."
-                  rows="3"
-                  className="w-full px-3.5 py-2 text-xs bg-[#fffcfb] border border-[#e1bfb5] rounded-xl focus:outline-none focus:border-[#FF6B35]"
-                />
-              </div>
-
-              {/* Dietary preferences selection */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">Dietary Rules</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {DIETARY_OPTIONS.map(pref => {
-                    const isSelected = dietary.includes(pref)
-                    return (
-                      <button
-                        type="button"
-                        key={pref}
-                        onClick={() => handleDietaryToggle(pref)}
-                        className={`text-xs font-semibold px-3 py-1 rounded-full border transition-all ${
-                          isSelected
-                            ? 'bg-[#FF6B35] text-white border-[#FF6B35]'
-                            : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                        }`}
-                      >
-                        {pref}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Tag Editor for Frequently Used Ingredients */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">Frequently Used Ingredients</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Add ingredient (e.g. eggs, rice)"
-                    value={newIngredient}
-                    onChange={e => setNewIngredient(e.target.value)}
-                    className="flex-1 px-3.5 py-1.5 text-xs bg-[#fffcfb] border border-[#e1bfb5] rounded-xl focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddIngredient}
-                    className="bg-[#261814] text-white hover:bg-black text-xs font-bold px-4 py-1.5 rounded-xl transition-all"
-                  >
-                    Add
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 border border-gray-100 rounded-xl bg-gray-50">
-                  {ingredients.length === 0 ? (
-                    <span className="text-[10px] text-gray-400 italic">No ingredients configured</span>
-                  ) : (
-                    ingredients.map(ing => (
-                      <span
-                        key={ing}
-                        className="inline-flex items-center gap-1 bg-white border border-gray-200 text-gray-600 text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                      >
-                        {ing}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveIngredient(ing)}
-                          className="text-red-500 hover:text-red-700 font-bold ml-0.5"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              {/* Modal footer save actions */}
-              <div className="flex gap-2 pt-3 border-t border-gray-100">
-                <button
-                  type="submit"
-                  disabled={updating}
-                  className="bg-[#FF6B35] hover:bg-[#ff5516] text-white font-bold text-xs flex-1 py-2.5 rounded-full shadow-sm transition-all active:scale-95"
-                >
-                  {updating ? 'Saving Changes...' : 'Save Preferences'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBio(profile?.bio || '')
-                    setDietary(profile?.dietary_preferences || [])
-                    setIngredients(profile?.frequently_used_ingredients || [])
-                    setShowSettings(false)
-                  }}
-                  className="bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs px-6 py-2.5 rounded-full w-auto"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* ── Followers / Following User List Modal ─────────────────── */}
       {modalType && (

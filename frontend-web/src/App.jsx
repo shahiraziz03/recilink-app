@@ -11,6 +11,7 @@ import PostRecipe from './pages/PostRecipe'
 import Community from './pages/Community'
 import Profile from './pages/Profile'
 import PublicProfile from './pages/PublicProfile'
+import Settings from './pages/Settings'
 
 const AUTH_ROUTES = ['/login', '/register']
 
@@ -42,6 +43,7 @@ function Layout() {
           <Route path="/post" element={<PostRecipe />} />
           <Route path="/community" element={<Community />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/settings" element={<Settings />} />
           <Route path="/users/:id" element={<PublicProfile />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />

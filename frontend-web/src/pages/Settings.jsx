@@ -1,0 +1,598 @@
+import { useState, useEffect, useRef } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { getMyProfile, updateMyProfile } from '../api/recipes'
+import { uploadMedia } from '../api/posts'
+import ConfirmDialog from '../components/ConfirmDialog'
+
+const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
+const BIO_MAX = 500 // bio column is 500 characters
+const INGREDIENT_MAX = 40
+
+const SECTIONS = [
+  { id: 'profile', label: 'Edit profile' },
+  { id: 'food', label: 'Food preferences' },
+  { id: 'account', label: 'Account' },
+]
+
+// The only dietary options shown. Other saved values (e.g. "Keto" from the
+// old popup) are kept untouched when saving.
+const DIET_OPTIONS = ['Halal', 'Vegetarian', 'Vegan']
+
+const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+
+function getInitials(username) {
+  return username ? username.slice(0, 2).toUpperCase() : '?'
+}
+
+function apiError(err) {
+  const detail = err?.response?.data?.detail
+  return typeof detail === 'string' && detail ? detail : 'Could not save. Please try again.'
+}
+
+// Case-insensitive, de-duplicated list. The 3 shown options get their
+// standard spelling; anything else keeps its saved spelling.
+function normaliseDiet(list) {
+  const out = []
+  const seen = new Set()
+  for (const raw of list || []) {
+    const value = String(raw).trim()
+    const key = value.toLowerCase()
+    if (!value || seen.has(key)) continue
+    seen.add(key)
+    out.push(DIET_OPTIONS.find((o) => o.toLowerCase() === key) || value)
+  }
+  return out
+}
+
+function dietKey(list) {
+  return normaliseDiet(list).map((v) => v.toLowerCase()).sort().join('|')
+}
+
+function SectionHeading({ title, helper }) {
+  return (
+    <div className="mb-4">
+      <h2 className="text-base font-bold text-[#261814]">{title}</h2>
+      {helper && <p className="text-sm text-[#8d7168] mt-1">{helper}</p>}
+    </div>
+  )
+}
+
+function SaveRow({ onSave, disabled, saving, saved, error }) {
+  return (
+    <div className="pt-2">
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={onSave}
+          disabled={disabled || saving}
+          className={`btn-primary w-auto px-6 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 ${FOCUS_RING}`}
+        >
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+        {/* Always in the DOM so screen readers announce "Saved" when it appears */}
+        <span role="status" aria-live="polite" className="inline-flex items-center gap-1 text-sm font-semibold text-green-600">
+          {saved && (
+            <>
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+              Saved
+            </>
+          )}
+        </span>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-600 mt-3">{error}</p>}
+    </div>
+  )
+}
+
+export default function Settings() {
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const { user, token, updateUser, logoutUser } = useAuth()
+
+  const tabParam = searchParams.get('tab')
+  const activeTab = SECTIONS.some((s) => s.id === tabParam) ? tabParam : 'profile'
+
+  // Loaded profile (last saved values)
+  const [profile, setProfile] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+
+  // Drafts (kept when switching sections)
+  const [bio, setBio] = useState('')
+  const [dietary, setDietary] = useState([])
+  const [ingredients, setIngredients] = useState([])
+  const [newIngredient, setNewIngredient] = useState('')
+
+  // Save status per section: { saving, saved, error }
+  const [status, setStatus] = useState({ profile: {}, food: {} })
+  const savedTimers = useRef({})
+
+  // Avatar
+  const avatarInputRef = useRef(null)
+  const [avatarUploading, setAvatarUploading] = useState(false)
+  const [avatarError, setAvatarError] = useState('')
+  const [confirmRemove, setConfirmRemove] = useState(false)
+
+  const [confirmLogout, setConfirmLogout] = useState(false)
+
+  useEffect(() => {
+    if (!token) {
+      navigate('/login')
+      return
+    }
+    let cancelled = false
+    const load = async () => {
+      setLoading(true)
+      setLoadError('')
+      try {
+        const res = await getMyProfile()
+        if (cancelled) return
+        const p = res.data
+        setProfile(p)
+        setBio(p.bio || '')
+        setDietary(p.dietary_preferences || [])
+        setIngredients(p.frequently_used_ingredients || [])
+      } catch {
+        if (!cancelled) setLoadError('Could not load your settings.')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+    return () => { cancelled = true }
+  }, [token, navigate, attempt])
+
+  useEffect(() => {
+    const timers = savedTimers.current
+    return () => Object.values(timers).forEach(clearTimeout)
+  }, [])
+
+  const setSection = (section, value) =>
+    setStatus((prev) => ({ ...prev, [section]: value }))
+
+  const flashSaved = (section) => {
+    setSection(section, { saved: true })
+    clearTimeout(savedTimers.current[section])
+    savedTimers.current[section] = setTimeout(() => setSection(section, {}), 2000)
+  }
+
+  // ── Dirty checks ──────────────────────────────────────────────────────────
+  const bioDirty = profile !== null && bio !== (profile.bio || '')
+  const foodDirty = profile !== null && (
+    dietKey(dietary) !== dietKey(profile.dietary_preferences) ||
+    JSON.stringify(ingredients) !== JSON.stringify(profile.frequently_used_ingredients || [])
+  )
+
+  // ── Edit profile ──────────────────────────────────────────────────────────
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = '' // allow picking the same file again later
+    if (!file) return
+    setAvatarError('')
+    if (!file.type.startsWith('image/')) {
+      setAvatarError('Please choose an image file (JPG, PNG or WebP).')
+      return
+    }
+    if (file.size > MAX_AVATAR_MB * 1024 * 1024) {
+      setAvatarError(`Image is too large (max ${MAX_AVATAR_MB}MB).`)
+      return
+    }
+    setAvatarUploading(true)
+    try {
+      const uploaded = await uploadMedia(file, token)
+      const res = await updateMyProfile({ avatar_url: uploaded.url })
+      setProfile((prev) => ({ ...prev, avatar_url: res.data.avatar_url }))
+      updateUser?.({ avatar_url: res.data.avatar_url || null })
+    } catch (err) {
+      // Upload errors already have a friendly message; profile save errors come from axios
+      const detail = err?.response?.data?.detail
+      setAvatarError(
+        (typeof detail === 'string' && detail) ||
+        (err?.response ? 'Could not save your new photo. Please try again.' : err?.message) ||
+        'Could not upload the photo. Please try again.'
+      )
+    } finally {
+      setAvatarUploading(false)
+    }
+  }
+
+  const handleRemoveAvatar = async () => {
+    setConfirmRemove(false)
+    setAvatarError('')
+    setAvatarUploading(true)
+    try {
+      const res = await updateMyProfile({ avatar_url: '' })
+      setProfile((prev) => ({ ...prev, avatar_url: res.data.avatar_url }))
+      updateUser?.({ avatar_url: res.data.avatar_url || null })
+    } catch (err) {
+      setAvatarError(apiError(err))
+    } finally {
+      setAvatarUploading(false)
+    }
+  }
+
+  const handleSaveBio = async () => {
+    setSection('profile', { saving: true })
+    try {
+      const res = await updateMyProfile({ bio })
+      setProfile((prev) => ({ ...prev, bio: res.data.bio }))
+      setBio(res.data.bio || '')
+      flashSaved('profile')
+    } catch (err) {
+      setSection('profile', { error: apiError(err) })
+    }
+  }
+
+  // ── Food preferences ──────────────────────────────────────────────────────
+  const isDietSelected = (option) =>
+    dietary.some((v) => String(v).trim().toLowerCase() === option.toLowerCase())
+
+  const toggleDiet = (option) => {
+    const key = option.toLowerCase()
+    setDietary((prev) =>
+      isDietSelected(option)
+        ? prev.filter((v) => String(v).trim().toLowerCase() !== key)
+        : [...prev, option]
+    )
+  }
+
+  const addIngredient = () => {
+    const value = newIngredient.trim().slice(0, INGREDIENT_MAX)
+    if (!value) return
+    const exists = ingredients.some((i) => i.toLowerCase() === value.toLowerCase())
+    if (!exists) setIngredients((prev) => [...prev, value])
+    setNewIngredient('')
+  }
+
+  const removeIngredient = (name) =>
+    setIngredients((prev) => prev.filter((i) => i !== name))
+
+  const handleSaveFood = async () => {
+    setSection('food', { saving: true })
+    try {
+      const res = await updateMyProfile({
+        dietary_preferences: normaliseDiet(dietary),
+        frequently_used_ingredients: ingredients,
+      })
+      setProfile((prev) => ({
+        ...prev,
+        dietary_preferences: res.data.dietary_preferences,
+        frequently_used_ingredients: res.data.frequently_used_ingredients,
+      }))
+      setDietary(res.data.dietary_preferences || [])
+      setIngredients(res.data.frequently_used_ingredients || [])
+      flashSaved('food')
+    } catch (err) {
+      setSection('food', { error: apiError(err) })
+    }
+  }
+
+  // ── Account ───────────────────────────────────────────────────────────────
+  const handleLogout = () => {
+    setConfirmLogout(false)
+    logoutUser()
+    navigate('/login')
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────────
+  const username = profile?.username || user?.username || ''
+  const email = profile?.email || user?.email || ''
+
+  const renderProfile = () => (
+    <div className="space-y-10">
+      {/* Photo */}
+      <section>
+        <SectionHeading title="Profile photo" />
+        <div className="flex flex-wrap items-center gap-5">
+          <div className="relative">
+            {profile?.avatar_url ? (
+              <img
+                src={profile.avatar_url}
+                alt={`${username || 'User'} profile photo`}
+                className="w-20 h-20 rounded-full object-cover"
+              />
+            ) : (
+              <div className="w-20 h-20 rounded-full bg-[#FF6B35] flex items-center justify-center text-white text-2xl font-extrabold">
+                {getInitials(username)}
+              </div>
+            )}
+            {avatarUploading && (
+              <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center">
+                <svg className="animate-spin w-6 h-6 text-white" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              disabled={avatarUploading}
+              className={`btn-primary w-auto px-5 disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+            >
+              Change photo
+            </button>
+            {profile?.avatar_url && (
+              <button
+                type="button"
+                onClick={() => setConfirmRemove(true)}
+                disabled={avatarUploading}
+                className={`btn-outline w-auto px-5 text-[#261814] border-[#f7ddd5] disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+              >
+                Remove photo
+              </button>
+            )}
+          </div>
+          <input
+            ref={avatarInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={handleAvatarChange}
+            className="hidden"
+            aria-label="Choose a profile photo"
+          />
+        </div>
+        {avatarError && <p role="alert" className="text-sm text-red-600 mt-3">{avatarError}</p>}
+      </section>
+
+      {/* Username */}
+      <section>
+        <label htmlFor="settings-username" className="block text-base font-bold text-[#261814] mb-2">
+          Username
+        </label>
+        <input
+          id="settings-username"
+          type="text"
+          value={username}
+          readOnly
+          className="input-field bg-gray-50 text-[#8d7168] cursor-default"
+        />
+        <p className="text-xs text-[#8d7168] mt-2">Username changes are coming soon.</p>
+      </section>
+
+      {/* Bio */}
+      <section>
+        <label htmlFor="settings-bio" className="block text-base font-bold text-[#261814] mb-2">
+          Bio
+        </label>
+        <textarea
+          id="settings-bio"
+          rows={4}
+          maxLength={BIO_MAX}
+          value={bio}
+          onChange={(e) => setBio(e.target.value)}
+          placeholder="Tell the community about your cooking style"
+          className="input-field resize-y"
+        />
+        <p className="text-xs text-[#8d7168] mt-2 text-right">{bio.length} / {BIO_MAX}</p>
+        <SaveRow
+          onSave={handleSaveBio}
+          disabled={!bioDirty}
+          saving={status.profile.saving}
+          saved={status.profile.saved}
+          error={status.profile.error}
+        />
+      </section>
+    </div>
+  )
+
+  const renderFood = () => (
+    <div className="space-y-10">
+      <section>
+        <SectionHeading
+          title="Dietary needs"
+          helper="Recipes that don't fit are left out of your For You feed and recommendations."
+        />
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Dietary needs">
+          {DIET_OPTIONS.map((option) => {
+            const selected = isDietSelected(option)
+            return (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => toggleDiet(option)}
+                className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${FOCUS_RING} ${
+                  selected
+                    ? 'bg-[#261814] text-white border border-[#261814]'
+                    : 'bg-white text-[#594139] border border-[#e1bfb5] hover:border-[#261814]'
+                }`}
+              >
+                {option}
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      <section>
+        <SectionHeading
+          title="Ingredients I usually have"
+          helper="Saved to your profile. Grocery and 'what can I cook' suggestions will use this."
+        />
+        <label htmlFor="settings-ingredient" className="block text-sm font-semibold text-[#261814] mb-2">
+          Add an ingredient
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="settings-ingredient"
+            type="text"
+            maxLength={INGREDIENT_MAX}
+            value={newIngredient}
+            onChange={(e) => setNewIngredient(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                addIngredient()
+              }
+            }}
+            placeholder="e.g. eggs, rice, santan"
+            className="input-field"
+          />
+          <button
+            type="button"
+            onClick={addIngredient}
+            className={`btn-outline w-auto px-5 text-[#261814] border-[#f7ddd5] ${FOCUS_RING}`}
+          >
+            Add
+          </button>
+        </div>
+        <div className="mt-4">
+          {ingredients.length === 0 ? (
+            <p className="text-sm text-[#8d7168]">No ingredients added yet</p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {ingredients.map((name) => (
+                <li
+                  key={name}
+                  className="inline-flex items-center gap-1.5 bg-[#fff1ed] text-[#261814] text-sm font-medium pl-3 pr-1.5 py-1 rounded-full"
+                >
+                  {name}
+                  <button
+                    type="button"
+                    onClick={() => removeIngredient(name)}
+                    aria-label={`Remove ${name}`}
+                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[#8d7168] hover:text-[#261814] hover:bg-white transition-colors ${FOCUS_RING}`}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <SaveRow
+        onSave={handleSaveFood}
+        disabled={!foodDirty}
+        saving={status.food.saving}
+        saved={status.food.saved}
+        error={status.food.error}
+      />
+    </div>
+  )
+
+  const renderAccount = () => (
+    <div className="space-y-10">
+      <section className="space-y-6">
+        <div>
+          <label htmlFor="settings-email" className="block text-base font-bold text-[#261814] mb-2">
+            Email
+          </label>
+          <input
+            id="settings-email"
+            type="email"
+            value={email}
+            readOnly
+            className="input-field bg-gray-50 text-[#8d7168] cursor-default"
+          />
+          <p className="text-xs text-[#8d7168] mt-2">Email changes are coming soon.</p>
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-[#261814] mb-2">Password</h2>
+          <p className="text-sm text-[#8d7168]">Password changes are coming soon.</p>
+        </div>
+      </section>
+
+      <section className="pt-6 border-t border-[#f7ddd5]">
+        <button
+          type="button"
+          onClick={() => setConfirmLogout(true)}
+          className={`btn-outline w-auto px-6 text-red-600 border-[#f7ddd5] hover:bg-red-50 ${FOCUS_RING}`}
+        >
+          Log out
+        </button>
+      </section>
+    </div>
+  )
+
+  return (
+    <div className="min-h-screen bg-white">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <h1
+          className="text-2xl font-extrabold text-[#261814] mb-6 md:mb-8"
+          style={{ fontFamily: 'Plus Jakarta Sans' }}
+        >
+          Settings
+        </h1>
+
+        {loading ? (
+          <div className="flex justify-center py-20" role="status" aria-label="Loading settings">
+            <svg className="animate-spin w-6 h-6 text-[#FF6B35]" viewBox="0 0 24 24" fill="none">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+            </svg>
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-red-50 text-red-600 p-4 rounded-xl text-sm border border-red-200">
+            <span>{loadError}</span>
+            <button
+              type="button"
+              onClick={() => setAttempt((a) => a + 1)}
+              className={`btn-primary w-auto px-5 ${FOCUS_RING}`}
+            >
+              Try Again
+            </button>
+          </div>
+        ) : (
+          <div className="md:flex md:gap-10">
+            {/* Section menu: pill tabs below md, vertical list from md */}
+            <nav
+              aria-label="Settings sections"
+              className="flex md:flex-col gap-2 md:gap-1 overflow-x-auto scrollbar-none md:w-56 md:flex-shrink-0 mb-6 md:mb-0"
+            >
+              {SECTIONS.map((s) => {
+                const active = s.id === activeTab
+                return (
+                  <Link
+                    key={s.id}
+                    to={`/settings?tab=${s.id}`}
+                    aria-current={active ? 'page' : undefined}
+                    className={`whitespace-nowrap px-4 py-2 rounded-full md:rounded-xl text-sm border transition-colors ${FOCUS_RING} ${
+                      active
+                        ? 'bg-[#fff1ed] text-[#261814] font-semibold border-[#fff1ed]'
+                        : 'text-[#8d7168] font-medium border-[#f7ddd5] md:border-transparent hover:bg-gray-50 hover:text-[#261814]'
+                    }`}
+                  >
+                    {s.label}
+                  </Link>
+                )
+              })}
+            </nav>
+
+            <div className="flex-1 min-w-0 md:border md:border-[#f7ddd5] md:rounded-2xl md:p-8">
+              {activeTab === 'profile' && renderProfile()}
+              {activeTab === 'food' && renderFood()}
+              {activeTab === 'account' && renderAccount()}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={confirmRemove}
+        title="Remove profile photo?"
+        message="Your initials will be shown instead."
+        confirmLabel="Remove"
+        danger
+        onConfirm={handleRemoveAvatar}
+        onCancel={() => setConfirmRemove(false)}
+      />
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Log out?"
+        message="You will need to log in again to see your feed and saved recipes."
+        confirmLabel="Log Out"
+        onConfirm={handleLogout}
+        onCancel={() => setConfirmLogout(false)}
+      />
+    </div>
+  )
+}
