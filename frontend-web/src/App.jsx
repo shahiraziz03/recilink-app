@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import Sidebar from './components/Sidebar'
@@ -12,12 +13,17 @@ import Community from './pages/Community'
 import Profile from './pages/Profile'
 import PublicProfile from './pages/PublicProfile'
 import Settings from './pages/Settings'
+import useMainScrollMemory from './hooks/useMainScrollMemory'
 
 const AUTH_ROUTES = ['/login', '/register']
 
 function Layout() {
   const location = useLocation()
   const isAuthPage = AUTH_ROUTES.includes(location.pathname)
+
+  // <main> is the only scroll container: top on new pages, restore on Back
+  const mainRef = useRef(null)
+  useMainScrollMemory(mainRef)
 
   if (isAuthPage) {
     return (
@@ -37,7 +43,7 @@ function Layout() {
       {/* relative: makes main the containing block for absolute children
           (e.g. sr-only inputs), so they can't stretch the window and add a
           second scrollbar. Only main scrolls. */}
-      <main className="relative flex-1 ml-[72px] lg:ml-56 h-screen overflow-y-auto overflow-x-hidden min-w-0">
+      <main ref={mainRef} className="relative flex-1 ml-[72px] lg:ml-56 h-screen overflow-y-auto overflow-x-hidden min-w-0">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/recipes/:id" element={<RecipeDetail />} />

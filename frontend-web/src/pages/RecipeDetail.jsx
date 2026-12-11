@@ -50,13 +50,6 @@ const capitalise = (text) => {
 // Longer ingredient lists scroll with the page instead of sticking
 const STICKY_MAX_INGREDIENTS = 12
 
-// The main element is the app's scroll container, not the window
-function scrollPageToTop() {
-  const main = document.querySelector('main')
-  if (main) main.scrollTo({ top: 0 })
-  window.scrollTo(0, 0)
-}
-
 // ── Small pieces ──────────────────────────────────────────────────────────────
 function PlateIcon({ className }) {
   return (
@@ -85,33 +78,57 @@ function Fact({ label, value }) {
   )
 }
 
+// ── Page cache ────────────────────────────────────────────────────────────────
+// What the user already saw, kept in memory (not sessionStorage). On Back the
+// page renders at full height on the first frame, so useMainScrollMemory can
+// restore the scroll before paint. Fresh data then loads quietly.
+// value: { recipe, isSaved, savesCount, comments, similar }
+const recipeCache = new Map() // key: String(id)
+const RECIPE_CACHE_MAX = 20
+
+// Only entries with a recipe are usable for an instant render
+function getCached(id) {
+  const entry = recipeCache.get(String(id))
+  return entry && entry.recipe ? entry : null
+}
+
+function updateCache(id, patch) {
+  const key = String(id)
+  const entry = { ...recipeCache.get(key), ...patch }
+  recipeCache.delete(key) // re-insert so the oldest entry is first
+  recipeCache.set(key, entry)
+  while (recipeCache.size > RECIPE_CACHE_MAX) {
+    recipeCache.delete(recipeCache.keys().next().value)
+  }
+}
+
 export default function RecipeDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { user, token } = useAuth()
 
-  const [recipe, setRecipe] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const [recipe, setRecipe] = useState(() => getCached(id)?.recipe ?? null)
+  const [loading, setLoading] = useState(() => !getCached(id))
   const [error, setError] = useState(null)
   const [imgError, setImgError] = useState(false)
 
   // Social states
-  const [isSaved, setIsSaved] = useState(false)
-  const [savesCount, setSavesCount] = useState(0)
+  const [isSaved, setIsSaved] = useState(() => getCached(id)?.isSaved ?? false)
+  const [savesCount, setSavesCount] = useState(() => getCached(id)?.savesCount ?? 0)
 
   // Cooking helpers (local only, not saved)
   const [haveItems, setHaveItems] = useState(() => new Set())
   const [doneSteps, setDoneSteps] = useState(() => new Set())
 
   // Comments
-  const [comments, setComments] = useState([])
-  const [commentsLoaded, setCommentsLoaded] = useState(false)
+  const [comments, setComments] = useState(() => getCached(id)?.comments ?? [])
+  const [commentsLoaded, setCommentsLoaded] = useState(() => Boolean(getCached(id)?.comments))
   const [newComment, setNewComment] = useState('')
   const [sending, setSending] = useState(false)
   const [commentError, setCommentError] = useState('')
 
   // More like this: null while loading, [] hides the section
-  const [similar, setSimilar] = useState(null)
+  const [similar, setSimilar] = useState(() => getCached(id)?.similar ?? null)
 
   // error: null, 'not_found' (404) or 'failed' (network or server problem)
   // attempt goes up on "Try Again", which runs the fetch below again (FR25)
@@ -127,54 +144,85 @@ export default function RecipeDetail() {
     setNewComment('')
     setCommentError('')
     setImgError(false)
-    setComments([])
-    setCommentsLoaded(false)
-    setSimilar(null)
+    // Seen before: show the cached page at once. Otherwise reset as usual.
+    const cached = getCached(id)
+    if (cached) {
+      setRecipe(cached.recipe)
+      setIsSaved(cached.isSaved ?? false)
+      setSavesCount(cached.savesCount ?? 0)
+      setComments(cached.comments ?? [])
+      setCommentsLoaded(Boolean(cached.comments))
+      setSimilar(cached.similar ?? null)
+      setLoading(false)
+      setError(null)
+    } else {
+      setComments([])
+      setCommentsLoaded(false)
+      setSimilar(null)
+    }
   }
 
-  // Jump to the top when the recipe changes
   useEffect(() => {
-    scrollPageToTop()
-  }, [id])
+    let cancelled = false
+    // Cached: refresh quietly in the background (no loading view, no error)
+    const cached = getCached(id)
 
-  useEffect(() => {
     const fetchRecipe = async () => {
-      setLoading(true)
-      setError(null)
+      if (!cached) {
+        setLoading(true)
+        setError(null)
+      }
       try {
         const [recipeRes, savedRes] = await Promise.all([
           getRecipeById(id),
-          isRecipeSaved(id).catch(() => ({ data: { saved: false } }))
+          isRecipeSaved(id).catch(() => null)
         ])
+        if (cancelled) return
+        // If only the saved check failed, keep what the cache knew
+        const saved = savedRes ? savedRes.data.saved : (cached?.isSaved ?? false)
+        const count = recipeRes.data.saves_count || 0
         setRecipe(recipeRes.data)
-        setSavesCount(recipeRes.data.saves_count || 0)
-        setIsSaved(savedRes.data.saved)
+        setSavesCount(count)
+        setIsSaved(saved)
+        updateCache(id, { recipe: recipeRes.data, isSaved: saved, savesCount: count })
       } catch (err) {
+        if (cancelled || cached) return // keep the cached page
         setRecipe(null)
         setError(err?.response?.status === 404 ? 'not_found' : 'failed')
       } finally {
-        setLoading(false)
+        if (!cancelled && !cached) setLoading(false)
       }
     }
     fetchRecipe()
+    return () => { cancelled = true }
   }, [id, attempt])
 
   // Comments and similar recipes load on their own; failures stay quiet
   useEffect(() => {
     let cancelled = false
+    const cached = getCached(id)
 
     getComments(id)
-      .then((res) => { if (!cancelled) setComments(res.data || []) })
+      .then((res) => {
+        if (cancelled) return
+        const list = res.data || []
+        setComments(list)
+        updateCache(id, { comments: list })
+      })
       .catch(() => {})
       .finally(() => { if (!cancelled) setCommentsLoaded(true) })
 
     getSimilarRecipes(id, 8)
       .then((res) => {
         if (cancelled) return
-        const list = Array.isArray(res.data) ? res.data : []
-        setSimilar(list.filter((r) => String(r.id) !== String(id)))
+        const list = (Array.isArray(res.data) ? res.data : []).filter((r) => String(r.id) !== String(id))
+        setSimilar(list)
+        updateCache(id, { similar: list })
       })
-      .catch(() => { if (!cancelled) setSimilar([]) })
+      .catch(() => {
+        // Cached: keep the tiles the user already saw
+        if (!cancelled && !cached?.similar) setSimilar([])
+      })
 
     return () => { cancelled = true }
   }, [id, attempt])
@@ -200,6 +248,7 @@ export default function RecipeDetail() {
       const res = await toggleSaveRecipe(id)
       setIsSaved(res.data.saved)
       setSavesCount(res.data.saves_count)
+      updateCache(id, { isSaved: res.data.saved, savesCount: res.data.saves_count })
     } catch (err) {
       if (err?.response?.status === 401) navigate('/login')
     }
@@ -226,7 +275,12 @@ export default function RecipeDetail() {
     setCommentError('')
     try {
       const res = await createComment(id, content)
-      setComments((prev) => [...prev, res.data])
+      setComments((prev) => {
+        const next = [...prev, res.data]
+        // Same value on every call, so safe if React runs this twice
+        updateCache(id, { comments: next })
+        return next
+      })
       setNewComment('')
     } catch (err) {
       const detail = err?.response?.data?.detail
@@ -607,17 +661,17 @@ export default function RecipeDetail() {
             </h2>
             <p className="text-sm text-[#8d7168] mt-1">Recipes that share the most ingredients with this one.</p>
 
-            <div className="mt-6 columns-2 md:columns-3 xl:columns-4 gap-4">
+            <div className="mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 gap-y-5">
               {similar === null
                 ? [1, 2, 3, 4].map((n) => (
-                  <div key={n} className="break-inside-avoid mb-5 animate-pulse" aria-hidden="true">
-                    <div className={`w-full rounded-2xl bg-[#fff1ed] ${n % 2 === 0 ? 'h-56' : 'h-40'}`} />
+                  <div key={n} className="animate-pulse" aria-hidden="true">
+                    <div className="w-full aspect-[4/5] rounded-2xl bg-[#fff1ed]" />
                     <div className="h-3.5 bg-[#fff1ed] rounded-full w-3/4 mt-2" />
                   </div>
                 ))
                 : similar.map((r) => (
-                  <div key={r.id} className="break-inside-avoid mb-5">
-                    <RecipeTile recipe={r} onClick={() => navigate(`/recipes/${r.id}`)} />
+                  <div key={r.id}>
+                    <RecipeTile fixedRatio recipe={r} onClick={() => navigate(`/recipes/${r.id}`)} />
                   </div>
                 ))}
             </div>
