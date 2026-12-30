@@ -451,7 +451,7 @@ export default function Home() {
         <input
           id="discover-search"
           type="search"
-          placeholder="Search recipes"
+          placeholder="Search recipes or ingredients"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="w-full h-12 pl-11 pr-12 rounded-full bg-white border border-[#e1bfb5] text-[15px] text-[#261814] placeholder:text-[#8d7168] focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30 [&::-webkit-search-cancel-button]:hidden"

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_, cast, String
 from typing import List, Optional, Union
 from pydantic import BaseModel
 from datetime import datetime
@@ -17,6 +17,7 @@ from neo4j import Session as Neo4jSession
 # Dietary filter lives in app/core/dietary.py (whole-word match, Malay names,
 # safe phrases). Imported here so existing imports from this module still work.
 from app.core.dietary import passes_dietary_filter  # noqa: F401
+from app.core.search import search_rank, words_of
 
 
 router = APIRouter(prefix="/recipes", tags=["Recipes"])
@@ -156,19 +157,36 @@ async def search_recipes(
     preferences: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db)
 ):
-    """Search and filter recipes by title, cuisine or difficulty."""
+    """
+    Search by title, ingredient or description (FR22), best match first (FR23).
+    Filter by cuisine, difficulty and diet. With no search text: newest first.
+    """
     query = select(Recipe)
     if dataset_only:
         query = query.where(Recipe.source == "dataset")
-    if q:
-        query = query.where(Recipe.title.ilike(f"%{q}%"))
+    q_words = words_of(q)
+    if q and q.strip() and not q_words:  # only punctuation
+        return []
+    for word in q_words:
+        # Rough cut in the database; search_rank below decides. Skipped for
+        # non-English letters, which the JSON column stores escaped.
+        if word.isascii():
+            query = query.where(or_(
+                Recipe.title.icontains(word, autoescape=True),
+                Recipe.description.icontains(word, autoescape=True),
+                cast(Recipe.ingredients, String).icontains(word, autoescape=True),
+            ))
     if cuisine:
         query = query.where(Recipe.cuisine == cuisine)
     if difficulty:
         query = query.where(Recipe.difficulty == difficulty)
 
-    result = await db.execute(query.order_by(Recipe.created_at.desc()))
+    result = await db.execute(query.order_by(Recipe.created_at.desc(), Recipe.id.desc()))
     recipes = result.scalars().all()
+    if q_words:
+        ranked = [(search_rank(q_words, r.title, r.ingredients, r.description), r) for r in recipes]
+        # Stable sort: newest first within the same rank
+        recipes = [r for _, r in sorted((x for x in ranked if x[0] is not None), key=lambda x: x[0])]
     prefs_list = [p.strip().lower() for p in (preferences or "").split(",") if p.strip()]
     if prefs_list:
         recipes = [r for r in recipes if passes_dietary_filter(r.ingredients or [], prefs_list)]

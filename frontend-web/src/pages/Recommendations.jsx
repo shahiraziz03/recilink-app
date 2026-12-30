@@ -13,7 +13,7 @@ async function enrichRecipes(names) {
         const res = await searchRecipes({ q: name })
         const match = res.data?.find(
           (r) => r.title.toLowerCase().trim() === name.toLowerCase().trim()
-        ) || res.data?.[0]
+        ) || res.data?.find((r) => r.title.toLowerCase().includes(name.toLowerCase().trim()))
         return match ? { name, id: match.id, image_url: match.image_url, cuisine: match.cuisine, difficulty: match.difficulty, prep_time: match.prep_time, cook_time: match.cook_time } : { name }
       } catch {
         return { name }
