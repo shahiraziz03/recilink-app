@@ -22,9 +22,11 @@ NON_HALAL = [
     # pork
     "pork", "lard", "bacon", "ham", "prosciutto", "pancetta", "salami",
     "pepperoni", "chorizo", "char siu", "babi", "khinzir",
+    "chinese sausage", "lap cheong", "guanciale", "mortadella",
     # alcohol
     "wine", "beer", "alcohol", "rum", "brandy", "sake", "mirin", "shaoxing",
     "hua tiao", "whisky", "whiskey", "vodka", "gin", "liqueur", "kahlua",
+    "marsala",
     "cognac", "sherry", "arak",
     # usually from pork
     "gelatin", "gelatine", "marshmallow", "suet",
@@ -34,7 +36,8 @@ MEAT_AND_SEAFOOD = [
     # meat (English)
     "chicken", "beef", "lamb", "pork", "mutton", "veal", "duck", "turkey",
     "venison", "goose", "meat", "bacon", "ham", "sausage", "pepperoni",
-    "salami", "chorizo", "lard", "suet",
+    "salami", "chorizo", "lard", "suet", "pancetta", "prosciutto",
+    "guanciale", "mortadella", "char siu", "lap cheong",
     # seafood (English)
     "fish", "prawn", "shrimp", "crab", "squid", "octopus", "anchovy",
     "anchovies", "tuna", "salmon", "sardine", "mackerel", "snapper",
@@ -43,8 +46,9 @@ MEAT_AND_SEAFOOD = [
     # meat and seafood (Malay)
     "ayam", "daging", "kambing", "lembu", "itik", "udang", "sotong",
     "ketam", "kerang", "ikan", "hebi",
-    # hidden seafood (Malaysian pastes and sauces)
-    "belacan", "budu", "cincalok", "petis",
+    # hidden seafood (pastes, sauces and stock)
+    "belacan", "budu", "cincalok", "petis", "worcestershire",
+    "caesar dressing", "dashi", "bonito",
     # animal gelatin
     "gelatin", "gelatine", "marshmallow",
     # joined words that whole-word matching would miss
@@ -55,6 +59,11 @@ MEAT_AND_SEAFOOD = [
 ANIMAL_PRODUCTS = [
     "milk", "cream", "butter", "cheese", "egg", "honey", "yogurt", "yoghurt",
     "ghee", "whey", "mayonnaise", "mayo", "custard",
+    # cultured milk drinks (Vitagen, Yakult)
+    "probiotic drink",
+    # cheese names without the word "cheese"
+    "parmesan", "parmigiano", "mozzarella", "cheddar", "gruyere", "pecorino",
+    "mascarpone", "ricotta", "feta",
     # Malay
     "telur", "susu", "keju", "mentega", "madu", "dadih",
     # joined words that whole-word matching would miss
@@ -65,17 +74,18 @@ ANIMAL_PRODUCTS = [
 SAFE_PHRASES = {
     "halal": [
         "halal gelatin", "halal gelatine", "halal marshmallow",
-        "halal marshmallows",
+        "halal marshmallows", "halal chinese sausage", "chicken chinese sausage",
     ],
     "vegetarian": [
         "oyster mushroom", "vegetarian oyster sauce", "mushroom oyster sauce",
+        "vegan worcestershire", "vegetarian worcestershire",
     ],
     "vegan": [
         "oyster mushroom", "vegetarian oyster sauce", "mushroom oyster sauce",
-        "coconut milk", "coconut cream", "santan", "peanut butter",
+        "vegan worcestershire", "coconut milk", "coconut cream", "santan", "peanut butter",
         "almond milk", "soy milk", "soya milk", "oat milk", "rice milk",
         "cocoa butter", "vegan butter", "vegan cheese", "vegan mayo",
-        "vegan mayonnaise", "eggless", "egg free", "egg-free", "dairy free",
+        "vegan mayonnaise", "vegan parmesan", "vegan mozzarella", "eggless", "egg free", "egg-free", "dairy free",
         "dairy-free", "susu kelapa",
     ],
 }
