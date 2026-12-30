@@ -111,12 +111,12 @@ async def recommend_recipes(
         WITH c, intersection, count(all_i) AS recipe_total
         WITH c, intersection,
              (recipe_total + $user_count - intersection) AS union_count
-        WITH c,
-             toFloat(intersection) / toFloat(union_count) AS jaccard
+        WITH c, intersection, toFloat(intersection) / toFloat(union_count) AS jaccard
         ORDER BY jaccard DESC, c.name
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
-               round(jaccard * 100) / 100 AS jaccard_score
+               round(jaccard * 100) / 100 AS jaccard_score,
+               intersection AS matched_ingredients
         LIMIT $limit
     """
 

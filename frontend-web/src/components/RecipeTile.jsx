@@ -74,7 +74,7 @@ export default function RecipeTile({ recipe, onClick, likesCount, fixedRatio = f
           )}
 
           {recipe?.cuisine && (
-            <div className="absolute top-2.5 right-2.5">
+            <div className="absolute top-2.5 right-2.5 hidden sm:block">
               <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm text-[#594139] shadow-sm">
                 {recipe.cuisine}
               </span>

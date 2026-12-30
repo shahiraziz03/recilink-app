@@ -616,7 +616,7 @@ export default function Home() {
         {error ? (
           <div className="rounded-2xl border border-[#f7ddd5] px-6 py-8 text-center">
             <p className="text-[15px] font-semibold text-[#261814]">Couldn't load recipes.</p>
-            <button type="button" onClick={retry} className={`btn-primary w-auto px-6 mt-4 ${FOCUS_RING}`}>
+            <button type="button" onClick={retry} className={`btn-primary w-auto mx-auto px-6 mt-4 ${FOCUS_RING}`}>
               Try again
             </button>
           </div>
@@ -629,7 +629,7 @@ export default function Home() {
             <p className="text-base font-semibold text-[#261814]">No recipes match these filters.</p>
             <p className="text-sm text-[#8d7168] mt-1">Try another search or clear the filters.</p>
             {anyActive && (
-              <button type="button" onClick={clearAll} className={`btn-outline w-auto px-6 mt-5 ${FOCUS_RING}`}>
+              <button type="button" onClick={clearAll} className={`btn-outline w-auto mx-auto px-6 mt-5 ${FOCUS_RING}`}>
                 Clear all
               </button>
             )}
