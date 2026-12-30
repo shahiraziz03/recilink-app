@@ -20,6 +20,19 @@ class IngredientsInput(BaseModel):
     ingredients: List[str]
 
 
+class RecommendInput(IngredientsInput):
+    preferences: List[str] = []  # diets: halal, vegetarian, vegan
+
+
+async def _titles_within_diet(db: AsyncSession, prefs: List[str]) -> set:
+    """Titles (normalised) whose recipes in PostgreSQL all fit the diets."""
+    fits = {}
+    for title, ingredients in (await db.execute(select(Recipe.title, Recipe.ingredients))).all():
+        key = normalize_title(title)
+        fits[key] = fits.get(key, True) and passes_dietary_filter(ingredients or [], prefs)
+    return {title for title, ok in fits.items() if ok}
+
+
 @router.get("/popular-ingredients")
 def get_popular_ingredients(session: Session = Depends(get_neo4j)):
     """
@@ -59,13 +72,20 @@ def search_ingredients(q: str = "", session: Session = Depends(get_neo4j)):
 
 
 @router.post("/recipes")
-def recommend_recipes(data: IngredientsInput, session: Session = Depends(get_neo4j)):
+async def recommend_recipes(
+    data: RecommendInput,
+    db: AsyncSession = Depends(get_db),
+    session: Session = Depends(get_neo4j),
+):
     """
     Recommend recipes based on user's ingredients.
     Uses ingredient matching + Jaccard Similarity from Neo4j graph.
     Queries the central DishConcept instead of specific Recipe version nodes,
     allowing multiple versions of the same recipe title to share concepts.
+    With preferences, recipes that break a diet are removed before the top 10
+    and top 5 are picked, so the lists stay full (FR40).
     """
+    prefs = [p.strip().lower() for p in data.preferences if p.strip()]
     # Normalize inputs
     normalized_inputs = [normalize_title(ing) for ing in data.ingredients if normalize_title(ing)]
 
@@ -74,12 +94,12 @@ def recommend_recipes(data: IngredientsInput, session: Session = Depends(get_neo
         MATCH (c:DishConcept)-[:CONTAINS]->(i:Ingredient)
         WHERE i.name IN $ingredients
         WITH c, count(i) AS matched_ingredients
-        ORDER BY matched_ingredients DESC
+        ORDER BY matched_ingredients DESC, c.name
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
                c.cuisine AS cuisine,
                matched_ingredients
-        LIMIT 10
+        LIMIT $limit
     """
 
     # Step 2 — Jaccard similarity via central DishConcept
@@ -93,23 +113,31 @@ def recommend_recipes(data: IngredientsInput, session: Session = Depends(get_neo
              (recipe_total + $user_count - intersection) AS union_count
         WITH c,
              toFloat(intersection) / toFloat(union_count) AS jaccard
-        ORDER BY jaccard DESC
+        ORDER BY jaccard DESC, c.name
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
                round(jaccard * 100) / 100 AS jaccard_score
-        LIMIT 5
+        LIMIT $limit
     """
 
+    # With a diet on, take every candidate first and cut after the filter
     match_results = session.run(
         match_query,
-        ingredients=normalized_inputs
+        ingredients=normalized_inputs,
+        limit=1000 if prefs else 10,
     ).data()
 
     jaccard_results = session.run(
         jaccard_query,
         ingredients=normalized_inputs,
-        user_count=len(normalized_inputs)
+        user_count=len(normalized_inputs),
+        limit=1000 if prefs else 5,
     ).data()
+
+    if prefs:
+        allowed = await _titles_within_diet(db, prefs)
+        match_results = [r for r in match_results if normalize_title(r["recipe"]) in allowed][:10]
+        jaccard_results = [r for r in jaccard_results if normalize_title(r["recipe"]) in allowed][:5]
 
     return {
         "ingredient_matches": match_results,

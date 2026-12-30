@@ -60,8 +60,8 @@ export const getPostById = (id) => API.get(`/posts/${id}`)
 export const createPost = (data) => API.post('/posts', data)
 
 // Recommendations
-export const getRecommendations = (ingredients) =>
-  API.post('/recommendations/recipes', { ingredients })
+export const getRecommendations = (ingredients, preferences = []) =>
+  API.post('/recommendations/recipes', { ingredients, preferences })
 
 export const getGrocerySuggestions = (ingredients) =>
   API.post('/recommendations/grocery', { ingredients })

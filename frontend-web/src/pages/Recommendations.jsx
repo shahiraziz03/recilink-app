@@ -1,9 +1,23 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { getRecommendations, searchRecipes, getPopularIngredients, searchIngredients } from '../api/recipes'
+import { getRecommendations, searchRecipes, getPopularIngredients, searchIngredients, getMyProfile } from '../api/recipes'
+import { useAuth } from '../context/AuthContext'
 
 // Fallback if API fails
 const FALLBACK_POPULAR = ['chicken', 'garlic', 'onion', 'egg', 'rice', 'ginger']
+
+// Dietary filter (FR40): same chips as Discover
+const DIET_FILTERS = [
+  { value: 'halal', label: 'Halal' },
+  { value: 'vegetarian', label: 'Vegetarian' },
+  { value: 'vegan', label: 'Vegan' },
+]
+const DIET_VALUES = DIET_FILTERS.map((d) => d.value)
+const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+const CHIP_SMALL = `h-9 px-3.5 rounded-full text-[13px] font-medium whitespace-nowrap flex-shrink-0 transition-colors ${FOCUS_RING}`
+const CHIP_ON = 'bg-[#261814] text-white'
+const CHIP_OFF = 'bg-white text-[#594139] ring-1 ring-inset ring-[#e1bfb5] hover:bg-[#fff1ed]'
+const SEARCH_ERROR = 'Failed to get recommendations. Make sure the backend is running.'
 
 // ── Enrich Neo4j recipe names with PostgreSQL data (image, id) ────────────────
 async function enrichRecipes(names) {
@@ -21,6 +35,40 @@ async function enrichRecipes(names) {
     })
   )
   return enriched
+}
+
+// ── Recommendations for ingredients + diets, enriched for the cards ───────────
+async function fetchRecommendations(ingredients, diets, excludeTitle) {
+  const res = await getRecommendations(ingredients, diets)
+  const { ingredient_matches, jaccard_scores } = res.data
+
+  // Enrich both lists with PostgreSQL data (images, IDs)
+  const matchNames = ingredient_matches.map(r => r.recipe)
+  const jaccardNames = jaccard_scores.map(r => r.recipe)
+  const allNames = [...new Set([...matchNames, ...jaccardNames])]
+  const enriched = await enrichRecipes(allNames)
+  const enrichMap = Object.fromEntries(enriched.map(r => [r.name, r]))
+
+  return {
+    matches: ingredient_matches
+      .filter(r => r.recipe.toLowerCase().trim() !== excludeTitle)
+      .map(r => ({
+        ...enrichMap[r.recipe],
+        name: r.recipe,
+        score: r.matched_ingredients,
+        cuisine: enrichMap[r.recipe]?.cuisine || r.cuisine,
+        difficulty: enrichMap[r.recipe]?.difficulty || r.difficulty,
+      })),
+    jaccard: jaccard_scores
+      .filter(r => r.recipe.toLowerCase().trim() !== excludeTitle)
+      .map(r => ({
+        ...enrichMap[r.recipe],
+        name: r.recipe,
+        score: r.jaccard_score,
+        cuisine: enrichMap[r.recipe]?.cuisine || '',
+        difficulty: enrichMap[r.recipe]?.difficulty || r.difficulty,
+      })),
+  }
 }
 
 // ── Matched recipe card ────────────────────────────────────────────────────────
@@ -85,16 +133,35 @@ function IngredientTag({ name, onRemove }) {
 export default function Recommendations() {
   const navigate = useNavigate()
   const location = useLocation()
+  const { token } = useAuth()
   const inputRef = useRef(null)
 
+  // Opened from a recipe page: its ingredients are searched once on load
+  const [auto] = useState(() => {
+    const list = location.state?.ingredients
+    if (!list?.length) return null
+    return {
+      ingredients: [...new Set(list.map(i => i.toLowerCase().trim()))],
+      exclude: (location.state.excludeTitle || '').toLowerCase().trim(),
+    }
+  })
+
   const [inputValue, setInputValue] = useState('')
-  const [ingredients, setIngredients] = useState([])
+  const [ingredients, setIngredients] = useState(() => auto?.ingredients ?? [])
   const [popularIngredients, setPopularIngredients] = useState(FALLBACK_POPULAR)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(Boolean(auto))
   const [error, setError] = useState(null)
-  const [results, setResults] = useState(null)
-  const [excludeTitle, setExcludeTitle] = useState('')
-  const [autoTriggered, setAutoTriggered] = useState(false)
+  const [results, setResults] = useState(null) // { matches, jaccard, ingredients, diets }
+  const [excludeTitle] = useState(() => auto?.exclude ?? '')
+
+  // Dietary filter: starts from the saved profile when logged in
+  const [diets, setDiets] = useState([])
+  const [profileReady, setProfileReady] = useState(() => !token)
+  const dietsTouchedRef = useRef(false)   // the user tapped a chip: the profile no longer overrides
+  const autoRef = useRef(auto)            // pending automatic search
+  const requestRef = useRef(0)            // only the latest response is shown
+  const lastIngredientsRef = useRef(null) // ingredients of the latest search
+  const viewRef = useRef({ results: null, loading: false })
   
   // Autocomplete states
   const [suggestionsList, setSuggestionsList] = useState([])
@@ -127,59 +194,65 @@ export default function Recommendations() {
       .catch(() => {}) // silently fall back to default
   }, []) // { matches: [], jaccard: [] }
 
-  // Pre-fill ingredients and auto-fetch recommendations once on load if navigated from Recipe Detail
-  useEffect(() => {
-    if (location.state?.ingredients?.length && !autoTriggered) {
-      const preloaded = location.state.ingredients.map(i => i.toLowerCase().trim())
-      setIngredients([...new Set(preloaded)])
-      
-      const exclude = (location.state.excludeTitle || '').toLowerCase().trim()
-      setExcludeTitle(exclude)
-      setAutoTriggered(true)
-
-      const fetchPreloaded = async () => {
-        setLoading(true)
-        setError(null)
-        try {
-          const res = await getRecommendations(preloaded)
-          const { ingredient_matches, jaccard_scores } = res.data
-
-          // Enrich both lists with PostgreSQL data (images, IDs)
-          const matchNames = ingredient_matches.map(r => r.recipe)
-          const jaccardNames = jaccard_scores.map(r => r.recipe)
-          const allNames = [...new Set([...matchNames, ...jaccardNames])]
-          const enriched = await enrichRecipes(allNames)
-          const enrichMap = Object.fromEntries(enriched.map(r => [r.name, r]))
-
-          setResults({
-            matches: ingredient_matches
-              .filter(r => r.recipe.toLowerCase().trim() !== exclude)
-              .map(r => ({
-                ...enrichMap[r.recipe],
-                name: r.recipe,
-                score: r.matched_ingredients,
-                cuisine: enrichMap[r.recipe]?.cuisine || r.cuisine,
-                difficulty: enrichMap[r.recipe]?.difficulty || r.difficulty,
-              })),
-            jaccard: jaccard_scores
-              .filter(r => r.recipe.toLowerCase().trim() !== exclude)
-              .map(r => ({
-                ...enrichMap[r.recipe],
-                name: r.recipe,
-                score: r.jaccard_score,
-                cuisine: enrichMap[r.recipe]?.cuisine || '',
-                difficulty: enrichMap[r.recipe]?.difficulty || r.difficulty,
-              })),
-          })
-        } catch (err) {
-          setError('Failed to get recommendations. Make sure the backend is running.')
-        } finally {
-          setLoading(false)
-        }
-      }
-      fetchPreloaded()
+  // One search for these ingredients and diets. A newer search wins; a failed
+  // search hides old results, so results that ignore the diet never stay.
+  const runSearch = useCallback(async (ings, dietList) => {
+    const id = ++requestRef.current
+    lastIngredientsRef.current = ings
+    setLoading(true)
+    setError(null)
+    try {
+      const lists = await fetchRecommendations(ings, dietList, excludeTitle)
+      if (id !== requestRef.current) return
+      setResults({ ...lists, ingredients: ings, diets: dietList })
+    } catch {
+      if (id !== requestRef.current) return
+      setResults(null)
+      setError(SEARCH_ERROR)
+    } finally {
+      if (id === requestRef.current) setLoading(false)
     }
-  }, [location.state, autoTriggered])
+  }, [excludeTitle])
+
+  // Search again with the same ingredients when the diets change (only if
+  // results are showing or a search is running)
+  const researchWithDiets = useCallback((nextDiets) => {
+    const { results: shown, loading: busy } = viewRef.current
+    if ((shown || busy) && lastIngredientsRef.current) runSearch(lastIngredientsRef.current, nextDiets)
+  }, [runSearch])
+
+  useEffect(() => {
+    viewRef.current = { results, loading }
+  })
+
+  // Saved diets from the profile, once. No token: no call. Failure: all off.
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    getMyProfile()
+      .then((res) => {
+        if (cancelled || dietsTouchedRef.current) return
+        const saved = (res.data?.dietary_preferences || [])
+          .map((p) => String(p).trim().toLowerCase())
+          .filter((p) => DIET_VALUES.includes(p))
+        const next = [...new Set(saved)]
+        setDiets(next)
+        if (next.length) researchWithDiets(next)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setProfileReady(true)
+      })
+    return () => { cancelled = true }
+  }, [token, researchWithDiets])
+
+  // Automatic search from a recipe page, after the profile diets are known
+  useEffect(() => {
+    if (!profileReady || !autoRef.current) return
+    const pending = autoRef.current
+    autoRef.current = null
+    runSearch(pending.ingredients, diets)
+  }, [profileReady, diets, runSearch])
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -258,51 +331,23 @@ export default function Recommendations() {
     }
   }
 
-  const handleGetRecommendations = useCallback(async () => {
+  const handleGetRecommendations = useCallback(() => {
     if (ingredients.length === 0) {
       setResults(null)
       return
     }
-    setLoading(true)
-    setError(null)
+    runSearch(ingredients, diets)
+  }, [ingredients, diets, runSearch])
 
-    try {
-      const res = await getRecommendations(ingredients)
-      const { ingredient_matches, jaccard_scores } = res.data
+  const changeDiets = (nextDiets) => {
+    dietsTouchedRef.current = true
+    setDiets(nextDiets)
+    researchWithDiets(nextDiets)
+  }
 
-      // Enrich both lists with PostgreSQL data (images, IDs)
-      const matchNames = ingredient_matches.map(r => r.recipe)
-      const jaccardNames = jaccard_scores.map(r => r.recipe)
-      const allNames = [...new Set([...matchNames, ...jaccardNames])]
-      const enriched = await enrichRecipes(allNames)
-      const enrichMap = Object.fromEntries(enriched.map(r => [r.name, r]))
-
-      setResults({
-        matches: ingredient_matches
-          .filter(r => r.recipe.toLowerCase().trim() !== excludeTitle)
-          .map(r => ({
-            ...enrichMap[r.recipe],
-            name: r.recipe,
-            score: r.matched_ingredients,
-            cuisine: enrichMap[r.recipe]?.cuisine || r.cuisine,
-            difficulty: enrichMap[r.recipe]?.difficulty || r.difficulty,
-          })),
-        jaccard: jaccard_scores
-          .filter(r => r.recipe.toLowerCase().trim() !== excludeTitle)
-          .map(r => ({
-            ...enrichMap[r.recipe],
-            name: r.recipe,
-            score: r.jaccard_score,
-            cuisine: enrichMap[r.recipe]?.cuisine || '',
-            difficulty: enrichMap[r.recipe]?.difficulty || r.difficulty,
-          })),
-      })
-    } catch {
-      setError('Failed to get recommendations. Make sure the backend is running.')
-    } finally {
-      setLoading(false)
-    }
-  }, [ingredients, excludeTitle])
+  const toggleDiet = (value) => {
+    changeDiets(diets.includes(value) ? diets.filter((d) => d !== value) : [...diets, value])
+  }
 
   return (
     <div className="max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
@@ -414,6 +459,31 @@ export default function Recommendations() {
           </div>
         </div>
 
+        {/* Dietary filter (more than one can be on) */}
+        <div className="mb-5">
+          <p className="text-xs font-semibold text-[#594139] uppercase tracking-wider mb-2">
+            Dietary filter
+          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Dietary filter">
+            {DIET_FILTERS.map((d) => (
+              <button
+                key={d.value}
+                type="button"
+                onClick={() => toggleDiet(d.value)}
+                aria-pressed={diets.includes(d.value)}
+                className={`${CHIP_SMALL} ${diets.includes(d.value) ? CHIP_ON : CHIP_OFF}`}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+          {diets.includes('halal') && (
+            <p className="text-xs text-[#8d7168] mt-2">
+              Halal checks ingredient names only. It does not confirm certification.
+            </p>
+          )}
+        </div>
+
         {/* Get Recommendations button */}
         <div className="flex items-center justify-between pt-4 border-t border-[#f7ddd5]">
           <p className="text-xs text-[#8d7168]">
@@ -452,7 +522,10 @@ export default function Recommendations() {
 
       {/* ── Results ──────────────────────────────────────────────────────── */}
       {results && (
-        <div className="space-y-8">
+        <div
+          className={`space-y-8 transition-opacity ${loading ? 'opacity-50 pointer-events-none' : ''}`}
+          aria-busy={loading ? 'true' : undefined}
+        >
 
           {/* Best Matches — ingredient count */}
           {results.matches.length > 0 && (
@@ -509,8 +582,23 @@ export default function Recommendations() {
             </div>
           )}
 
+          {/* Empty result with a diet on */}
+          {results.matches.length === 0 && results.jaccard.length === 0 && results.diets.length > 0 && (
+            <div className="text-center py-16 bg-white rounded-2xl border border-[#f7ddd5]">
+              <p className="font-semibold text-[#261814] mb-1">No recipes fit this diet</p>
+              <p className="text-sm text-[#8d7168]">Try other ingredients or turn off a diet.</p>
+              <button
+                type="button"
+                onClick={() => changeDiets([])}
+                className={`mt-4 h-9 px-4 rounded-full text-sm font-semibold ${CHIP_OFF} ${FOCUS_RING}`}
+              >
+                Clear diets
+              </button>
+            </div>
+          )}
+
           {/* Empty result */}
-          {results.matches.length === 0 && results.jaccard.length === 0 && (
+          {results.matches.length === 0 && results.jaccard.length === 0 && results.diets.length === 0 && (
             <div className="text-center py-16 bg-white rounded-2xl border border-[#f7ddd5]">
               <div className="text-5xl mb-3">🤔</div>
               <p className="font-semibold text-[#261814] mb-1">No matches found</p>
