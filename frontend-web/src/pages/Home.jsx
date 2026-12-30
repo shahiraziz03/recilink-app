@@ -84,7 +84,10 @@ function uniqueTop(list) {
   return out
 }
 
-function buildShelves(all) {
+function buildShelves(source) {
+  // Shelves only show recipes with a photo; the rest stay in the All recipes grid
+  const all = source.filter((r) => String(r.image_url || '').trim() !== '')
+
   const isSweet = (r) =>
     (r.tags || []).some((t) => String(t).toLowerCase() === 'dessert') ||
     SWEET_WORDS.some((w) => String(r.title || '').toLowerCase().includes(w))
