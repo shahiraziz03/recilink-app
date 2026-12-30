@@ -153,13 +153,16 @@ async def search_recipes(
     q: Optional[str] = Query(None),
     cuisine: Optional[str] = Query(None),
     difficulty: Optional[str] = Query(None),
+    max_time: Optional[int] = Query(None, ge=1, description="prep + cook minutes"),
+    tag: Optional[str] = Query(None),
     dataset_only: bool = Query(False),
     preferences: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db)
 ):
     """
     Search by title, ingredient or description (FR22), best match first (FR23).
-    Filter by cuisine, difficulty and diet. With no search text: newest first.
+    Filter by cuisine, difficulty, cooking time (prep + cook up to max_time
+    minutes), one tag and diet (FR21). With no search text: newest first.
     """
     query = select(Recipe)
     if dataset_only:
@@ -180,6 +183,11 @@ async def search_recipes(
         query = query.where(Recipe.cuisine == cuisine)
     if difficulty:
         query = query.where(Recipe.difficulty == difficulty)
+    if max_time:  # a recipe with no time at all is left out
+        total = func.coalesce(Recipe.prep_time, 0) + func.coalesce(Recipe.cook_time, 0)
+        query = query.where(total > 0, total <= max_time)
+    if tag and tag.strip():  # tags is a JSON list: match one whole tag, any case
+        query = query.where(cast(Recipe.tags, String).icontains(f'"{tag.strip()}"', autoescape=True))
 
     result = await db.execute(query.order_by(Recipe.created_at.desc(), Recipe.id.desc()))
     recipes = result.scalars().all()

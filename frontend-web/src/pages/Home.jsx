@@ -11,6 +11,28 @@ const DIET_FILTERS = [
   { value: 'vegetarian', label: 'Vegetarian' },
   { value: 'vegan', label: 'Vegan' },
 ]
+// Prep + cook minutes, sent as max_time
+const TIME_FILTERS = [
+  { value: 15, label: 'Up to 15 min' },
+  { value: 30, label: 'Up to 30 min' },
+  { value: 60, label: 'Up to 1 hour' },
+]
+// value is the tag sent to the API, label is shown
+const TAG_FILTERS = [
+  { value: 'ramadan', label: 'Ramadan' },
+  { value: 'raya', label: 'Raya' },
+  { value: 'chicken', label: 'Chicken' },
+  { value: 'beef', label: 'Beef' },
+  { value: 'seafood', label: 'Seafood' },
+  { value: 'noodles', label: 'Noodles' },
+  { value: 'rice', label: 'Rice' },
+  { value: 'soup', label: 'Soup' },
+  { value: 'dessert', label: 'Desserts' },
+  { value: 'drink', label: 'Drinks' },
+  { value: 'breakfast', label: 'Breakfast' },
+  { value: 'snack', label: 'Snacks' },
+  { value: 'spicy', label: 'Spicy' },
+]
 const PAGE_SIZE = 24
 const SEARCH_DEBOUNCE_MS = 400
 const LIST_CACHE_MAX = 10
@@ -105,14 +127,14 @@ function buildShelves(all) {
     .filter((shelf) => shelf.recipes.length >= SHELF_MIN)
 }
 
-function filterKeyOf({ query, cuisine, difficulty, diets }) {
-  return JSON.stringify([query.trim().toLowerCase(), cuisine, difficulty || '', sortDiets(diets)])
+function filterKeyOf({ query, cuisine, difficulty, maxTime, tag, diets }) {
+  return JSON.stringify([query.trim().toLowerCase(), cuisine, difficulty || '', maxTime || 0, tag || '', sortDiets(diets)])
 }
 
-// Search, cuisine and difficulty use /recipes/search (all results at once).
-// Diets alone still page through /recipes.
-const isSearchMode = ({ query, cuisine, difficulty }) =>
-  Boolean(query.trim() || cuisine !== 'All' || difficulty)
+// Search, cuisine, difficulty, time and tag use /recipes/search (all results
+// at once). Diets alone still page through /recipes.
+const isSearchMode = ({ query, cuisine, difficulty, maxTime, tag }) =>
+  Boolean(query.trim() || cuisine !== 'All' || difficulty || maxTime || tag)
 
 // ── Pieces ────────────────────────────────────────────────────────────────────
 function SkeletonTile() {
@@ -249,13 +271,15 @@ export default function Home() {
   const [query, setQuery] = useState(() => restored?.query ?? '')        // debounced
   const [cuisine, setCuisine] = useState(() => restored?.cuisine ?? 'All')
   const [difficulty, setDifficulty] = useState(() => restored?.difficulty ?? null)
+  const [maxTime, setMaxTime] = useState(() => restored?.maxTime ?? null)
+  const [tag, setTag] = useState(() => restored?.tag ?? null)
   // Diet chips are manual filters, all off on load. Food preferences
   // personalise recommendations; Discover is the full collection.
   const [diets, setDiets] = useState(() => restored?.diets ?? [])
 
-  const filterKey = filterKeyOf({ query, cuisine, difficulty, diets })
-  const searchMode = isSearchMode({ query, cuisine, difficulty })
-  const isDefaultView = !search.trim() && !query.trim() && cuisine === 'All' && !difficulty && diets.length === 0
+  const filterKey = filterKeyOf({ query, cuisine, difficulty, maxTime, tag, diets })
+  const searchMode = isSearchMode({ query, cuisine, difficulty, maxTime, tag })
+  const isDefaultView = !search.trim() && !query.trim() && cuisine === 'All' && !difficulty && !maxTime && !tag && diets.length === 0
 
   // Shelves data (module cache, so Back shows them on the first frame)
   const [shelfRecipes, setShelfRecipes] = useState(() => shelfSource)
@@ -292,7 +316,7 @@ export default function Home() {
 
   // Remember the filters for Back
   useEffect(() => {
-    lastFilters = { query, cuisine, difficulty, diets }
+    lastFilters = { query, cuisine, difficulty, maxTime, tag, diets }
   })
 
   // Debounce the search text
@@ -333,6 +357,8 @@ export default function Home() {
           q: query.trim() || undefined,
           cuisine: cuisine !== 'All' ? cuisine : undefined,
           difficulty: difficulty || undefined,
+          maxTime: maxTime || undefined,
+          tag: tag || undefined,
           preferences: diets,
         })
       : getRecipes(1, PAGE_SIZE, diets)
@@ -353,8 +379,8 @@ export default function Home() {
         setError(true)
         setLoading(false)
       })
-    // query / cuisine / difficulty / diets only change together with filterKey
-  }, [filterKey, attempt, searchMode, query, cuisine, difficulty, diets])
+    // query / cuisine / difficulty / maxTime / tag / diets only change together with filterKey
+  }, [filterKey, attempt, searchMode, query, cuisine, difficulty, maxTime, tag, diets])
 
   // Next page (no search / cuisine / difficulty only)
   const loadMore = async () => {
@@ -420,6 +446,8 @@ export default function Home() {
     clearSearch()
     setCuisine('All')
     setDifficulty(null)
+    setMaxTime(null)
+    setTag(null)
     setDiets([])
   }
 
@@ -429,7 +457,7 @@ export default function Home() {
     setAttempt((a) => a + 1)
   }
 
-  const anyActive = Boolean(search.trim() || cuisine !== 'All' || difficulty || diets.length > 0)
+  const anyActive = Boolean(search.trim() || cuisine !== 'All' || difficulty || maxTime || tag || diets.length > 0)
   const openRecipe = (recipe) => navigate(`/recipes/${recipe.id}`)
 
   return (
@@ -486,31 +514,64 @@ export default function Home() {
         ))}
       </div>
 
-      {/* Row 2: difficulty (tap again to clear) | diets (multi select) */}
+      {/* Row 2: type of dish (one tag, tap again to clear) */}
+      <div className="flex items-center gap-2 overflow-x-auto scrollbar-none mt-2 py-1 px-1 -mx-1" role="group" aria-label="Type of dish">
+        {TAG_FILTERS.map((t) => (
+          <button
+            key={t.value}
+            type="button"
+            onClick={() => setTag((prev) => (prev === t.value ? null : t.value))}
+            aria-pressed={tag === t.value}
+            className={`${CHIP_SMALL} ${tag === t.value ? CHIP_ON : CHIP_OFF}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Row 3: difficulty | cooking time (both tap again to clear) | diets (multi select) */}
       <div className="flex items-center gap-2 overflow-x-auto scrollbar-none mt-2 py-1 px-1 -mx-1">
-        {DIFFICULTY_FILTERS.map((d) => (
-          <button
-            key={d}
-            type="button"
-            onClick={() => setDifficulty((prev) => (prev === d ? null : d))}
-            aria-pressed={difficulty === d}
-            className={`${CHIP_SMALL} ${difficulty === d ? CHIP_ON : CHIP_OFF}`}
-          >
-            {d}
-          </button>
-        ))}
+        <div className="flex gap-2 flex-shrink-0" role="group" aria-label="Difficulty">
+          {DIFFICULTY_FILTERS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => setDifficulty((prev) => (prev === d ? null : d))}
+              aria-pressed={difficulty === d}
+              className={`${CHIP_SMALL} ${difficulty === d ? CHIP_ON : CHIP_OFF}`}
+            >
+              {d}
+            </button>
+          ))}
+        </div>
         <span className="w-px h-5 bg-[#e1bfb5] mx-1 flex-shrink-0" aria-hidden="true" />
-        {DIET_FILTERS.map((d) => (
-          <button
-            key={d.value}
-            type="button"
-            onClick={() => toggleDiet(d.value)}
-            aria-pressed={diets.includes(d.value)}
-            className={`${CHIP_SMALL} ${diets.includes(d.value) ? CHIP_ON : CHIP_OFF}`}
-          >
-            {d.label}
-          </button>
-        ))}
+        <div className="flex gap-2 flex-shrink-0" role="group" aria-label="Cooking time">
+          {TIME_FILTERS.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              onClick={() => setMaxTime((prev) => (prev === t.value ? null : t.value))}
+              aria-pressed={maxTime === t.value}
+              className={`${CHIP_SMALL} ${maxTime === t.value ? CHIP_ON : CHIP_OFF}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <span className="w-px h-5 bg-[#e1bfb5] mx-1 flex-shrink-0" aria-hidden="true" />
+        <div className="flex gap-2 flex-shrink-0" role="group" aria-label="Diet">
+          {DIET_FILTERS.map((d) => (
+            <button
+              key={d.value}
+              type="button"
+              onClick={() => toggleDiet(d.value)}
+              aria-pressed={diets.includes(d.value)}
+              className={`${CHIP_SMALL} ${diets.includes(d.value) ? CHIP_ON : CHIP_OFF}`}
+            >
+              {d.label}
+            </button>
+          ))}
+        </div>
         {anyActive && (
           <button
             type="button"

@@ -39,11 +39,13 @@ export const getRecipes = (page = 1, limit = 12, preferences = []) => {
 
 export const getRecipeById = (id) => API.get(`/recipes/${id}`)
 
-export const searchRecipes = ({ q, cuisine, difficulty, preferences = [] }) => {
+export const searchRecipes = ({ q, cuisine, difficulty, maxTime, tag, preferences = [] }) => {
   const params = new URLSearchParams()
   if (q) params.append('q', q)
   if (cuisine) params.append('cuisine', cuisine)
   if (difficulty) params.append('difficulty', difficulty)
+  if (maxTime) params.append('max_time', maxTime)
+  if (tag) params.append('tag', tag)
   if (preferences && preferences.length > 0) {
     params.append('preferences', preferences.join(','))
   }
