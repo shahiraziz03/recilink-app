@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { getMyProfile, updateMyProfile } from '../api/recipes'
+import { getMyProfile, updateMyProfile, updateAccount, changePassword } from '../api/recipes'
 import { uploadMedia } from '../api/posts'
 import ConfirmDialog from '../components/ConfirmDialog'
 
@@ -58,17 +58,18 @@ function SectionHeading({ title, helper }) {
   )
 }
 
-function SaveRow({ onSave, disabled, saving, saved, error }) {
+// submit: the button submits its <form> (Enter works) instead of calling onSave
+function SaveRow({ onSave, disabled, saving, saved, error, submit = false, buttonText = 'Save', savingText = 'Saving...', successText = 'Saved' }) {
   return (
     <div className="pt-2">
       <div className="flex items-center gap-4">
         <button
-          type="button"
-          onClick={onSave}
+          type={submit ? 'submit' : 'button'}
+          onClick={submit ? undefined : onSave}
           disabled={disabled || saving}
           className={`btn-primary w-auto px-6 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 ${FOCUS_RING}`}
         >
-          {saving ? 'Saving...' : 'Save'}
+          {saving ? savingText : buttonText}
         </button>
         {/* Always in the DOM so screen readers announce "Saved" when it appears */}
         <span role="status" aria-live="polite" className="inline-flex items-center gap-1 text-sm font-semibold text-green-600">
@@ -77,7 +78,7 @@ function SaveRow({ onSave, disabled, saving, saved, error }) {
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
               </svg>
-              Saved
+              {successText}
             </>
           )}
         </span>
@@ -107,9 +108,17 @@ export default function Settings() {
   const [ingredients, setIngredients] = useState([])
   const [newIngredient, setNewIngredient] = useState('')
 
+  // Account drafts. Passwords live only in this state and are cleared after use.
+  const [usernameDraft, setUsernameDraft] = useState('')
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPasswords, setShowPasswords] = useState(false)
+
   // Save status per section: { saving, saved, error }
-  const [status, setStatus] = useState({ profile: {}, food: {} })
+  const [status, setStatus] = useState({ profile: {}, food: {}, username: {}, password: {} })
   const savedTimers = useRef({})
+  const busy = useRef({}) // blocks a second submit while one is running
 
   // Avatar
   const avatarInputRef = useRef(null)
@@ -133,6 +142,7 @@ export default function Settings() {
         if (cancelled) return
         const p = res.data
         setProfile(p)
+        setUsernameDraft(p.username || '')
         setBio(p.bio || '')
         setDietary(p.dietary_preferences || [])
         setIngredients(p.frequently_used_ingredients || [])
@@ -154,6 +164,10 @@ export default function Settings() {
   const setSection = (section, value) =>
     setStatus((prev) => ({ ...prev, [section]: value }))
 
+  // Typing again in a section clears its error
+  const clearError = (section) =>
+    setStatus((prev) => (prev[section]?.error ? { ...prev, [section]: {} } : prev))
+
   const flashSaved = (section) => {
     setSection(section, { saved: true })
     clearTimeout(savedTimers.current[section])
@@ -162,6 +176,7 @@ export default function Settings() {
 
   // ── Dirty checks ──────────────────────────────────────────────────────────
   const bioDirty = profile !== null && bio !== (profile.bio || '')
+  const usernameDirty = profile !== null && usernameDraft.trim() !== '' && usernameDraft.trim() !== (profile.username || '')
   const foodDirty = profile !== null && (
     dietKey(dietary) !== dietKey(profile.dietary_preferences) ||
     JSON.stringify(ingredients) !== JSON.stringify(profile.frequently_used_ingredients || [])
@@ -227,6 +242,24 @@ export default function Settings() {
     }
   }
 
+  const handleSaveUsername = async (e) => {
+    e.preventDefault()
+    if (!usernameDirty || busy.current.username) return
+    busy.current.username = true
+    setSection('username', { saving: true })
+    try {
+      const res = await updateAccount({ username: usernameDraft.trim() })
+      setProfile((prev) => ({ ...prev, username: res.data.username }))
+      setUsernameDraft(res.data.username || '')
+      updateUser?.({ username: res.data.username })
+      flashSaved('username')
+    } catch (err) {
+      setSection('username', { error: apiError(err) })
+    } finally {
+      busy.current.username = false
+    }
+  }
+
   // ── Food preferences ──────────────────────────────────────────────────────
   const isDietSelected = (option) =>
     dietary.some((v) => String(v).trim().toLowerCase() === option.toLowerCase())
@@ -272,6 +305,28 @@ export default function Settings() {
   }
 
   // ── Account ───────────────────────────────────────────────────────────────
+  const handleChangePassword = async (e) => {
+    e.preventDefault()
+    if (!currentPassword || !newPassword || !confirmPassword || busy.current.password) return
+    if (newPassword !== confirmPassword) {
+      setSection('password', { error: 'Passwords do not match.' })
+      return
+    }
+    busy.current.password = true
+    setSection('password', { saving: true })
+    try {
+      await changePassword({ current_password: currentPassword, new_password: newPassword })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      flashSaved('password')
+    } catch (err) {
+      setSection('password', { error: apiError(err) })
+    } finally {
+      busy.current.password = false
+    }
+  }
+
   const handleLogout = () => {
     setConfirmLogout(false)
     logoutUser()
@@ -342,19 +397,33 @@ export default function Settings() {
       </section>
 
       {/* Username */}
-      <section>
+      <form onSubmit={handleSaveUsername} noValidate>
         <label htmlFor="settings-username" className="block text-base font-bold text-[#261814] mb-2">
           Username
         </label>
         <input
           id="settings-username"
           type="text"
-          value={username}
-          readOnly
-          className="input-field bg-gray-50 text-[#8d7168] cursor-default"
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={30}
+          value={usernameDraft}
+          onChange={(e) => { setUsernameDraft(e.target.value); clearError('username') }}
+          aria-describedby="settings-username-help"
+          className="input-field"
         />
-        <p className="text-xs text-[#8d7168] mt-2">Username changes are coming soon.</p>
-      </section>
+        <p id="settings-username-help" className="text-xs text-[#8d7168] mt-2">
+          3 to 30 characters. Letters, numbers, dots and underscores.
+        </p>
+        <SaveRow
+          submit
+          disabled={!usernameDirty}
+          saving={status.username.saving}
+          saved={status.username.saved}
+          error={status.username.error}
+        />
+      </form>
 
       {/* Bio */}
       <section>
@@ -481,25 +550,66 @@ export default function Settings() {
 
   const renderAccount = () => (
     <div className="space-y-10">
-      <section className="space-y-6">
-        <div>
-          <label htmlFor="settings-email" className="block text-base font-bold text-[#261814] mb-2">
-            Email
-          </label>
-          <input
-            id="settings-email"
-            type="email"
-            value={email}
-            readOnly
-            className="input-field bg-gray-50 text-[#8d7168] cursor-default"
-          />
-          <p className="text-xs text-[#8d7168] mt-2">Email changes are coming soon.</p>
-        </div>
-        <div>
-          <h2 className="text-base font-bold text-[#261814] mb-2">Password</h2>
-          <p className="text-sm text-[#8d7168]">Password changes are coming soon.</p>
-        </div>
+      {/* Email (read-only for now) */}
+      <section>
+        <label htmlFor="settings-email" className="block text-base font-bold text-[#261814] mb-2">
+          Email
+        </label>
+        <input
+          id="settings-email"
+          type="email"
+          value={email}
+          readOnly
+          aria-describedby="settings-email-help"
+          className="input-field bg-gray-50 text-[#8d7168] cursor-default"
+        />
+        <p id="settings-email-help" className="text-xs text-[#8d7168] mt-2">
+          You use this email to log in. It can't be changed yet.
+        </p>
       </section>
+
+      {/* Password */}
+      <form onSubmit={handleChangePassword} noValidate className="space-y-4">
+        <h2 className="text-base font-bold text-[#261814]">Password</h2>
+        {[
+          { id: 'settings-current-password', label: 'Current password', value: currentPassword, set: setCurrentPassword, auto: 'current-password' },
+          { id: 'settings-new-password', label: 'New password', value: newPassword, set: setNewPassword, auto: 'new-password' },
+          { id: 'settings-confirm-password', label: 'Confirm new password', value: confirmPassword, set: setConfirmPassword, auto: 'new-password' },
+        ].map((f) => (
+          <div key={f.id}>
+            <label htmlFor={f.id} className="block text-sm font-semibold text-[#261814] mb-2">
+              {f.label}
+            </label>
+            <input
+              id={f.id}
+              type={showPasswords ? 'text' : 'password'}
+              autoComplete={f.auto}
+              value={f.value}
+              onChange={(e) => { f.set(e.target.value); clearError('password') }}
+              className="input-field"
+            />
+          </div>
+        ))}
+        <label className="inline-flex items-center gap-2 text-sm text-[#594139] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={showPasswords}
+            onChange={(e) => setShowPasswords(e.target.checked)}
+            className="w-4 h-4 accent-[#FF6B35]"
+          />
+          Show passwords
+        </label>
+        <SaveRow
+          submit
+          disabled={!currentPassword || !newPassword || !confirmPassword}
+          saving={status.password.saving}
+          saved={status.password.saved}
+          error={status.password.error}
+          buttonText="Change password"
+          savingText="Changing..."
+          successText="Password changed"
+        />
+      </form>
 
       <section className="pt-6 border-t border-[#f7ddd5]">
         <button
@@ -546,7 +656,7 @@ export default function Settings() {
             {/* Section menu: pill tabs below md, vertical list from md */}
             <nav
               aria-label="Settings sections"
-              className="flex md:flex-col gap-2 md:gap-1 overflow-x-auto scrollbar-none md:w-56 md:flex-shrink-0 mb-6 md:mb-0"
+              className="flex flex-wrap md:flex-nowrap md:flex-col gap-2 md:gap-1 md:overflow-x-auto scrollbar-none md:w-56 md:flex-shrink-0 mb-6 md:mb-0"
             >
               {SECTIONS.map((s) => {
                 const active = s.id === activeTab

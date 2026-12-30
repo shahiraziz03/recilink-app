@@ -4,10 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
+from sqlalchemy.exc import IntegrityError
 from app.db.session import get_db
 from app.models.user import User, Profile
 from app.models.social import Follow
-from app.core.security import get_current_user_dep
+from app.core.account_rules import clean_username, check_new_password
+from app.core.security import get_current_user_dep, hash_password, verify_password
+from app.db.neo4j import sync_user_to_neo4j
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
@@ -103,6 +106,73 @@ async def update_my_profile(
         "following_count": following_count,
     }
 
+
+
+# ── Account settings (FR11, FR14) ─────────────────────────────────────────────
+# Email cannot be changed for now. A wrong current password is 400, not 401:
+# the web logs the user out on 401.
+
+class AccountUpdate(BaseModel):
+    username: Optional[str] = None
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
+
+def _password_ok(password: Optional[str], user: User) -> bool:
+    try:
+        return bool(password) and verify_password(password, user.hashed_password)
+    except ValueError:  # longer than bcrypt allows
+        return False
+
+
+@router.put("/account")
+async def update_account(
+    data: AccountUpdate,
+    current_user: User = Depends(get_current_user_dep),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change the username. It must be unique (case-insensitive)."""
+    username = None
+    if data.username is not None and data.username.strip() != current_user.username:
+        username = clean_username(data.username)
+        taken = (await db.execute(select(User.id).where(
+            func.lower(User.username) == username.lower(), User.id != current_user.id).limit(1))).first()
+        if taken:
+            raise HTTPException(status_code=400, detail="Username already taken")
+
+    if username:
+        current_user.username = username
+        try:
+            await db.commit()
+        except IntegrityError:  # someone took it at the same moment
+            await db.rollback()
+            raise HTTPException(status_code=400, detail="Username already taken")
+        await db.refresh(current_user)
+        try:
+            sync_user_to_neo4j(current_user.id, current_user.username)
+        except Exception:
+            pass
+    return {"id": current_user.id, "username": current_user.username, "email": current_user.email}
+
+
+@router.put("/password")
+async def change_password(
+    data: PasswordChange,
+    current_user: User = Depends(get_current_user_dep),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change the password after checking the current one."""
+    if not _password_ok(data.current_password, current_user):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    check_new_password(data.new_password)
+    if data.new_password == data.current_password:
+        raise HTTPException(status_code=400, detail="New password must be different from the current one")
+    current_user.hashed_password = hash_password(data.new_password)
+    await db.commit()
+    return {"message": "Password changed"}
 
 
 @router.get("/streak")

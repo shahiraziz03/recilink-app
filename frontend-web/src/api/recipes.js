@@ -117,6 +117,14 @@ export const getMyProfile = () =>
 export const updateMyProfile = (data) =>
   API.put('/profile/me', data)
 
+// Account settings: { username }. Email cannot be changed for now.
+export const updateAccount = (data) =>
+  API.put('/profile/account', data)
+
+// { current_password, new_password }
+export const changePassword = (data) =>
+  API.put('/profile/password', data)
+
 export const getStreak = () =>
   API.get('/profile/streak')
 
