@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import PostCard, { getInitials, avatarColor, timeAgo } from '../components/PostCard'
@@ -416,7 +416,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm animate-fade-in md:flex md:items-center md:justify-center md:py-4 md:px-20"
+      className="fixed inset-0 z-50 bg-black/60 animate-fade-in md:flex md:items-center md:justify-center md:py-4 md:px-20"
       onClick={handleBackdrop}
     >
       <div
@@ -445,7 +445,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
               <video
                 ref={videoRef}
                 src={post.video_url}
-                poster={photoUrl(post.cover_photo_url, PHOTO.large) || undefined}
+                poster={photoUrl(post.cover_photo_url, PHOTO.card) || undefined}
                 controls
                 playsInline
                 loop
@@ -471,7 +471,9 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
             <img
               src={photoUrl(photo, PHOTO.large)}
               alt={recipe?.title || 'Recipe photo'}
-              className="block w-full aspect-[4/5] max-h-[60vh] object-cover md:aspect-auto md:max-h-none md:h-full"
+              className="block w-full aspect-[4/5] max-h-[60vh] object-cover bg-cover bg-center md:aspect-auto md:max-h-none md:h-full"
+              // The copy from the feed shows at once, until the sharp one is here
+              style={{ backgroundImage: `url("${photoUrl(photo, PHOTO.card)}")` }}
             />
           ) : (
             <div
@@ -1106,6 +1108,22 @@ export default function Community() {
     }
   }
 
+  const handleAuthorClick = (author) => {
+    const isOwn = (user?.id && Number(user.id) === Number(author.id)) ||
+                  (user?.username && user.username === author.username)
+    navigate(isOwn ? '/profile' : `/users/${author.id}`)
+  }
+
+  // The cards always get the same functions (which call the latest ones),
+  // so opening or closing the popup does not draw every card again
+  const cardActionsRef = useRef({})
+  useEffect(() => {
+    cardActionsRef.current = { open: handlePostClick, like: handleLikeToggle, author: handleAuthorClick }
+  })
+  const openCard = useCallback((post) => cardActionsRef.current.open(post), [])
+  const likeCard = useCallback((postId) => cardActionsRef.current.like(postId), [])
+  const openAuthor = useCallback((author) => cardActionsRef.current.author(author), [])
+
   // Filter posts
   const filtered = useMemo(() => {
     return posts.filter((p) => {
@@ -1127,7 +1145,7 @@ export default function Community() {
   return (
     <div className="min-h-screen bg-[#fff8f6]">
       {/* ── Slim 2-row sticky header ───────────────────────────── */}
-      <div className="sticky top-0 z-30 bg-[#fff8f6]/90 backdrop-blur-md border-b border-[#f7ddd5] py-2 px-4 sm:px-6 lg:px-8">
+      <div className="sticky top-0 z-30 bg-[#fff8f6] border-b border-[#f7ddd5] py-2 px-4 sm:px-6 lg:px-8">
         <div className="max-w-[1600px] mx-auto w-full flex flex-col gap-1.5 sm:gap-2">
           {/* Row 1: Left tabs, Center search, Right post */}
           <div className="flex items-center justify-between gap-3 sm:gap-6">
@@ -1317,9 +1335,10 @@ export default function Community() {
               <PostCard
                 key={post.id}
                 post={post}
-                onClick={handlePostClick}
-                onLikeToggle={handleLikeToggle}
-                currentUser={user}
+                onClick={openCard}
+                onLikeToggle={likeCard}
+                onAuthorClick={openAuthor}
+                paused={Boolean(selectedPost && post.video_url)}
               />
             )}
           />

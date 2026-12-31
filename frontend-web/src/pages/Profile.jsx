@@ -13,6 +13,7 @@ import { uploadMedia } from '../api/posts'
 import RecipeTile from '../components/RecipeTile'
 import PageMessage from '../components/PageMessage'
 import { photoUrl, PHOTO } from '../utils/photo'
+import UserListSkeleton from '../components/UserListSkeleton'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
@@ -79,7 +80,7 @@ export default function Profile() {
 
   // Followers/Following Modal
   const [modalType, setModalType] = useState(null) // 'followers' | 'following'
-  const [modalUsers, setModalUsers] = useState([])
+  const [modalUsers, setModalUsers] = useState(null) // null: still loading
 
   // Avatar upload (FR12)
   const avatarInputRef = useRef(null)
@@ -198,6 +199,7 @@ export default function Profile() {
   const openFollowersModal = async () => {
     const targetId = profile?.user_id || user?.id
     if (!targetId) return
+    setModalUsers(null)
     setModalType('followers')
     try {
       const res = await getUserFollowers(targetId)
@@ -211,6 +213,7 @@ export default function Profile() {
   const openFollowingModal = async () => {
     const targetId = profile?.user_id || user?.id
     if (!targetId) return
+    setModalUsers(null)
     setModalType('following')
     try {
       const res = await getUserFollowing(targetId)
@@ -481,7 +484,7 @@ export default function Profile() {
       {/* ── Followers / Following User List Modal ─────────────────── */}
       {modalType && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setModalType(null)
           }}
@@ -500,7 +503,9 @@ export default function Profile() {
             </div>
 
             <div className="overflow-y-auto space-y-3 flex-1 pr-1">
-              {modalUsers.length === 0 ? (
+              {modalUsers === null ? (
+                <UserListSkeleton />
+              ) : modalUsers.length === 0 ? (
                 <p className="text-center text-xs text-gray-400 py-8">
                   {modalType === 'followers' ? 'No followers yet.' : 'Not following any chefs yet.'}
                 </p>

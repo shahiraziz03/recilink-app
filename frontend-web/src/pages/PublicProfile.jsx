@@ -13,6 +13,7 @@ import {
 import { isNotFound } from '../api/errors'
 import PageMessage from '../components/PageMessage'
 import { photoUrl, PHOTO } from '../utils/photo'
+import UserListSkeleton from '../components/UserListSkeleton'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
 
@@ -37,7 +38,7 @@ function avatarColor(username) {
 function UserListModal({ title, users, onClose, onUserClick }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -58,7 +59,9 @@ function UserListModal({ title, users, onClose, onUserClick }) {
 
         {/* User list */}
         <div className="overflow-y-auto space-y-3 flex-1 pr-1">
-          {users.length === 0 ? (
+          {users === null ? (
+            <UserListSkeleton />
+          ) : users.length === 0 ? (
             <p className="text-center text-xs text-gray-400 py-8">No users found.</p>
           ) : (
             users.map((u) => (
@@ -109,8 +112,7 @@ export default function PublicProfile() {
 
   // Modal states
   const [modalType, setModalType] = useState(null) // 'followers' or 'following'
-  const [modalUsers, setModalUsers] = useState([])
-  const [loadingModal, setLoadingModal] = useState(false)
+  const [modalUsers, setModalUsers] = useState(null) // null: still loading
 
   const isSelf = currentUser?.id && Number(currentUser.id) === Number(id)
 
@@ -173,30 +175,26 @@ export default function PublicProfile() {
   }
 
   const openFollowersModal = async () => {
+    setModalUsers(null)
     setModalType('followers')
-    setLoadingModal(true)
     try {
       const res = await getUserFollowers(id)
       setModalUsers(res.data)
     } catch (err) {
       console.error(err)
       setModalUsers([])
-    } finally {
-      setLoadingModal(false)
     }
   }
 
   const openFollowingModal = async () => {
+    setModalUsers(null)
     setModalType('following')
-    setLoadingModal(true)
     try {
       const res = await getUserFollowing(id)
       setModalUsers(res.data)
     } catch (err) {
       console.error(err)
       setModalUsers([])
-    } finally {
-      setLoadingModal(false)
     }
   }
 
@@ -405,7 +403,7 @@ export default function PublicProfile() {
 
                         {/* Cuisine badge */}
                         {post.recipe_cuisine && (
-                          <span className="absolute top-2 right-2 text-[8px] font-bold px-2 py-0.5 rounded-full bg-white/90 backdrop-blur-sm text-[#594139] shadow-sm">
+                          <span className="absolute top-2 right-2 text-[8px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-[#594139] shadow-sm">
                             {post.recipe_cuisine}
                           </span>
                         )}

@@ -65,7 +65,7 @@ export default function RecipeTile({ recipe, onClick, likesCount, fixedRatio = f
         <div className="opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-200 pointer-events-none">
           {recipe?.difficulty && (
             <div className="absolute top-2.5 left-2.5">
-              <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full text-white shadow-sm backdrop-blur-sm ${
+              <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full text-white shadow-sm ${
                 recipe.difficulty === 'Easy' ? 'bg-emerald-500/90' :
                 recipe.difficulty === 'Medium' ? 'bg-[#FF6B35]/90' : 'bg-red-500/90'
               }`}>
@@ -76,7 +76,7 @@ export default function RecipeTile({ recipe, onClick, likesCount, fixedRatio = f
 
           {recipe?.cuisine && (
             <div className="absolute top-2.5 right-2.5 hidden sm:block">
-              <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm text-[#594139] shadow-sm">
+              <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/90 text-[#594139] shadow-sm">
                 {recipe.cuisine}
               </span>
             </div>

@@ -1,5 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { memo, useState, useRef, useEffect } from 'react'
 import { photoUrl, PHOTO } from '../utils/photo'
 
 export function timeAgo(dateStr) {
@@ -28,8 +27,8 @@ export function avatarColor(username) {
   return colors[idx]
 }
 
-export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
-  const navigate = useNavigate()
+// paused: true while a pop-up covers the feed, so its video does not play behind it
+function PostCard({ post, onClick, onLikeToggle, onAuthorClick, paused = false }) {
   const [imgError, setImgError] = useState(false)
   const [videoError, setVideoError] = useState(false)
   const videoRef = useRef(null)
@@ -40,9 +39,13 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
   const totalTime = (recipe?.prep_time || 0) + (recipe?.cook_time || 0)
   const hasMedia = (isVideo || Boolean(photo)) && (!imgError || isVideo)
 
+  const openAuthor = () => {
+    if (post?.posted_by?.id && onAuthorClick) onAuthorClick(post.posted_by)
+  }
+
   // Autoplay video only when at least 60% visible in viewport (respects prefers-reduced-motion)
   useEffect(() => {
-    if (!isVideo || !videoRef.current) return
+    if (!isVideo || paused || !videoRef.current) return
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (prefersReducedMotion) return
@@ -60,7 +63,7 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
             }
           } else {
             videoEl.pause()
-            videoEl.currentTime = 0
+            if (videoEl.currentTime > 0) videoEl.currentTime = 0
           }
         })
       },
@@ -70,8 +73,9 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
     observer.observe(videoEl)
     return () => {
       observer.disconnect()
+      videoEl.pause()
     }
-  }, [isVideo, post?.video_url])
+  }, [isVideo, paused, post?.video_url])
 
   return (
     <div
@@ -104,7 +108,7 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
                 className="w-full block object-cover max-h-[480px] pointer-events-none"
               />
               {/* Subtle round play badge indicator */}
-              <div className="absolute bottom-2.5 right-2.5 w-6 h-6 rounded-full bg-black/60 backdrop-blur-sm flex items-center justify-center text-white shadow-sm z-10 pointer-events-none">
+              <div className="absolute bottom-2.5 right-2.5 w-6 h-6 rounded-full bg-black/60 flex items-center justify-center text-white shadow-sm z-10 pointer-events-none">
                 <svg className="w-3 h-3 fill-current translate-x-0.5" viewBox="0 0 24 24">
                   <path d="M8 5v14l11-7z" />
                 </svg>
@@ -128,7 +132,7 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
             {/* Difficulty badge (top-left) */}
             {recipe?.difficulty && (
               <div className="absolute top-2.5 left-2.5">
-                <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full text-white shadow-sm backdrop-blur-sm ${
+                <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full text-white shadow-sm ${
                   recipe.difficulty === 'Easy' ? 'bg-emerald-500/90' :
                   recipe.difficulty === 'Medium' ? 'bg-[#FF6B35]/90' : 'bg-red-500/90'
                 }`}>
@@ -140,7 +144,7 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
             {/* Cuisine badge (top-right) */}
             {recipe?.cuisine && (
               <div className="absolute top-2.5 right-2.5">
-                <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-sm text-[#594139] shadow-sm">
+                <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/90 text-[#594139] shadow-sm">
                   {recipe.cuisine}
                 </span>
               </div>
@@ -206,19 +210,13 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
             className="flex items-center gap-1.5 min-w-0 cursor-pointer hover:opacity-80 transition-opacity focus:outline-none focus-visible:underline"
             onClick={(e) => {
               e.stopPropagation()
-              if (!post?.posted_by?.id) return
-              const isOwn = (currentUser?.id && Number(currentUser.id) === Number(post.posted_by.id)) ||
-                            (currentUser?.username && currentUser.username === post.posted_by.username)
-              isOwn ? navigate('/profile') : navigate(`/users/${post.posted_by.id}`)
+              openAuthor()
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault()
                 e.stopPropagation()
-                if (!post?.posted_by?.id) return
-                const isOwn = (currentUser?.id && Number(currentUser.id) === Number(post.posted_by.id)) ||
-                              (currentUser?.username && currentUser.username === post.posted_by.username)
-                isOwn ? navigate('/profile') : navigate(`/users/${post.posted_by.id}`)
+                openAuthor()
               }
             }}
           >
@@ -261,3 +259,7 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
     </div>
   )
 }
+
+// memo: a card is only drawn again when its own post changes. No useNavigate or
+// useLocation in here: they draw every card again when the address changes.
+export default memo(PostCard)

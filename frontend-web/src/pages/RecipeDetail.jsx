@@ -375,7 +375,9 @@ export default function RecipeDetail() {
               <img
                 src={photoUrl(recipe.image_url, PHOTO.large)}
                 alt={recipe.title}
-                className="w-full aspect-[4/3] object-cover rounded-2xl"
+                className="w-full aspect-[4/3] object-cover bg-cover bg-center rounded-2xl"
+                // The copy from the recipe card shows at once, until the sharp one is here
+                style={{ backgroundImage: `url("${photoUrl(recipe.image_url, PHOTO.card)}")` }}
                 onError={() => setImgError(true)}
               />
             ) : (
