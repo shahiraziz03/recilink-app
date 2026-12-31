@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { register } from '../api/auth'
+import { errorMessage } from '../api/errors'
 import registerImage from '../assets/register_images/screen.png'
 
 export default function Register() {
@@ -35,7 +36,7 @@ export default function Register() {
       await register({ username, email, password })
       navigate('/login', { state: { message: 'Registration successful! Please log in.' } })
     } catch (err) {
-      setError(err.response?.data?.detail?.[0]?.msg || err.response?.data?.detail || 'Failed to register.')
+      setError(errorMessage(err, 'Could not create your account. Please try again.'))
     } finally {
       setLoading(false)
     }

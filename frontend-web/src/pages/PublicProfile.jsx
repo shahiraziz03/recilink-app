@@ -10,6 +10,10 @@ import {
   followUser,
   unfollowUser,
 } from '../api/recipes'
+import { isNotFound } from '../api/errors'
+import PageMessage from '../components/PageMessage'
+
+const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
 
 function getInitials(username) {
   return username ? username.slice(0, 2).toUpperCase() : '?'
@@ -96,7 +100,8 @@ export default function PublicProfile() {
   const [posts, setPosts] = useState([])
   const [recipes, setRecipes] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState(null) // null, 'not_found' or 'failed'
+  const [attempt, setAttempt] = useState(0) // goes up on "Try again"
   const [isFollowing, setIsFollowing] = useState(false)
   const [followersCount, setFollowersCount] = useState(0)
   const [activeTab, setActiveTab] = useState('posts') // 'posts' or 'recipes'
@@ -137,14 +142,14 @@ export default function PublicProfile() {
         setRecipes(recRes.data || [])
       } catch (err) {
         console.error('Error loading public profile:', err)
-        setError(err.response?.data?.detail || 'User not found or failed to load profile.')
+        setError(isNotFound(err) ? 'not_found' : 'failed')
       } finally {
         setLoading(false)
       }
     }
 
     loadProfile()
-  }, [id, isSelf, navigate])
+  }, [id, isSelf, navigate, attempt])
 
   const handleFollowToggle = async () => {
     if (!token) {
@@ -218,20 +223,21 @@ export default function PublicProfile() {
   }
 
   if (error || !profile) {
+    const failed = error === 'failed'
     return (
-      <div className="min-h-screen bg-[#fff8f6] flex items-center justify-center p-4">
-        <div className="bg-white rounded-3xl p-8 max-w-sm text-center shadow-sm space-y-4">
-          <div className="text-5xl">🍳</div>
-          <h2 className="text-lg font-bold text-[#261814]">Chef Not Found</h2>
-          <p className="text-xs text-gray-500">{error || 'This user profile does not exist.'}</p>
-          <button
-            onClick={() => navigate('/community')}
-            className="bg-[#FF6B35] text-white px-5 py-2 rounded-full text-xs font-bold hover:bg-[#ff5516] transition-all"
-          >
-            Back to Community
+      <PageMessage
+        title={failed ? "Couldn't load this profile" : 'User not found'}
+        text={failed ? 'Please check your connection and try again.' : 'This account may have been removed, or the link is wrong.'}
+      >
+        {failed && (
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className={`btn-primary w-auto px-6 ${FOCUS_RING}`}>
+            Try again
           </button>
-        </div>
-      </div>
+        )}
+        <button type="button" onClick={() => navigate('/community')} className={`${failed ? 'btn-outline' : 'btn-primary'} w-auto px-6 ${FOCUS_RING}`}>
+          Go to Feed
+        </button>
+      </PageMessage>
     )
   }
 

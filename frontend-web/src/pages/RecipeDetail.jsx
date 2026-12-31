@@ -9,6 +9,7 @@ import {
   createComment,
   getSimilarRecipes,
 } from '../api/recipes'
+import { isNotFound } from '../api/errors'
 import RecipeTile from '../components/RecipeTile'
 import { timeAgo, getInitials, avatarColor } from '../components/PostCard'
 
@@ -130,7 +131,7 @@ export default function RecipeDetail() {
   // More like this: null while loading, [] hides the section
   const [similar, setSimilar] = useState(() => getCached(id)?.similar ?? null)
 
-  // error: null, 'not_found' (404) or 'failed' (network or server problem)
+  // error: null, 'not_found' (wrong link) or 'failed' (network or server problem)
   // attempt goes up on "Try Again", which runs the fetch below again (FR25)
   const [attempt, setAttempt] = useState(0)
 
@@ -188,7 +189,7 @@ export default function RecipeDetail() {
       } catch (err) {
         if (cancelled || cached) return // keep the cached page
         setRecipe(null)
-        setError(err?.response?.status === 404 ? 'not_found' : 'failed')
+        setError(isNotFound(err) ? 'not_found' : 'failed')
       } finally {
         if (!cancelled && !cached) setLoading(false)
       }

@@ -11,6 +11,7 @@ import {
 } from '../api/recipes'
 import { uploadMedia } from '../api/posts'
 import RecipeTile from '../components/RecipeTile'
+import PageMessage from '../components/PageMessage'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
@@ -72,7 +73,8 @@ export default function Profile() {
   const [savedRecipes, setSavedRecipes] = useState([])
   const [activeSubTab, setActiveSubTab] = useState('created')
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState(false)
+  const [attempt, setAttempt] = useState(0) // goes up on "Try again"
 
   // Followers/Following Modal
   const [modalType, setModalType] = useState(null) // 'followers' | 'following'
@@ -98,6 +100,7 @@ export default function Profile() {
 
     const loadData = async () => {
       setLoading(true)
+      setError(false)
       try {
         const profRes = await getMyProfile()
 
@@ -133,7 +136,7 @@ export default function Profile() {
         // Smart default tab, decided once on load
         setActiveSubTab(posts.length > 0 ? 'created' : saved.length > 0 ? 'saved' : 'created')
       } catch (err) {
-        setError('Failed to load profile details.')
+        setError(true)
         console.error(err)
       } finally {
         setLoading(false)
@@ -141,7 +144,7 @@ export default function Profile() {
     }
 
     loadData()
-  }, [token, navigate])
+  }, [token, navigate, attempt])
 
   const profileLink = `${window.location.origin}/users/${profile?.user_id || user?.id || ''}`
 
@@ -230,16 +233,19 @@ export default function Profile() {
     )
   }
 
+  if (error) {
+    return (
+      <PageMessage title="Couldn't load your profile" text="Please check your connection and try again.">
+        <button type="button" onClick={() => setAttempt((a) => a + 1)} className={`btn-primary w-auto px-6 ${FOCUS_RING}`}>
+          Try again
+        </button>
+      </PageMessage>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-white py-6 sm:py-8 max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-10">
       
-      {error && (
-        <div role="alert" className="max-w-lg mx-auto flex items-start justify-between gap-3 bg-red-50 text-red-600 p-3 rounded-xl text-sm border border-red-200">
-          <span>{error}</span>
-          <button onClick={() => setError(null)} className="font-bold leading-none" aria-label="Dismiss">×</button>
-        </div>
-      )}
-
       {/* ── Center Pinterest Header ───────────────────────────────── */}
       <div className="flex flex-col items-center text-center space-y-4 max-w-lg mx-auto">
         {/* Large Avatar */}

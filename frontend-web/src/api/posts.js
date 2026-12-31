@@ -1,28 +1,31 @@
 import API from './recipes.js'
 import { BASE_URL } from './config'
+import { errorMessage, REQUEST_LIMIT_MS } from './errors'
+
+const UPLOAD_STALL_MS = 60 * 1000        // no progress while sending
+const UPLOAD_PROCESS_MS = 3 * 60 * 1000  // sent, the server is storing the file
+
+/** One request. Throws an Error with a text that can be shown to the user. */
+async function call(method, url, { data, fallback, timeout = REQUEST_LIMIT_MS } = {}) {
+  try {
+    const res = await API.request({ method, url, data, timeout })
+    return res.data
+  } catch (err) {
+    if (err.response?.status === 401) throw new Error('Please log in again to continue.', { cause: err })
+    throw new Error(errorMessage(err, fallback), { cause: err })
+  }
+}
 
 /**
  * Create a new recipe + community post in one flow.
  * Step 1: POST /recipes  → get recipe_id
  * Step 2: POST /posts    → link caption + photo to recipe
  */
-export async function createRecipePost(recipeData, postData, token) {
-  // Step 1 — Create the recipe
-  const recipeRes = await fetch(`${BASE_URL}/recipes`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(recipeData),
+export async function createRecipePost(recipeData, postData) {
+  // Step 1 — Create the recipe. A longer limit, so a slow save is not sent twice
+  const recipe = await call('post', '/recipes', {
+    data: recipeData, timeout: 60 * 1000, fallback: 'Failed to create recipe',
   })
-
-  if (!recipeRes.ok) {
-    const err = await recipeRes.json().catch(() => ({}))
-    throw new Error(err.detail || 'Failed to create recipe')
-  }
-
-  const recipe = await recipeRes.json()
 
   // Step 2 — Create the community post linked to that recipe
   const postPayload = {
@@ -36,111 +39,29 @@ export async function createRecipePost(recipeData, postData, token) {
   }
 
   try {
-    const postRes = await fetch(`${BASE_URL}/posts`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(postPayload),
-    })
-
-    if (!postRes.ok) {
-      const err = await postRes.json().catch(() => ({}))
-      let detailMsg = 'Failed to create post'
-      if (typeof err.detail === 'string') {
-        detailMsg = err.detail
-      } else if (Array.isArray(err.detail) && err.detail.length > 0) {
-        detailMsg = err.detail[0].msg || JSON.stringify(err.detail)
-      } else if (err.message) {
-        detailMsg = err.message
-      }
-      throw new Error(detailMsg)
-    }
-
-    const postDataResponse = await postRes.json()
-    return postDataResponse
+    return await call('post', '/posts', { data: postPayload, fallback: 'Failed to create post' })
   } catch (error) {
     // If step 2 (POST /posts) fails, delete the recipe that was just created
-    await fetch(`${BASE_URL}/recipes/${recipe.id}`, {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }).catch(() => {})
-
+    await call('delete', `/recipes/${recipe.id}`).catch(() => {})
     throw error
   }
 }
 
-/**
- * Fetch all community posts (public feed).
- */
-export async function getCommunityFeed(token) {
-  const headers = {}
-  const authToken = token || localStorage.getItem('recilink_token')
-  if (authToken) {
-    headers['Authorization'] = `Bearer ${authToken}`
-  }
-  const res = await fetch(`${BASE_URL}/posts`, { headers })
-  if (!res.ok) throw new Error('Failed to fetch community feed')
-  return res.json()
-}
+/** Fetch all community posts (public feed). */
+export const getCommunityFeed = () =>
+  call('get', '/posts', { fallback: 'Failed to fetch community feed' })
 
-/**
- * Fetch a single community post by ID.
- */
-export async function getPostById(postId, token) {
-  const headers = {}
-  const authToken = token || localStorage.getItem('recilink_token')
-  if (authToken) {
-    headers['Authorization'] = `Bearer ${authToken}`
-  }
-  const res = await fetch(`${BASE_URL}/posts/${postId}`, { headers })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(err.detail || 'Failed to fetch post')
-  }
-  return res.json()
-}
+/** Fetch a single community post by ID. */
+export const getPostById = (postId) =>
+  call('get', `/posts/${postId}`, { fallback: 'Failed to fetch post' })
 
-/**
- * Update an existing post and its linked recipe.
- */
-export async function updateRecipePost(postId, payload, token) {
-  const res = await fetch(`${BASE_URL}/posts/${postId}`, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify(payload),
-  })
+/** Update an existing post and its linked recipe. */
+export const updateRecipePost = (postId, payload) =>
+  call('put', `/posts/${postId}`, { data: payload, fallback: 'Failed to update post' })
 
-  if (!res.ok) {
-    const err = await res.json()
-    throw new Error(err.detail || 'Failed to update post')
-  }
-
-  return res.json()
-}
-
-/**
- * Delete a post (and its linked recipe if owned).
- */
-export async function deleteRecipePost(postId, token) {
-  const res = await fetch(`${BASE_URL}/posts/${postId}`, {
-    method: 'DELETE',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  })
-
-  if (!res.ok) {
-    const err = await res.json()
-    throw new Error(err.detail || 'Failed to delete post')
-  }
-
+/** Delete a post (and its linked recipe if owned). */
+export async function deleteRecipePost(postId) {
+  await call('delete', `/posts/${postId}`, { fallback: 'Failed to delete post' })
   return true
 }
 
@@ -173,6 +94,18 @@ export function uploadMedia(file, token, onProgress = null, signal = null) {
 
     let aborted = false
 
+    // Give up when nothing moves. A big video that keeps uploading is fine.
+    let timer = 0
+    const giveUpAfter = (ms) => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        aborted = true
+        xhr.abort()
+        reject(new Error('The upload stopped. Check your connection and try again.'))
+      }, ms)
+    }
+    xhr.onloadend = () => clearTimeout(timer)
+
     if (signal) {
       if (signal.aborted) {
         return reject(new DOMException('Upload aborted', 'AbortError'))
@@ -184,7 +117,9 @@ export function uploadMedia(file, token, onProgress = null, signal = null) {
       })
     }
 
+    xhr.upload.onload = () => giveUpAfter(UPLOAD_PROCESS_MS)
     xhr.upload.onprogress = (event) => {
+      giveUpAfter(event.loaded < event.total ? UPLOAD_STALL_MS : UPLOAD_PROCESS_MS)
       if (event.lengthComputable && onProgress) {
         const percent = Math.round((event.loaded / event.total) * 100)
         onProgress(percent)
@@ -225,6 +160,7 @@ export function uploadMedia(file, token, onProgress = null, signal = null) {
     if (authToken) {
       xhr.setRequestHeader('Authorization', `Bearer ${authToken}`)
     }
+    giveUpAfter(UPLOAD_STALL_MS)
     xhr.send(formData)
   })
 }

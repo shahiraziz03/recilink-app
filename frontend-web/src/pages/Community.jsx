@@ -327,7 +327,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
         steps: steps.split('\n').map(s => s.trim()).filter(Boolean)
       }
 
-      const updatedPost = await updateRecipePost(post.id, payload, token)
+      const updatedPost = await updateRecipePost(post.id, payload)
       onPostUpdated(updatedPost)
       setIsEditing(false)
     } catch (err) {
@@ -342,7 +342,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
     setIsDeleting(true)
     setError(null)
     try {
-      await deleteRecipePost(post.id, token)
+      await deleteRecipePost(post.id)
       onPostUpdated(null, post.id) // Removes it and closes the popup (once)
     } catch (err) {
       setError(err.message)
@@ -885,7 +885,8 @@ export default function Community() {
   const [feedTab, setFeedTab] = useState('explore') // 'explore' | 'trending' | 'following'
   const [posts, setPosts] = useState([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState(false)
+  const [attempt, setAttempt] = useState(0) // goes up on "Try again"
   const [selectedCuisine, setSelectedCuisine] = useState('All')
   const [search, setSearch] = useState('')
   // A post opened from a direct link that is not in the loaded feed
@@ -919,7 +920,7 @@ export default function Community() {
   useEffect(() => {
     if (!needsFetch) return
     let isCancelled = false
-    getPostById(postIdParam, token)
+    getPostById(postIdParam)
       .then((data) => {
         if (!isCancelled) setLinkedPost(data)
       })
@@ -959,14 +960,14 @@ export default function Community() {
     }
   }
 
-  // Tab or login changed: show the skeleton and reset paging during render
+  // Tab or login changed, or "Try again": show the skeleton and reset paging during render
   // (React's "reset state when a value changes" pattern)
-  const feedKey = `${feedTab}|${token || ''}`
+  const feedKey = `${feedTab}|${token || ''}|${attempt}`
   const [shownFeedKey, setShownFeedKey] = useState(feedKey)
   if (feedKey !== shownFeedKey) {
     setShownFeedKey(feedKey)
     setLoading(true)
-    setError(null)
+    setError(false)
     setLoadingMore(false)
     setLoadMoreError(false)
     setHasMore(false)
@@ -984,7 +985,7 @@ export default function Community() {
     } else if (feedTab === 'foryou') {
       fetcher = getPersonalizedPostFeed(token, 0, FOR_YOU_PAGE_SIZE).then(res => res.data)
     } else {
-      fetcher = getCommunityFeed(token)
+      fetcher = getCommunityFeed()
     }
 
     let cancelled = false
@@ -998,8 +999,10 @@ export default function Community() {
           setHasMore(count >= FOR_YOU_PAGE_SIZE)
         }
       })
-      .catch((e) => {
-        if (!cancelled) setError(e.message)
+      .catch(() => {
+        if (cancelled) return
+        setPosts([]) // not the posts of the previous tab
+        setError(true)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -1008,7 +1011,7 @@ export default function Community() {
     return () => {
       cancelled = true
     }
-  }, [feedTab, token])
+  }, [feedTab, token, attempt])
 
   // Next For You page: append, skip posts already shown, drop the response
   // if the tab or token changed meanwhile
@@ -1253,19 +1256,13 @@ export default function Community() {
       {/* ── Feed content ─────────────────────────────────────────── */}
       <div className="max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-4">
 
-        {/* Error state */}
+        {/* Error state: retries the tab that is open */}
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-2xl px-6 py-5 flex items-center gap-4">
-            <span className="text-2xl">⚠️</span>
-            <div>
-              <p className="font-semibold text-red-700 text-sm">Failed to load community feed</p>
-              <p className="text-red-500 text-xs mt-0.5">{error}</p>
-            </div>
-            <button
-              onClick={() => { setError(null); setLoading(true); getCommunityFeed(token).then(setPosts).catch(e => setError(e.message)).finally(() => setLoading(false)) }}
-              className="ml-auto text-sm font-semibold text-[#FF6B35] hover:underline"
-            >
-              Retry
+          <div role="alert" className="rounded-2xl border border-[#f7ddd5] bg-white px-6 py-8 text-center">
+            <p className="text-[15px] font-semibold text-[#261814]">Couldn't load the feed.</p>
+            <p className="text-sm text-[#8d7168] mt-1">Please check your connection and try again.</p>
+            <button type="button" onClick={() => setAttempt((a) => a + 1)} className={`btn-primary w-auto mx-auto px-6 mt-4 ${FOCUS_RING}`}>
+              Try again
             </button>
           </div>
         )}

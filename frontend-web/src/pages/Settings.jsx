@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getMyProfile, updateMyProfile, updateAccount, changePassword } from '../api/recipes'
 import { uploadMedia } from '../api/posts'
+import { errorMessage } from '../api/errors'
 import ConfirmDialog from '../components/ConfirmDialog'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
@@ -25,10 +26,7 @@ function getInitials(username) {
   return username ? username.slice(0, 2).toUpperCase() : '?'
 }
 
-function apiError(err) {
-  const detail = err?.response?.data?.detail
-  return typeof detail === 'string' && detail ? detail : 'Could not save. Please try again.'
-}
+const apiError = (err) => errorMessage(err, 'Could not save. Please try again.')
 
 // Case-insensitive, de-duplicated list. The 3 shown options get their
 // standard spelling; anything else keeps its saved spelling.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { login } from '../api/auth'
+import { errorMessage } from '../api/errors'
 import { useAuth } from '../context/AuthContext'
 import loginImage from '../assets/login_images/screen.png'
 
@@ -34,7 +35,7 @@ export default function Login() {
       loginUser(response.data.user, response.data.access_token)
       navigate('/')
     } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to login. Please check your credentials.')
+      setError(errorMessage(err, 'Could not log in. Please try again.'))
     } finally {
       setLoading(false)
     }

@@ -2,11 +2,21 @@ import { createContext, useContext, useState, useEffect } from 'react'
 
 const AuthContext = createContext(null)
 
+// Damaged data in the browser: log out instead of crashing on every visit
+function readSavedUser() {
+  try {
+    const user = JSON.parse(localStorage.getItem('recilink_user'))
+    if (user && typeof user.username !== 'string') throw new Error('Not a user')
+    return user
+  } catch {
+    localStorage.removeItem('recilink_user')
+    localStorage.removeItem('recilink_token')
+    return null
+  }
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    const saved = localStorage.getItem('recilink_user')
-    return saved ? JSON.parse(saved) : null
-  })
+  const [user, setUser] = useState(readSavedUser)
 
   const [token, setToken] = useState(() => localStorage.getItem('recilink_token') || null)
 

@@ -565,7 +565,7 @@ export default function PostRecipe() {
         recipeData.ingredient_details = details
       }
 
-      const newPost = await createRecipePost(recipeData, postData, token)
+      const newPost = await createRecipePost(recipeData, postData)
       // Open the new post in the feed popup
       leavingRef.current = true
       navigate(`/community?post=${newPost.id}`, { replace: armedRef.current })

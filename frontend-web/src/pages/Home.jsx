@@ -455,6 +455,8 @@ export default function Home() {
   }
 
   const retry = () => {
+    shelfFailed = false // the shelves too, not only the list
+    setShelvesFailed(false)
     setError(false)
     setLoading(true)
     setAttempt((a) => a + 1)

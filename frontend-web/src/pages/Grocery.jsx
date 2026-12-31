@@ -88,6 +88,16 @@ function SuggestionItem({ ingredient, frequency, maxFrequency, index, isChecked,
   )
 }
 
+// A saved list from the browser. Damaged data counts as an empty list.
+function readList(key) {
+  try {
+    const list = JSON.parse(localStorage.getItem(key))
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+
 // ── One part could not load ───────────────────────────────────────────────────
 function LoadError({ text, onRetry }) {
   return (
@@ -111,10 +121,7 @@ export default function Grocery() {
   const inputRef = useRef(null)
 
   const [inputValue, setInputValue] = useState('')
-  const [ingredients, setIngredients] = useState(() => {
-    const saved = localStorage.getItem('recilink_pantry_ingredients')
-    return saved ? JSON.parse(saved) : []
-  })
+  const [ingredients, setIngredients] = useState(() => readList('recilink_pantry_ingredients'))
   const [loading, setLoading] = useState(false)
   // Two sources: suggestions come from Neo4j, recipes from PostgreSQL. One can
   // fail while the other still works.
@@ -123,10 +130,7 @@ export default function Grocery() {
   const [suggestions, setSuggestions] = useState([])
   const [pantryMatches, setPantryMatches] = useState([])
   
-  const [checkedItems, setCheckedItems] = useState(() => {
-    const saved = localStorage.getItem('recilink_shopping_list')
-    return saved ? new Set(JSON.parse(saved)) : new Set()
-  })
+  const [checkedItems, setCheckedItems] = useState(() => new Set(readList('recilink_shopping_list')))
 
   const [activeCategoryTab, setActiveCategoryTab] = useState(QUICK_ADD_CATEGORIES[0].label)
   const [autoTriggered, setAutoTriggered] = useState(false)
