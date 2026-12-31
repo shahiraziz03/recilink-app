@@ -11,6 +11,7 @@ import Grocery from './pages/Grocery'
 import PostRecipe from './pages/PostRecipe'
 import Community from './pages/Community'
 import Profile from './pages/Profile'
+import Dashboard from './pages/Dashboard'
 import PublicProfile from './pages/PublicProfile'
 import Settings from './pages/Settings'
 import useMainScrollMemory from './hooks/useMainScrollMemory'
@@ -52,6 +53,7 @@ function Layout() {
           <Route path="/post" element={<PostRecipe />} />
           <Route path="/community" element={<Community />} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/users/:id" element={<PublicProfile />} />
           <Route path="/login" element={<Login />} />

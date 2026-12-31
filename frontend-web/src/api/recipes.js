@@ -125,6 +125,14 @@ export const updateAccount = (data) =>
 export const changePassword = (data) =>
   API.put('/profile/password', data)
 
+// Dashboard: my statistics, all cuisines or one
+export const getDashboardStats = (cuisine) =>
+  API.get('/profile/stats', { params: cuisine ? { cuisine } : {} })
+
+// Dashboard graph: For You recipes I do not have yet
+export const getTryNext = () =>
+  API.get('/profile/stats/try-next')
+
 export const getStreak = () =>
   API.get('/profile/streak')
 

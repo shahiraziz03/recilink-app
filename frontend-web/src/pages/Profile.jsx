@@ -356,6 +356,13 @@ export default function Profile() {
           </button>
           <button
             type="button"
+            onClick={() => navigate('/dashboard')}
+            className={ACTION_BTN}
+          >
+            Dashboard
+          </button>
+          <button
+            type="button"
             onClick={handleShareProfile}
             className={ACTION_BTN}
           >
