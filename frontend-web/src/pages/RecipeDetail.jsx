@@ -12,7 +12,8 @@ import {
 import { isNotFound } from '../api/errors'
 import RecipeTile from '../components/RecipeTile'
 import { photoUrl, PHOTO } from '../utils/photo'
-import { timeAgo, getInitials, avatarColor } from '../components/PostCard'
+import { timeAgo } from '../utils/time'
+import Avatar from '../components/Avatar'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
 const COMMENT_MAX = 500
@@ -60,14 +61,6 @@ function PlateIcon({ className }) {
       <circle cx="24" cy="26" r="8" />
       <path strokeLinecap="round" d="M6 8v10M10 8v10M8 18v22M42 8c-3 2-4 6-4 10h4v22" />
     </svg>
-  )
-}
-
-function Avatar({ username, size = 'w-7 h-7 text-[10px]' }) {
-  return (
-    <span className={`${size} rounded-full bg-gradient-to-br ${avatarColor(username)} flex items-center justify-center text-white font-bold flex-shrink-0`}>
-      {getInitials(username)}
-    </span>
   )
 }
 
@@ -409,7 +402,7 @@ export default function RecipeDetail() {
                 to={profileLink(recipe.contributor_id, recipe.contributor_username)}
                 className={`inline-flex items-center gap-2 text-sm text-[#594139] hover:text-[#FF6B35] transition-colors rounded ${FOCUS_RING}`}
               >
-                <Avatar username={recipe.contributor_username} />
+                <Avatar username={recipe.contributor_username} src={recipe.contributor_avatar_url} />
                 <span>
                   by <span className="font-semibold">@{recipe.contributor_username || `user${recipe.contributor_id}`}</span>
                 </span>
@@ -604,7 +597,7 @@ export default function RecipeDetail() {
               <ul className="mt-5 space-y-5">
                 {comments.map((c) => (
                   <li key={c.id} className="flex gap-3">
-                    <Avatar username={c.username} size="w-8 h-8 text-[11px]" />
+                    <Avatar username={c.username} src={c.avatar_url} size="w-8 h-8 text-[11px]" />
                     <div className="min-w-0">
                       <p className="text-sm">
                         <Link

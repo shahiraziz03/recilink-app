@@ -14,25 +14,9 @@ import { isNotFound } from '../api/errors'
 import PageMessage from '../components/PageMessage'
 import { photoUrl, PHOTO } from '../utils/photo'
 import UserListSkeleton from '../components/UserListSkeleton'
+import Avatar from '../components/Avatar'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
-
-function getInitials(username) {
-  return username ? username.slice(0, 2).toUpperCase() : '?'
-}
-
-function avatarColor(username) {
-  const colors = [
-    'from-[#FF6B35] to-[#ff9a72]',
-    'from-violet-400 to-purple-500',
-    'from-emerald-400 to-teal-500',
-    'from-sky-400 to-blue-500',
-    'from-pink-400 to-rose-500',
-    'from-[#FF6B35] to-[#ffb698]',
-  ]
-  const idx = (username?.charCodeAt(0) || 0) % colors.length
-  return colors[idx]
-}
 
 // ── Followers / Following Modal ──────────────────────────────────────────────
 function UserListModal({ title, users, onClose, onUserClick }) {
@@ -71,11 +55,7 @@ function UserListModal({ title, users, onClose, onUserClick }) {
                 className="flex items-center justify-between p-2 rounded-2xl hover:bg-[#fff8f6] cursor-pointer transition-colors group"
               >
                 <div className="flex items-center gap-3">
-                  <div
-                    className={`w-10 h-10 rounded-full bg-gradient-to-br ${avatarColor(u.username)} flex items-center justify-center text-white font-bold text-xs shadow-sm`}
-                  >
-                    {getInitials(u.username)}
-                  </div>
+                  <Avatar username={u.username} src={u.avatar_url} size="w-10 h-10 text-xs" />
                   <div>
                     <h4 className="text-xs font-bold text-[#261814] group-hover:text-[#FF6B35] transition-colors">
                       {u.username}
@@ -256,15 +236,12 @@ export default function PublicProfile() {
       {/* ── Profile Header ──────────────────────────────────────────── */}
       <div className="flex flex-col items-center text-center space-y-4 max-w-md mx-auto">
         {/* Large Avatar */}
-        <div className="relative">
-          <div
-            className={`w-24 h-24 md:w-28 md:h-28 rounded-full bg-gradient-to-br ${avatarColor(
-              profile.username
-            )} flex items-center justify-center text-white text-3xl font-extrabold shadow-md transition-transform duration-300 hover:scale-105`}
-          >
-            {getInitials(profile.username)}
-          </div>
-        </div>
+        <Avatar
+          username={profile.username}
+          src={profile.avatar_url}
+          width={PHOTO.card}
+          size="w-24 h-24 md:w-28 md:h-28 text-3xl shadow-md"
+        />
 
         {/* Username & Chef Tag */}
         <div>

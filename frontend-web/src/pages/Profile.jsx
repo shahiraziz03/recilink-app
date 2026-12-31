@@ -14,6 +14,8 @@ import RecipeTile from '../components/RecipeTile'
 import PageMessage from '../components/PageMessage'
 import { photoUrl, PHOTO } from '../utils/photo'
 import UserListSkeleton from '../components/UserListSkeleton'
+import Avatar from '../components/Avatar'
+import { getInitials } from '../utils/avatar'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
@@ -46,23 +48,6 @@ function postAsRecipe(post) {
     difficulty: post.recipe_difficulty,
     comments_count: post.comments_count,
   }
-}
-
-function getInitials(username) {
-  return username ? username.slice(0, 2).toUpperCase() : '?'
-}
-
-function avatarColor(username) {
-  const colors = [
-    'from-[#FF6B35] to-[#ff9a72]',
-    'from-violet-400 to-purple-500',
-    'from-emerald-400 to-teal-500',
-    'from-sky-400 to-blue-500',
-    'from-pink-400 to-rose-500',
-    'from-[#FF6B35] to-[#ffb698]',
-  ]
-  const idx = (username?.charCodeAt(0) || 0) % colors.length
-  return colors[idx]
 }
 
 export default function Profile() {
@@ -319,7 +304,7 @@ export default function Profile() {
             className="hover:text-[#FF6B35] transition-colors cursor-pointer"
             title="View your followers"
           >
-            <span className="font-bold text-[#261814]">{profile?.followers_count || 0}</span> followers
+            <span className="font-bold text-[#261814]">{profile?.followers_count || 0}</span> {profile?.followers_count === 1 ? 'follower' : 'followers'}
           </button>
           <span>•</span>
           <button
@@ -520,11 +505,7 @@ export default function Profile() {
                     className="flex items-center justify-between p-2 rounded-2xl hover:bg-[#fff8f6] cursor-pointer transition-colors group"
                   >
                     <div className="flex items-center gap-3">
-                      <div
-                        className={`w-10 h-10 rounded-full bg-gradient-to-br ${avatarColor(u.username)} flex items-center justify-center text-white font-bold text-xs shadow-sm`}
-                      >
-                        {getInitials(u.username)}
-                      </div>
+                      <Avatar username={u.username} src={u.avatar_url} size="w-10 h-10 text-xs" />
                       <div>
                         <h4 className="text-xs font-bold text-[#261814] group-hover:text-[#FF6B35] transition-colors">
                           {u.username}

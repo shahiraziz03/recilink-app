@@ -1,9 +1,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import PostCard, { getInitials, avatarColor, timeAgo } from '../components/PostCard'
+import PostCard from '../components/PostCard'
+import Avatar from '../components/Avatar'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { photoUrl, PHOTO } from '../utils/photo'
+import { timeAgo } from '../utils/time'
 import { getCommunityFeed, updateRecipePost, deleteRecipePost, getPostById, getPersonalizedPostFeed } from '../api/posts'
 import { 
   getComments, 
@@ -105,17 +107,6 @@ function PlateIcon({ className }) {
       <circle cx="24" cy="26" r="8" />
       <path strokeLinecap="round" d="M6 8v10M10 8v10M8 18v22M42 8c-3 2-4 6-4 10h4v22" />
     </svg>
-  )
-}
-
-function Avatar({ username, src, size }) {
-  if (src) {
-    return <img src={photoUrl(src, PHOTO.small)} alt="" className={`${size} rounded-full object-cover flex-shrink-0`} />
-  }
-  return (
-    <span className={`${size} rounded-full bg-gradient-to-br ${avatarColor(username)} flex items-center justify-center text-white font-bold flex-shrink-0`}>
-      {getInitials(username)}
-    </span>
   )
 }
 
@@ -599,7 +590,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
                   onClick={() => post.posted_by?.id && navigate(profileLink(post.posted_by.id, post.posted_by.username))}
                   className={`flex items-center gap-3 min-w-0 min-h-10 rounded-lg text-left group ${FOCUS_RING}`}
                 >
-                  <Avatar username={post.posted_by?.username} src={profile?.avatar_url} size="w-9 h-9 text-xs" />
+                  <Avatar username={post.posted_by?.username} src={post.posted_by?.avatar_url} size="w-9 h-9 text-xs" />
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold text-[#261814] group-hover:text-[#FF6B35] transition-colors truncate">
                       {post.posted_by?.username || 'Anonymous'}
@@ -772,7 +763,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
                   <ul className="mt-4 space-y-4">
                     {comments.map((comment) => (
                       <li key={comment.id} className="flex items-start gap-2.5">
-                        <Avatar username={comment.username} size="w-7 h-7 text-[10px]" />
+                        <Avatar username={comment.username} src={comment.avatar_url} />
                         <div className="min-w-0">
                           <p className="leading-tight">
                             <button

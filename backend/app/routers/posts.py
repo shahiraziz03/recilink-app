@@ -5,6 +5,7 @@ from sqlalchemy.orm import selectinload
 from typing import Annotated, List, Optional
 from pydantic import BaseModel, field_validator
 
+from app.db.avatars import avatar_urls
 from app.db.session import get_db
 from app.models.post import Post
 from app.models.recipe import Recipe
@@ -79,6 +80,8 @@ async def _enrich_posts(posts: list, db: AsyncSession, current_user_id: Optional
         users_rows = await db.execute(select(User).where(User.id.in_(contributor_ids)))
         users_map = {u.id: u.username for u in users_rows.scalars()}
 
+    avatars = await avatar_urls(db, [p.posted_by_id for p in posts])
+
     result = []
     for post in posts:
         r = post.recipe
@@ -108,7 +111,11 @@ async def _enrich_posts(posts: list, db: AsyncSession, current_user_id: Optional
             likes_count=likes_map.get(post.id, 0),
             is_liked=post.id in liked_post_ids,
             recipe=recipe_data,
-            posted_by=AuthorInPost(id=post.posted_by.id, username=post.posted_by.username),
+            posted_by=AuthorInPost(
+                id=post.posted_by.id,
+                username=post.posted_by.username,
+                avatar_url=avatars.get(post.posted_by_id),
+            ),
         ))
     return result
 

@@ -6,6 +6,7 @@ from typing import List, Optional
 from pydantic import BaseModel
 from datetime import datetime
 
+from app.db.avatars import avatar_urls
 from app.db.session import get_db
 from app.db.graph import GraphUnavailable, read_graph
 from app.db.graph_sync import add_job, wake_worker
@@ -25,6 +26,7 @@ class CommentResponse(BaseModel):
     recipe_id: int
     user_id: int
     username: str
+    avatar_url: Optional[str] = None
     content: str
     created_at: datetime
     model_config = {"from_attributes": True}
@@ -156,10 +158,12 @@ async def get_comments(recipe_id: int, db: AsyncSession = Depends(get_db)):
         .order_by(Comment.created_at.asc())
     )
     rows = result.all()
+    avatars = await avatar_urls(db, [c.user_id for c, _ in rows])
     return [
         CommentResponse(
             id=c.id, recipe_id=c.recipe_id, user_id=c.user_id,
-            username=username, content=c.content, created_at=c.created_at,
+            username=username, avatar_url=avatars.get(c.user_id),
+            content=c.content, created_at=c.created_at,
         )
         for c, username in rows
     ]
@@ -178,9 +182,11 @@ async def add_comment(
     db.add(comment)
     await db.commit()
     await db.refresh(comment)
+    avatars = await avatar_urls(db, [current_user.id])
     return CommentResponse(
         id=comment.id, recipe_id=comment.recipe_id, user_id=comment.user_id,
-        username=current_user.username, content=comment.content, created_at=comment.created_at,
+        username=current_user.username, avatar_url=avatars.get(current_user.id),
+        content=comment.content, created_at=comment.created_at,
     )
 
 

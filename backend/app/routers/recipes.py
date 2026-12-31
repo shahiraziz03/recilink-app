@@ -5,6 +5,7 @@ from typing import List, Optional, Union
 from pydantic import BaseModel
 from datetime import datetime
 
+from app.db.avatars import avatar_urls
 from app.db.session import get_db
 from app.core.ingredient_names import ingredient_name, ingredient_names, names_also_called, with_names
 from app.db.neo4j import normalize_title
@@ -51,6 +52,7 @@ class RecipeResponse(BaseModel):
     source: str
     contributor_id: Optional[int]
     contributor_username: Optional[str] = None
+    contributor_avatar_url: Optional[str] = None
     saves_count: int = 0
     comments_count: int = 0
     created_at: datetime
@@ -84,6 +86,7 @@ async def _enrich(recipes: list, db: AsyncSession) -> List[RecipeResponse]:
     if contributor_ids:
         users_rows = await db.execute(select(User).where(User.id.in_(contributor_ids)))
         users_map = {u.id: u.username for u in users_rows.scalars()}
+    avatars = await avatar_urls(db, contributor_ids)
 
     result = []
     for r in recipes:
@@ -91,6 +94,7 @@ async def _enrich(recipes: list, db: AsyncSession) -> List[RecipeResponse]:
         resp.saves_count = saves_map.get(r.id, 0)
         resp.comments_count = comments_map.get(r.id, 0)
         resp.contributor_username = users_map.get(r.contributor_id) if r.contributor_id else None
+        resp.contributor_avatar_url = avatars.get(r.contributor_id)
         result.append(resp)
     return result
 

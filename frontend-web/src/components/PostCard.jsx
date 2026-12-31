@@ -1,31 +1,6 @@
 import { memo, useState, useRef, useEffect } from 'react'
 import { photoUrl, PHOTO } from '../utils/photo'
-
-export function timeAgo(dateStr) {
-  const diff = (Date.now() - new Date(dateStr)) / 1000
-  if (diff < 60) return 'just now'
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-  if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`
-  return new Date(dateStr).toLocaleDateString('en-MY', { day: 'numeric', month: 'short' })
-}
-
-export function getInitials(username) {
-  return username ? username.slice(0, 2).toUpperCase() : '?'
-}
-
-export function avatarColor(username) {
-  const colors = [
-    'from-[#FF6B35] to-[#ff9a72]',
-    'from-violet-400 to-purple-500',
-    'from-emerald-400 to-teal-500',
-    'from-sky-400 to-blue-500',
-    'from-pink-400 to-rose-500',
-    'from-[#FF6B35] to-[#ffb698]',
-  ]
-  const idx = (username?.charCodeAt(0) || 0) % colors.length
-  return colors[idx]
-}
+import Avatar from './Avatar'
 
 // paused: true while a pop-up covers the feed, so its video does not play behind it
 function PostCard({ post, onClick, onLikeToggle, onAuthorClick, paused = false }) {
@@ -220,9 +195,7 @@ function PostCard({ post, onClick, onLikeToggle, onAuthorClick, paused = false }
               }
             }}
           >
-            <div className={`w-5 h-5 rounded-full bg-gradient-to-br ${avatarColor(post?.posted_by?.username)} flex items-center justify-center text-white font-bold text-[9px] flex-shrink-0 shadow-xs`}>
-              {getInitials(post?.posted_by?.username)}
-            </div>
+            <Avatar username={post?.posted_by?.username} src={post?.posted_by?.avatar_url} size="w-5 h-5 text-[9px]" />
             <span className="text-xs text-[#8d7168] truncate hover:text-[#261814] transition-colors">
               {post?.posted_by?.username || 'Anonymous'}
             </span>

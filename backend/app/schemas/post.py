@@ -30,6 +30,7 @@ class AuthorInPost(BaseModel):
     """Minimal user info embedded inside a PostResponse."""
     id: int
     username: str
+    avatar_url: Optional[str] = None
 
     model_config = {"from_attributes": True}
 

@@ -604,6 +604,7 @@ export default function PostRecipe() {
     posted_by: {
       id: user?.id || 0,
       username: user?.username || 'You',
+      avatar_url: user?.avatar_url,
     },
   }
 
