@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, func
 from app.core.config import settings
+from app.core.ingredient_names import ingredient_names
 from app.db.session import engine, Base, SessionLocal
 from app.routers import auth, dashboard, recommendations, recipes, posts, profile, social, uploads
 from app.db.neo4j import close_driver, normalize_title
@@ -57,7 +58,7 @@ async def lifespan(app: FastAPI):
                         prep_time=recipe.get('prep_time'),
                         cook_time=recipe.get('cook_time'),
                         servings=recipe.get('servings', 4),
-                        ingredients=[normalize_title(ing) for ing in recipe.get('ingredients', []) if normalize_title(ing)],
+                        ingredients=ingredient_names(recipe.get('ingredients', [])),
                         steps=recipe.get('steps', []),
                         tags=recipe.get('tags', []),
                         image_url=recipe.get('image_url'),

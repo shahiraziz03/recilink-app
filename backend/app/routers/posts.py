@@ -17,6 +17,7 @@ from app.db.neo4j import (
     get_personalized_recipe_scores, get_link_prediction_scores,
     get_follow_and_cuisine_signals, for_you_signals,
 )
+from app.core.ingredient_names import ingredient_names
 from app.db.graph import GraphUnavailable, run_graph
 from app.db.graph_sync import add_job, wake_worker
 from app.routers.recipes import passes_dietary_filter
@@ -623,7 +624,7 @@ async def update_post(
         if data.servings is not None:
             recipe.servings = data.servings
         if data.ingredients is not None:
-            recipe.ingredients = data.ingredients
+            recipe.ingredients = ingredient_names(data.ingredients)
             recipe_updated = True
         if data.steps is not None:
             recipe.steps = data.steps

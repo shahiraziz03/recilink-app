@@ -18,7 +18,7 @@ from app.models.post import Post
 from app.models.social import SavedRecipe, Comment
 from app.models.recipe import Recipe
 from app.routers.recipes import sync_recipe_to_neo4j, cleanup_deleted_recipe_in_neo4j
-from app.db.neo4j import normalize_title
+from app.core.ingredient_names import ingredient_name, ingredient_names
 
 DEFAULT_RECIPES_DIR = BACKEND_DIR.parent / "tiktok-scraper" / "recipes"
 SOURCE_NAME = "khairulaming_tiktok"
@@ -190,19 +190,14 @@ async def main():
                 skipped_duplicate += 1
                 continue
 
-            # Normalize ingredients using normalize_title(), matching create_recipe
-            raw_ingredients = data.get("ingredients") or []
-            ingredients_normalized = [
-                normalize_title(ing)
-                for ing in raw_ingredients
-                if normalize_title(ing)
-            ]
+            # Same names as create_recipe
+            ingredients_normalized = ingredient_names(data.get("ingredients"))
 
             # Map ingredient_details from ingredients_detailed (name, quantity, unit, note)
             raw_details = data.get("ingredients_detailed") or []
             ingredient_details = [
                 {
-                    "name": item.get("name"),
+                    "name": ingredient_name(item.get("name")),
                     "quantity": item.get("quantity"),
                     "unit": item.get("unit") or None,
                     "note": item.get("note") or None,

@@ -1,5 +1,6 @@
 import asyncio
 from sqlalchemy import select
+from app.core.ingredient_names import ingredient_name
 from app.db.session import SessionLocal
 from app.models.user import User
 from app.models.post import Post
@@ -45,7 +46,7 @@ async def sync():
 
         # 3. Add Ingredient nodes + CONTAINS relationships attached to central DishConcept node
         for ingredient in recipe.ingredients:
-            ing_normalized = normalize_title(ingredient)
+            ing_normalized = ingredient_name(ingredient)
             if ing_normalized:
                 run_neo4j("""
                     MERGE (i:Ingredient {name: $name})

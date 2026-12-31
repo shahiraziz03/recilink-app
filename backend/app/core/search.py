@@ -19,6 +19,8 @@ Order, best first:
 
 import re
 
+from app.core.ingredient_names import other_names
+
 MIN_LETTERS_OUTSIDE_TITLE = 3
 
 
@@ -50,7 +52,9 @@ def search_rank(q_words: list, title, ingredients, description):
     if all(w in title for w in q_words):
         return 4
 
-    names = " ".join(w for item in (ingredients or []) for w in words_of(item))
+    # With their other names, so "tomatoes" still finds a recipe with "tomato"
+    names = " ".join(w for item in (ingredients or [])
+                     for name in [item, *other_names(item)] for w in words_of(name))
     about = " ".join(words_of(description))
     rank = 5
     for w in q_words:

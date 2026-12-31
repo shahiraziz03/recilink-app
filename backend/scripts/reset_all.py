@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 from sqlalchemy import select
+from app.core.ingredient_names import ingredient_names
 from app.db.session import engine, SessionLocal
 from app.models.user import Base
 from app.models.recipe import Recipe
@@ -39,7 +40,7 @@ async def reset_database():
                 prep_time=recipe.get('prep_time'),
                 cook_time=recipe.get('cook_time'),
                 servings=recipe.get('servings', 4),
-                ingredients=[normalize_title(ing) for ing in recipe.get('ingredients', []) if normalize_title(ing)],
+                ingredients=ingredient_names(recipe.get('ingredients', [])),
                 steps=recipe.get('steps', []),
                 tags=recipe.get('tags', []),
                 image_url=recipe.get('image_url'),

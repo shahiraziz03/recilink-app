@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from datetime import datetime
 
 from app.db.session import get_db
+from app.core.ingredient_names import ingredient_name, ingredient_names, names_also_called, with_names
 from app.db.neo4j import normalize_title
 from app.db.graph import write_graph
 from app.db.graph_sync import add_job, wake_worker
@@ -178,7 +179,8 @@ async def search_recipes(
             query = query.where(or_(
                 Recipe.title.icontains(word, autoescape=True),
                 Recipe.description.icontains(word, autoescape=True),
-                cast(Recipe.ingredients, String).icontains(word, autoescape=True),
+                *(cast(Recipe.ingredients, String).icontains(name, autoescape=True)
+                  for name in [word, *names_also_called(word)]),
             ))
     if cuisine:
         query = query.where(Recipe.cuisine == cuisine)
@@ -208,7 +210,7 @@ async def match_recipes(
     db: AsyncSession = Depends(get_db),
 ):
     """Find recipes the user can almost cook — missing only 1–3 ingredients."""
-    user_ings = {i.lower().strip() for i in data.ingredients if i.strip()}
+    user_ings = set(ingredient_names(data.ingredients))
     if not user_ings:
         return []
 
@@ -270,7 +272,7 @@ async def sync_recipe_to_neo4j(recipe: Recipe, db: AsyncSession, old_title: Opti
     all_ingredients = set()
     for r in concept_recipes:
         for ing in (r.ingredients or []):
-            ing_norm = normalize_title(ing)
+            ing_norm = ingredient_name(ing)
             if ing_norm:
                 all_ingredients.add(ing_norm)
 
@@ -427,7 +429,7 @@ async def cleanup_deleted_recipe_in_neo4j(recipe_id: int, title: str, db: AsyncS
             all_ingredients = set()
             for r in remaining_recipes:
                 for ing in (r.ingredients or []):
-                    ing_norm = normalize_title(ing)
+                    ing_norm = ingredient_name(ing)
                     if ing_norm:
                         all_ingredients.add(ing_norm)
 
@@ -515,8 +517,8 @@ async def create_recipe(
         prep_time=data.prep_time,
         cook_time=data.cook_time,
         servings=data.servings,
-        ingredients=[normalize_title(ing) for ing in data.ingredients if normalize_title(ing)],
-        ingredient_details=ingredient_details_data,
+        ingredients=ingredient_names(data.ingredients),
+        ingredient_details=with_names(ingredient_details_data),
         steps=data.steps,
         tags=data.tags,
         image_url=data.image_url,
@@ -561,7 +563,7 @@ async def update_recipe(
     normalized_new_title = normalize_title(data.title)
 
     # Trace changes to see if we need to sync with Neo4j
-    normalized_ingredients = [normalize_title(ing) for ing in data.ingredients if normalize_title(ing)]
+    normalized_ingredients = ingredient_names(data.ingredients)
     if (recipe.title != normalized_new_title or 
         recipe.cuisine != data.cuisine or 
         recipe.difficulty != data.difficulty or 
@@ -577,10 +579,10 @@ async def update_recipe(
     recipe.servings = data.servings
     recipe.ingredients = normalized_ingredients
     if data.ingredient_details is not None:
-        recipe.ingredient_details = [
+        recipe.ingredient_details = with_names([
             item.model_dump() if hasattr(item, "model_dump") else item
             for item in data.ingredient_details
-        ]
+        ])
     recipe.steps = data.steps
     recipe.tags = data.tags
     recipe.image_url = data.image_url
