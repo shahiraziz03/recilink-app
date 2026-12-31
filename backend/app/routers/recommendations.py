@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
-from neo4j import Session
-from app.db.neo4j import get_neo4j, normalize_title, get_personalized_recipe_scores
+from app.db.neo4j import normalize_title, get_personalized_recipe_scores
+from app.db.graph import GraphUnavailable, read_graph, run_graph
 from app.db.session import get_db
 from app.models.recipe import Recipe
 from app.models.social import SavedRecipe, Comment
@@ -34,7 +34,7 @@ async def _titles_within_diet(db: AsyncSession, prefs: List[str]) -> set:
 
 
 @router.get("/popular-ingredients")
-def get_popular_ingredients(session: Session = Depends(get_neo4j)):
+async def get_popular_ingredients():
     """
     Returns the top 10 most common ingredients across the entire Neo4j graph,
     ranked by total co-occurrence frequency.
@@ -46,12 +46,12 @@ def get_popular_ingredients(session: Session = Depends(get_neo4j)):
         ORDER BY total_frequency DESC
         LIMIT 10
     """
-    results = session.run(query).data()
+    results = await read_graph(query)
     return {"popular_ingredients": [r["ingredient"] for r in results]}
 
 
 @router.get("/ingredients/search")
-def search_ingredients(q: str = "", session: Session = Depends(get_neo4j)):
+async def search_ingredients(q: str = ""):
     """
     Find ingredients matching a query string (case-insensitive fuzzy match using regex/contains).
     Helps power the autocomplete dropdown in the frontend.
@@ -67,7 +67,7 @@ def search_ingredients(q: str = "", session: Session = Depends(get_neo4j)):
         ORDER BY i.name ASC
         LIMIT 10
     """
-    results = session.run(query, q=q_norm).data()
+    results = await read_graph(query, q=q_norm)
     return {"ingredients": [r["ingredient"] for r in results]}
 
 
@@ -75,7 +75,6 @@ def search_ingredients(q: str = "", session: Session = Depends(get_neo4j)):
 async def recommend_recipes(
     data: RecommendInput,
     db: AsyncSession = Depends(get_db),
-    session: Session = Depends(get_neo4j),
 ):
     """
     Recommend recipes based on user's ingredients.
@@ -121,18 +120,18 @@ async def recommend_recipes(
     """
 
     # With a diet on, take every candidate first and cut after the filter
-    match_results = session.run(
+    match_results = await read_graph(
         match_query,
         ingredients=normalized_inputs,
         limit=1000 if prefs else 10,
-    ).data()
+    )
 
-    jaccard_results = session.run(
+    jaccard_results = await read_graph(
         jaccard_query,
         ingredients=normalized_inputs,
         user_count=len(normalized_inputs),
         limit=1000 if prefs else 5,
-    ).data()
+    )
 
     if prefs:
         allowed = await _titles_within_diet(db, prefs)
@@ -146,7 +145,7 @@ async def recommend_recipes(
 
 
 @router.post("/grocery")
-def suggest_groceries(data: IngredientsInput, session: Session = Depends(get_neo4j)):
+async def suggest_groceries(data: IngredientsInput):
     """
     Suggest groceries based on ingredient co-occurrence in the graph.
     """
@@ -163,16 +162,13 @@ def suggest_groceries(data: IngredientsInput, session: Session = Depends(get_neo
         LIMIT 5
     """
 
-    results = session.run(
-        grocery_query,
-        ingredients=normalized_inputs
-    ).data()
+    results = await read_graph(grocery_query, ingredients=normalized_inputs)
 
     return {"suggestions": results}
 
 
 @router.get("/ingredients/{ingredient_name}/cooccurrences")
-def get_cooccurrences(ingredient_name: str, session: Session = Depends(get_neo4j)):
+async def get_cooccurrences(ingredient_name: str):
     """
     Get top co-occurring ingredients for a given ingredient.
     """
@@ -184,7 +180,7 @@ def get_cooccurrences(ingredient_name: str, session: Session = Depends(get_neo4j
         LIMIT 5
     """
 
-    results = session.run(query, name=normalized_ing).data()
+    results = await read_graph(query, name=normalized_ing)
     return {"ingredient": ingredient_name, "cooccurrences": results}
 
 
@@ -193,7 +189,6 @@ async def get_similar_recipes(
     recipe_id: int,
     limit: int = Query(10, ge=1, le=20),
     db: AsyncSession = Depends(get_db),
-    neo4j: Session = Depends(get_neo4j),
     current_user: Optional[User] = Depends(get_optional_user_dep),
 ):
     """
@@ -213,7 +208,7 @@ async def get_similar_recipes(
         raise HTTPException(status_code=404, detail="Recipe not found")
 
     # ── 2. Neo4j — Jaccard similarity on ingredient sets ──────────────────────
-    neo4j_results = neo4j.run("""
+    similar_query = """
         MATCH (target:DishConcept {name: $title})-[:CONTAINS]->(ti:Ingredient)
         WITH collect(ti.name) AS target_ings
 
@@ -230,7 +225,12 @@ async def get_similar_recipes(
         ORDER BY jaccard DESC
         LIMIT $limit
         RETURN other.name AS recipe_name, jaccard, shared AS shared_ingredients
-    """, title=normalize_title(recipe.title), limit=limit * 5).data()
+    """
+    try:
+        neo4j_results = await read_graph(
+            similar_query, title=normalize_title(recipe.title), limit=limit * 5)
+    except GraphUnavailable:
+        return []  # the recipe page just hides "More like this"
     # limit * 5: extra candidates, because the dietary filter below can remove
     # many of them (e.g. a vegetarian user on a meat dish). Cut to limit later.
 
@@ -309,7 +309,6 @@ async def get_similar_recipes(
 @router.get("/personalized")
 async def get_personalized_feed(
     current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_neo4j),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -319,7 +318,7 @@ async def get_personalized_feed(
     3. Cuisine affinity bonus (top 3 cuisines from saves/likes)
     4. Popularity fallback
     """
-    scores = get_personalized_recipe_scores(current_user.id, session)
+    scores = await run_graph(lambda s: get_personalized_recipe_scores(current_user.id, s))
     if not scores:
         return {"recipes": [], "message": "Save some recipes to get personalised recommendations."}
 

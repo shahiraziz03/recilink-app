@@ -14,10 +14,12 @@ from app.schemas.post import PostCreate, PostResponse, RecipeInPost, AuthorInPos
 from app.core.security import get_current_user_dep, get_optional_user_dep
 from neo4j import Session
 from app.db.neo4j import (
-    run_neo4j, normalize_title, get_neo4j, get_personalized_recipe_scores,
-    get_link_prediction_scores, get_follow_and_cuisine_signals,
+    get_personalized_recipe_scores, get_link_prediction_scores,
+    get_follow_and_cuisine_signals, for_you_signals,
 )
-from app.routers.recipes import sync_recipe_to_neo4j, cleanup_deleted_recipe_in_neo4j, passes_dietary_filter
+from app.db.graph import GraphUnavailable, run_graph
+from app.db.graph_sync import add_job, wake_worker
+from app.routers.recipes import passes_dietary_filter
 from app.models.user import Profile
 
 import re
@@ -271,15 +273,24 @@ async def _popular_rows(db: AsyncSession, user: User, prefs: list, skip_recipe_i
     return picked
 
 
-async def build_for_you_ranking(db: AsyncSession, session: Session, user: User) -> list:
+async def _for_you_signals(user_id: int, session: Optional[Session]):
+    if session is not None:  # scripts pass their own session
+        return (get_link_prediction_scores(user_id, session),
+                *get_follow_and_cuisine_signals(user_id, session))
+    try:
+        return await run_graph(lambda s: for_you_signals(user_id, s))
+    except GraphUnavailable:
+        return {}, {}, []
+
+
+async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], user: User) -> list:
     """
     Full For You order as a list of (post, reason, score).
     Personalised posts first (link prediction + follows + cuisine), then popular.
     Works without Neo4j: the link prediction part is just empty.
     """
     prefs = await _dietary_prefs(db, user)
-    lp = get_link_prediction_scores(user.id, session)
-    follows, cuisines = get_follow_and_cuisine_signals(user.id, session)
+    lp, follows, cuisines = await _for_you_signals(user.id, session)
 
     lp_by_title, follow_by_title = {}, {}
     for name, v in lp.items():
@@ -345,12 +356,17 @@ async def build_for_you_ranking(db: AsyncSession, session: Session, user: User) 
     return ranked
 
 
+def _no_session():
+    """The app reads Neo4j through run_graph. Only scripts pass a session."""
+    return None
+
+
 @router.get("/feed/personalized", response_model=List[PostResponse])
 async def get_personalized_post_feed(
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=50)] = 12,
     db: AsyncSession = Depends(get_db),
-    session: Session = Depends(get_neo4j),
+    session: Optional[Session] = Depends(_no_session),
     current_user: User = Depends(get_current_user_dep),
 ):
     """
@@ -618,11 +634,12 @@ async def update_post(
             await db.flush()
             # Synchronize updates to Neo4j if recipe fields changed
             if recipe_updated:
-                await sync_recipe_to_neo4j(recipe, db, old_title=old_title)
+                add_job(db, "recipe", recipe.id, title=old_title)
             await db.commit()
         except Exception as e:
             await db.rollback()
             raise e
+        wake_worker()
 
     else:
         # Commit post updates even if no recipe changes occurred
@@ -661,8 +678,8 @@ async def delete_post(
         # Clean up associated recipe if user-owned
         recipe = post.recipe
         if recipe and recipe.source == "user" and recipe.contributor_id == current_user.id:
-            await cleanup_deleted_recipe_in_neo4j(recipe.id, recipe.title, db)
-            
+            add_job(db, "recipe_deleted", recipe.id, title=recipe.title)
+
             # Delete recipe in SQL
             await db.delete(recipe)
 
@@ -672,5 +689,6 @@ async def delete_post(
     except Exception as e:
         await db.rollback()
         raise e
+    wake_worker()
 
     return None

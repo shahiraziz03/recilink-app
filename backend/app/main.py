@@ -1,15 +1,20 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import select, func
 from app.core.config import settings
 from app.db.session import engine, Base, SessionLocal
 from app.routers import auth, dashboard, recommendations, recipes, posts, profile, social, uploads
-from app.db.neo4j import close_driver, check_neo4j_connection, normalize_title
+from app.db.neo4j import close_driver, normalize_title
+from app.db.graph import GraphUnavailable, graph_is_up
+from app.db.graph_sync import worker as graph_worker
 import app.models.user    # noqa: F401
 import app.models.recipe  # noqa: F401
 import app.models.post    # noqa: F401
 import app.models.social  # noqa: F401
+import app.models.graph_job  # noqa: F401
+import asyncio
 import json
 import os
 
@@ -21,10 +26,10 @@ async def lifespan(app: FastAPI):
     print("Database tables initialized successfully!")
 
     print("Verifying Neo4j database connectivity...")
-    if check_neo4j_connection():
-        print("✅ Neo4j connection verified successfully!")
+    if await graph_is_up():
+        print("Neo4j connection verified successfully!")
     else:
-        print("❌ WARNING: Neo4j connection failed! Please verify settings.NEO4J_URI or check if the DB is running.")
+        print("WARNING: Neo4j connection failed! Please verify settings.NEO4J_URI or check if the DB is running.")
 
     # Check and seed baseline recipe data if empty
     from app.models.recipe import Recipe
@@ -61,13 +66,15 @@ async def lifespan(app: FastAPI):
                     )
                     db.add(new_recipe)
                 await db.commit()
-                print(f"✅ Successfully seeded {len(recipes_data)} recipes on startup!")
+                print(f"Successfully seeded {len(recipes_data)} recipes on startup!")
             else:
                 print(f"[WARNING] Could not find dummy_recipes.json at {json_path}")
         else:
             print(f"SQL database already has {count} recipes. Skipping seeding.")
 
+    sync_task = asyncio.create_task(graph_worker())
     yield
+    sync_task.cancel()
     await engine.dispose()
     close_driver()
     print("Database connections closed.")
@@ -77,6 +84,12 @@ app = FastAPI(
     lifespan=lifespan,
     openapi_url=f"{settings.API_V1_STR}/openapi.json"
 )
+
+@app.exception_handler(GraphUnavailable)
+async def graph_unavailable(request: Request, exc: GraphUnavailable):
+    return JSONResponse(status_code=503, content={
+        "detail": "Recommendations are not available right now. Please try again in a moment."})
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -108,7 +121,7 @@ async def health_check():
     except Exception as e:
         print(f"Health check: PostgreSQL connection failed: {e}")
 
-    neo4j_ok = check_neo4j_connection()
+    neo4j_ok = await graph_is_up()
 
     status = "healthy" if (postgres_ok and neo4j_ok) else "degraded"
     return {

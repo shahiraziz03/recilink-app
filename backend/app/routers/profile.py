@@ -10,7 +10,7 @@ from app.models.user import User, Profile
 from app.models.social import Follow
 from app.core.account_rules import clean_username, check_new_password
 from app.core.security import get_current_user_dep, hash_password, verify_password
-from app.db.neo4j import sync_user_to_neo4j
+from app.db.graph_sync import add_job, wake_worker
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
@@ -145,16 +145,14 @@ async def update_account(
 
     if username:
         current_user.username = username
+        add_job(db, "user", current_user.id)
         try:
             await db.commit()
         except IntegrityError:  # someone took it at the same moment
             await db.rollback()
             raise HTTPException(status_code=400, detail="Username already taken")
         await db.refresh(current_user)
-        try:
-            sync_user_to_neo4j(current_user.id, current_user.username)
-        except Exception:
-            pass
+        wake_worker()
     return {"id": current_user.id, "username": current_user.username, "email": current_user.email}
 
 

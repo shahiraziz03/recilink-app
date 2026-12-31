@@ -88,6 +88,22 @@ function SuggestionItem({ ingredient, frequency, maxFrequency, index, isChecked,
   )
 }
 
+// ── One part could not load ───────────────────────────────────────────────────
+function LoadError({ text, onRetry }) {
+  return (
+    <div role="alert" className="text-center py-6">
+      <p className="text-xs font-semibold text-[#261814]">{text}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-2 text-xs font-bold text-[#a63b10] underline underline-offset-4 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2"
+      >
+        Try again
+      </button>
+    </div>
+  )
+}
+
 // ── Main Grocery page ─────────────────────────────────────────────────────────
 export default function Grocery() {
   const location = useLocation()
@@ -100,7 +116,10 @@ export default function Grocery() {
     return saved ? JSON.parse(saved) : []
   })
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
+  // Two sources: suggestions come from Neo4j, recipes from PostgreSQL. One can
+  // fail while the other still works.
+  const [suggestionsError, setSuggestionsError] = useState(false)
+  const [matchesError, setMatchesError] = useState(false)
   const [suggestions, setSuggestions] = useState([])
   const [pantryMatches, setPantryMatches] = useState([])
   
@@ -245,19 +264,15 @@ export default function Grocery() {
   const handleGetSuggestions = async (ings = ingredients) => {
     if (ings.length === 0) return
     setLoading(true)
-    setError(null)
-    try {
-      const [grocRes, matchRes] = await Promise.all([
-        getGrocerySuggestions(ings),
-        matchRecipes(ings)
-      ])
-      setSuggestions(grocRes.data.suggestions || [])
-      setPantryMatches(matchRes.data || [])
-    } catch {
-      setError('Failed to get suggestions. Make sure the backend is running.')
-    } finally {
-      setLoading(false)
-    }
+    const [groceries, matches] = await Promise.allSettled([
+      getGrocerySuggestions(ings),
+      matchRecipes(ings),
+    ])
+    setSuggestions(groceries.value?.data?.suggestions || [])
+    setSuggestionsError(groceries.status === 'rejected')
+    setPantryMatches(matches.value?.data || [])
+    setMatchesError(matches.status === 'rejected')
+    setLoading(false)
   }
 
   const toggleItem = (name) => {
@@ -297,12 +312,6 @@ export default function Grocery() {
           Manage what you have at home, see pairing suggestions, and build your store shopping list.
         </p>
       </div>
-
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 mb-6 text-sm text-red-600">
-          {error}
-        </div>
-      )}
 
       {/* ── 2-Column Responsive Layout ──────────────────────────────────── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -480,6 +489,8 @@ export default function Grocery() {
                     </svg>
                     Analysing graph database...
                   </div>
+                ) : suggestionsError ? (
+                  <LoadError text="Couldn't get grocery suggestions." onRetry={() => handleGetSuggestions()} />
                 ) : suggestions.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
                     {suggestions.map((item, i) => {
@@ -545,6 +556,8 @@ export default function Grocery() {
                   <div className="py-6 text-center text-[#8d7168] text-xs">
                     Searching Postgres...
                   </div>
+                ) : matchesError ? (
+                  <LoadError text="Couldn't get recipes." onRetry={() => handleGetSuggestions()} />
                 ) : pantryMatches.length > 0 ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {pantryMatches.map((recipe) => (

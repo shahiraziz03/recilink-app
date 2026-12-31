@@ -2,7 +2,6 @@ from collections import Counter
 from typing import Optional
 
 from fastapi import APIRouter, Depends
-from neo4j import Session
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,7 +10,6 @@ from app.core.taste import (
     TOP_INGREDIENTS, clean_cuisine, display_names, graph_ingredients,
     ingredient_keys, main_group, pick_signature,
 )
-from app.db.neo4j import get_neo4j
 from app.db.session import get_db
 from app.models.post import Post
 from app.models.recipe import Recipe
@@ -113,15 +111,14 @@ async def my_stats(
 @router.get("/try-next")
 async def my_try_next(
     current_user: User = Depends(get_current_user_dep),
-    session: Session = Depends(get_neo4j),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Recipes from my For You list that I do not have yet, best first: the
     predicted links of the dashboard graph. Popular posts are only used when
-    there is no personal result.
+    there is no personal result, also when Neo4j is not available.
     """
-    ranking = await build_for_you_ranking(db, session, current_user)
+    ranking = await build_for_you_ranking(db, None, current_user)
     personal = [x for x in ranking if x[1] != POPULAR]
     posted = await _posted_ids(db, current_user)
     names = display_names((await db.execute(select(Recipe.ingredients))).scalars())

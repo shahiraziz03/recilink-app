@@ -6,12 +6,13 @@ from pydantic import BaseModel
 from datetime import datetime
 
 from app.db.session import get_db
-from app.db.neo4j import get_neo4j, driver, run_neo4j, run_neo4j_transaction, normalize_title
+from app.db.neo4j import normalize_title
+from app.db.graph import write_graph
+from app.db.graph_sync import add_job, wake_worker
 from app.models.recipe import Recipe
 from app.models.user import User
 from app.models.social import SavedRecipe, Comment
 from app.core.security import create_access_token, get_current_user_dep
-from neo4j import Session as Neo4jSession
 
 
 # Dietary filter lives in app/core/dietary.py (whole-word match, Malay names,
@@ -380,7 +381,7 @@ async def sync_recipe_to_neo4j(recipe: Recipe, db: AsyncSession, old_title: Opti
     ))
 
     # Execute all Neo4j queries in a single transaction
-    run_neo4j_transaction(queries)
+    await write_graph(queries)
 
 
 async def cleanup_deleted_recipe_in_neo4j(recipe_id: int, title: str, db: AsyncSession):
@@ -482,7 +483,7 @@ async def cleanup_deleted_recipe_in_neo4j(recipe_id: int, title: str, db: AsyncS
         ))
 
     # Execute all Neo4j queries in a single transaction
-    run_neo4j_transaction(queries)
+    await write_graph(queries)
 
 
 
@@ -527,13 +528,14 @@ async def create_recipe(
     
     try:
         await db.flush()
-        # 2. Add to Neo4j graph using unified sync function
-        await sync_recipe_to_neo4j(new_recipe, db)
+        # 2. Neo4j is updated in the background, so posting works without it
+        add_job(db, "recipe", new_recipe.id)
         await db.commit()
     except Exception as e:
         await db.rollback()
         raise e
 
+    wake_worker()
     await db.refresh(new_recipe)
     return new_recipe
 
@@ -589,12 +591,13 @@ async def update_recipe(
         await db.flush()
         # If key details changed, synchronize to Neo4j
         if recipe_updated:
-            await sync_recipe_to_neo4j(recipe, db, old_title=old_title)
+            add_job(db, "recipe", recipe.id, title=old_title)
         await db.commit()
     except Exception as e:
         await db.rollback()
         raise e
 
+    wake_worker()
     await db.refresh(recipe)
     return recipe
 
@@ -620,14 +623,13 @@ async def delete_recipe(
         raise HTTPException(status_code=403, detail="Not authorised to delete this recipe")
 
     try:
-        # 1. Clean up Neo4j atomically
-        await cleanup_deleted_recipe_in_neo4j(recipe.id, recipe.title, db)
-        
-        # 2. Delete in PostgreSQL
+        # Neo4j is cleaned up in the background
+        add_job(db, "recipe_deleted", recipe.id, title=recipe.title)
         await db.delete(recipe)
         await db.commit()
     except Exception as e:
         await db.rollback()
         raise e
+    wake_worker()
 
     return None
