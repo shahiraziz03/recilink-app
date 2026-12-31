@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
-from typing import List, Optional
-from pydantic import BaseModel
+from typing import Annotated, List, Optional
+from pydantic import BaseModel, field_validator
 
 from app.db.session import get_db
 from app.models.post import Post
@@ -13,8 +13,20 @@ from app.models.social import SavedRecipe, Comment, Follow, PostLike
 from app.schemas.post import PostCreate, PostResponse, RecipeInPost, AuthorInPost
 from app.core.security import get_current_user_dep, get_optional_user_dep
 from neo4j import Session
-from app.db.neo4j import run_neo4j, normalize_title, get_neo4j, get_personalized_recipe_scores
-from app.routers.recipes import sync_recipe_to_neo4j, cleanup_deleted_recipe_in_neo4j
+from app.db.neo4j import (
+    run_neo4j, normalize_title, get_neo4j, get_personalized_recipe_scores,
+    get_link_prediction_scores, get_follow_and_cuisine_signals,
+)
+from app.routers.recipes import sync_recipe_to_neo4j, cleanup_deleted_recipe_in_neo4j, passes_dietary_filter
+from app.models.user import Profile
+
+import re
+
+def video_thumbnail_url(video_url: str) -> str | None:
+    """Cloudinary returns a frame as an image if the video URL ends in .jpg."""
+    if not video_url or "/video/upload/" not in video_url:
+        return None
+    return re.sub(r"\.[A-Za-z0-9]+$", ".jpg", video_url)
 
 router = APIRouter(prefix="/posts", tags=["Community Posts"])
 
@@ -88,6 +100,7 @@ async def _enrich_posts(posts: list, db: AsyncSession, current_user_id: Optional
             id=post.id,
             caption=post.caption,
             cover_photo_url=post.cover_photo_url,
+            video_url=post.video_url,
             created_at=post.created_at,
             likes_count=likes_map.get(post.id, 0),
             is_liked=post.id in liked_post_ids,
@@ -175,12 +188,186 @@ async def get_following_feed(
 
 # ── GET /api/v1/posts/feed/personalized  ─────────────────────────────────────
 
+MIN_FOR_YOU_CARDS = 6
+
+
+async def _popular_posts(db: AsyncSession, user: User, skip_recipe_ids: set, limit: int):
+    """Most liked posts the user has not saved or liked, within their diet."""
+    profile = (await db.execute(
+        select(Profile).where(Profile.user_id == user.id))).scalar_one_or_none()
+    prefs = (profile.dietary_preferences or []) if profile else []
+
+    saved = select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == user.id)
+    liked = (select(Post.recipe_id).join(PostLike, PostLike.post_id == Post.id)
+             .where(PostLike.user_id == user.id))
+    likes = (select(PostLike.post_id, func.count(PostLike.id).label("cnt"))
+             .group_by(PostLike.post_id).subquery())
+    result = await db.execute(
+        select(Post)
+        .outerjoin(likes, likes.c.post_id == Post.id)
+        .where(Post.posted_by_id != user.id,
+               Post.recipe_id.not_in(saved),
+               Post.recipe_id.not_in(liked))
+        .options(selectinload(Post.recipe), selectinload(Post.posted_by))
+        .order_by(func.coalesce(likes.c.cnt, 0).desc(), Post.created_at.desc())
+    )
+
+    picked, seen = [], set(skip_recipe_ids)
+    for post in result.scalars():
+        if len(picked) >= limit:
+            break
+        if post.recipe_id in seen or not passes_dietary_filter(post.recipe.ingredients or [], prefs):
+            continue
+        seen.add(post.recipe_id)
+        picked.append(post)
+
+    enriched = await _enrich_posts(picked, db, current_user_id=user.id)
+    for p in enriched:
+        p.reason = "Popular right now"
+    return enriched
+
+
+# ── For You ranking (link prediction) ───────────────────────────────────────
+#
+# Score for a recipe:
+#   Adamic-Adar / user's max Adamic-Adar          (0 to 1, main signal)
+#   + 0.3 x followed users who have it / max      (0 to 0.3)
+#   + cuisine bonus 0.2 / 0.1 / 0.05 for the user's top 3 cuisines
+# Ties: Common Neighbours, then title. One post per recipe, newest post.
+# Then every other post the user can see, most liked first ("Popular right now").
+
+FOR_YOU_FOLLOW_WEIGHT = 0.3
+FOR_YOU_CUISINE_BONUS = [0.2, 0.1, 0.05]
+
+
+async def _dietary_prefs(db: AsyncSession, user: User) -> list:
+    profile = (await db.execute(
+        select(Profile).where(Profile.user_id == user.id))).scalar_one_or_none()
+    return (profile.dietary_preferences or []) if profile else []
+
+
+async def _popular_rows(db: AsyncSession, user: User, prefs: list, skip_recipe_ids: set) -> list:
+    """All posts the user can see, most liked first, one per recipe, within diet."""
+    saved = select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == user.id)
+    liked = (select(Post.recipe_id).join(PostLike, PostLike.post_id == Post.id)
+             .where(PostLike.user_id == user.id))
+    likes = (select(PostLike.post_id, func.count(PostLike.id).label("cnt"))
+             .group_by(PostLike.post_id).subquery())
+    result = await db.execute(
+        select(Post)
+        .outerjoin(likes, likes.c.post_id == Post.id)
+        .where(Post.posted_by_id != user.id,
+               Post.recipe_id.not_in(saved),
+               Post.recipe_id.not_in(liked))
+        .options(selectinload(Post.recipe), selectinload(Post.posted_by))
+        .order_by(func.coalesce(likes.c.cnt, 0).desc(), Post.created_at.desc(), Post.id)
+    )
+    picked, seen = [], set(skip_recipe_ids)
+    for post in result.scalars():
+        if post.recipe_id in seen or not passes_dietary_filter(post.recipe.ingredients or [], prefs):
+            continue
+        seen.add(post.recipe_id)
+        picked.append(post)
+    return picked
+
+
+async def build_for_you_ranking(db: AsyncSession, session: Session, user: User) -> list:
+    """
+    Full For You order as a list of (post, reason, score).
+    Personalised posts first (link prediction + follows + cuisine), then popular.
+    Works without Neo4j: the link prediction part is just empty.
+    """
+    prefs = await _dietary_prefs(db, user)
+    lp = get_link_prediction_scores(user.id, session)
+    follows, cuisines = get_follow_and_cuisine_signals(user.id, session)
+
+    lp_by_title, follow_by_title = {}, {}
+    for name, v in lp.items():
+        t = lp_by_title.setdefault(name.lower(), {"aa": 0.0, "cn": 0.0})
+        t["aa"] += v["aa"]
+        t["cn"] += v["cn"]
+    for name, n in follows.items():
+        follow_by_title[name.lower()] = follow_by_title.get(name.lower(), 0) + n
+
+    ranked = []
+    titles = set(lp_by_title) | set(follow_by_title)
+    if titles:
+        bonus = {c: FOR_YOU_CUISINE_BONUS[i] for i, c in enumerate(cuisines[:3])}
+
+        # Already saved or liked in Postgres: never recommend (in case Neo4j lags)
+        saved = select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == user.id)
+        liked = (select(Post.recipe_id).join(PostLike, PostLike.post_id == Post.id)
+                 .where(PostLike.user_id == user.id))
+        recipes = (await db.execute(
+            select(Recipe).where(func.lower(Recipe.title).in_(list(titles)),
+                                 Recipe.id.not_in(saved), Recipe.id.not_in(liked))
+        )).scalars().all()
+        allowed = [r for r in recipes if passes_dietary_filter(r.ingredients or [], prefs)]
+
+        # Scale within the recipes this user can actually get
+        max_aa = max((lp_by_title.get(r.title.lower(), {}).get("aa", 0.0) for r in allowed),
+                     default=0.0) or 1.0
+        max_f = max((follow_by_title.get(r.title.lower(), 0) for r in allowed), default=0) or 1
+
+        scored = {}  # recipe_id -> (score, cn, reason)
+        for r in allowed:
+            key = r.title.lower()
+            aa_part = lp_by_title.get(key, {}).get("aa", 0.0) / max_aa
+            follow_part = FOR_YOU_FOLLOW_WEIGHT * follow_by_title.get(key, 0) / max_f
+            if aa_part <= 0 and follow_part <= 0:
+                continue
+            cuisine_part = bonus.get((r.cuisine or "").strip().lower(), 0.0)
+            # Show social proof when it exists, like "Followed by X" on Instagram
+            reason = ("Saved by people you follow" if follow_by_title.get(key, 0) > 0
+                      else "Cooks like you saved this")
+            scored[r.id] = (aa_part + follow_part + cuisine_part,
+                            lp_by_title.get(key, {}).get("cn", 0.0), reason)
+
+        if scored:
+            posts = (await db.execute(
+                select(Post)
+                .where(Post.recipe_id.in_(list(scored)), Post.posted_by_id != user.id)
+                .options(selectinload(Post.recipe), selectinload(Post.posted_by))
+                .order_by(Post.created_at.desc(), Post.id.desc())
+            )).scalars().all()
+            seen = set()
+            for p in posts:  # newest post per recipe
+                if p.recipe_id in seen:
+                    continue
+                seen.add(p.recipe_id)
+                score, _, reason = scored[p.recipe_id]
+                ranked.append((p, reason, round(score, 4)))
+            ranked.sort(key=lambda x: (-x[2], -scored[x[0].recipe_id][1],
+                                       x[0].recipe.title.lower()))
+
+    popular = await _popular_rows(db, user, prefs, {p.recipe_id for p, _, _ in ranked})
+    ranked += [(p, "Popular right now", 0.0) for p in popular]
+    return ranked
+
+
 @router.get("/feed/personalized", response_model=List[PostResponse])
 async def get_personalized_post_feed(
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=50)] = 12,
     db: AsyncSession = Depends(get_db),
     session: Session = Depends(get_neo4j),
     current_user: User = Depends(get_current_user_dep),
 ):
+    """
+    For You, one page at a time (default: first 12 cards).
+    Ranked by link prediction (Adamic-Adar) with small follow and cuisine
+    boosts, diet filtered, then popular posts. See build_for_you_ranking.
+    """
+    ranking = await build_for_you_ranking(db, session, current_user)
+    page = ranking[offset:offset + limit]
+    enriched = await _enrich_posts([p for p, _, _ in page], db, current_user_id=current_user.id)
+    reasons = {p.id: reason for p, reason, _ in page}
+    for e in enriched:
+        e.reason = reasons.get(e.id)
+    return enriched
+
+
+async def _matched_posts(db: AsyncSession, session: Session, current_user: User):
     """
     Personalized feed of posts based on Neo4j social graph and collaborative filtering.
     """
@@ -220,8 +407,18 @@ async def get_personalized_post_feed(
         final_score = base["combined_score"] + cuisine_bonus
         scored_recipes.append((r, final_score, base["reason"]))
 
+    # Dietary preference filtering
+    profile_result = await db.execute(
+        select(Profile).where(Profile.user_id == current_user.id))
+    profile = profile_result.scalar_one_or_none()
+    prefs = (profile.dietary_preferences or []) if profile else []
+    scored_recipes = [
+        (r, score, reason) for (r, score, reason) in scored_recipes
+        if passes_dietary_filter(r.ingredients or [], prefs)
+    ]
+
     scored_recipes.sort(key=lambda x: x[1], reverse=True)
-    top_recipes = scored_recipes[:12]
+    top_recipes = scored_recipes
     if not top_recipes:
         return []
 
@@ -231,14 +428,17 @@ async def get_personalized_post_feed(
     top_recipe_ids = [r.id for (r, score, reason) in top_recipes]
     posts_result = await db.execute(
         select(Post)
-        .where(Post.recipe_id.in_(top_recipe_ids))
+        .where(
+            Post.recipe_id.in_(top_recipe_ids),
+            Post.posted_by_id != current_user.id,
+        )
         .options(selectinload(Post.recipe), selectinload(Post.posted_by))
     )
     posts = posts_result.scalars().all()
     if not posts:
         return []
 
-    posts = sorted(posts, key=lambda p: recipe_order_map.get(p.recipe_id, 9999))
+    posts = sorted(posts, key=lambda p: recipe_order_map.get(p.recipe_id, 9999))[:12]
     enriched = await _enrich_posts(posts, db, current_user_id=current_user.id)
 
     for p in enriched:
@@ -286,10 +486,20 @@ async def create_post(
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
 
+    cover_photo_url = data.cover_photo_url
+    video_url = data.video_url
+    if not cover_photo_url and not video_url:  # UC-11: a post needs a photo or video
+        raise HTTPException(status_code=400, detail="Add a photo or video to share your recipe")
+    if cover_photo_url and video_url:
+        raise HTTPException(status_code=400, detail="Choose either a photo or a video, not both")
+    if video_url and not cover_photo_url:
+        cover_photo_url = video_thumbnail_url(video_url)
+
     new_post = Post(
         recipe_id=data.recipe_id,
         caption=data.caption,
-        cover_photo_url=data.cover_photo_url,
+        cover_photo_url=cover_photo_url,
+        video_url=video_url,
         posted_by_id=current_user.id,
     )
     db.add(new_post)
@@ -311,6 +521,7 @@ async def create_post(
 class PostUpdate(BaseModel):
     caption: Optional[str] = None
     cover_photo_url: Optional[str] = None
+    video_url: Optional[str] = None
     title: Optional[str] = None
     description: Optional[str] = None
     cuisine: Optional[str] = None
@@ -321,6 +532,14 @@ class PostUpdate(BaseModel):
     ingredients: Optional[list] = None
     steps: Optional[list] = None
     tags: Optional[list] = None
+
+    @field_validator("cover_photo_url", "video_url", mode="before")
+    @classmethod
+    def clean_media_urls(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+            return v if v else None
+        return v
 
 @router.put("/{post_id}", response_model=PostResponse)
 async def update_post(
@@ -355,8 +574,14 @@ async def update_post(
     # 3. Update Post details
     if data.caption is not None:
         post.caption = data.caption
-    if data.cover_photo_url is not None:
+    if data.cover_photo_url is not None and data.video_url is not None:
+        raise HTTPException(status_code=400, detail="Choose either a photo or a video, not both")
+    elif data.video_url is not None:
+        post.video_url = data.video_url
+        post.cover_photo_url = video_thumbnail_url(data.video_url)
+    elif data.cover_photo_url is not None:
         post.cover_photo_url = data.cover_photo_url
+        post.video_url = None
 
     # 4. Update Recipe details if applicable
     recipe = post.recipe

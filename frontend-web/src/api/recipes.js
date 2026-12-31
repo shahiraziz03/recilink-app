@@ -1,7 +1,8 @@
 import axios from 'axios'
+import { BASE_URL } from './config'
 
 const API = axios.create({
-  baseURL: 'http://localhost:8000/api/v1',
+  baseURL: BASE_URL,
 })
 
 // Attach token to every request if available
@@ -28,16 +29,26 @@ API.interceptors.response.use(
 )
 
 // Recipes
-export const getRecipes = (page = 1, limit = 12) =>
-  API.get(`/recipes?page=${page}&limit=${limit}`)
+export const getRecipes = (page = 1, limit = 12, preferences = []) => {
+  const params = new URLSearchParams({ page, limit })
+  if (preferences && preferences.length > 0) {
+    params.append('preferences', preferences.join(','))
+  }
+  return API.get(`/recipes?${params.toString()}`)
+}
 
 export const getRecipeById = (id) => API.get(`/recipes/${id}`)
 
-export const searchRecipes = ({ q, cuisine, difficulty }) => {
+export const searchRecipes = ({ q, cuisine, difficulty, maxTime, tag, preferences = [] }) => {
   const params = new URLSearchParams()
   if (q) params.append('q', q)
   if (cuisine) params.append('cuisine', cuisine)
   if (difficulty) params.append('difficulty', difficulty)
+  if (maxTime) params.append('max_time', maxTime)
+  if (tag) params.append('tag', tag)
+  if (preferences && preferences.length > 0) {
+    params.append('preferences', preferences.join(','))
+  }
   return API.get(`/recipes/search?${params.toString()}`)
 }
 
@@ -49,8 +60,8 @@ export const getPostById = (id) => API.get(`/posts/${id}`)
 export const createPost = (data) => API.post('/posts', data)
 
 // Recommendations
-export const getRecommendations = (ingredients) =>
-  API.post('/recommendations/recipes', { ingredients })
+export const getRecommendations = (ingredients, preferences = []) =>
+  API.post('/recommendations/recipes', { ingredients, preferences })
 
 export const getGrocerySuggestions = (ingredients) =>
   API.post('/recommendations/grocery', { ingredients })
@@ -105,6 +116,22 @@ export const getMyProfile = () =>
 
 export const updateMyProfile = (data) =>
   API.put('/profile/me', data)
+
+// Account settings: { username }. Email cannot be changed for now.
+export const updateAccount = (data) =>
+  API.put('/profile/account', data)
+
+// { current_password, new_password }
+export const changePassword = (data) =>
+  API.put('/profile/password', data)
+
+// Dashboard: my statistics, all cuisines or one
+export const getDashboardStats = (cuisine) =>
+  API.get('/profile/stats', { params: cuisine ? { cuisine } : {} })
+
+// Dashboard graph: For You recipes I do not have yet
+export const getTryNext = () =>
+  API.get('/profile/stats/try-next')
 
 export const getStreak = () =>
   API.get('/profile/streak')

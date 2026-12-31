@@ -3,6 +3,7 @@ from neo4j import GraphDatabase
 from neo4j.exceptions import SessionExpired, ServiceUnavailable
 from app.core.config import settings
 
+
 # Safe connection pool limits for AuraDB free tier
 driver = GraphDatabase.driver(
     settings.NEO4J_URI,
@@ -151,6 +152,79 @@ def sync_follow_to_neo4j(follower_id: int, following_id: int,
         pass
 
 
+LINK_PREDICTION_QUERY = """
+    MATCH (me:User {id: $uid})-[:SAVED|LIKED]->(shared:Recipe)<-[:SAVED|LIKED]-(other:User)
+    WHERE other.id <> $uid
+    WITH DISTINCT me, other, shared
+    MATCH (shared)<-[:SAVED|LIKED]-(u:User)
+    WITH me, other, shared, count(DISTINCT u) AS degree
+    WITH me, other, count(shared) AS cn, sum(1.0 / log(degree)) AS aa
+    MATCH (other)-[:SAVED|LIKED]->(rec:Recipe)
+    WHERE NOT (me)-[:SAVED|LIKED]->(rec)
+    WITH DISTINCT rec, other, cn, aa
+    RETURN rec.name AS recipe_name, sum(cn) AS cn, sum(aa) AS aa
+"""
+
+
+def get_link_prediction_scores(user_id: int, session) -> dict:
+    """
+    User-based link prediction on the (User)-[:SAVED|LIKED]->(Recipe) graph.
+
+    Similarity between me and another user:
+      Common Neighbours  cn = number of recipes we both saved or liked
+      Adamic-Adar        aa = sum over shared recipes of 1 / log(degree),
+                         where degree = users who saved or liked that recipe
+                         (always >= 2, so log > 0)
+    A recipe's score is the sum of the similarity of every other user who has
+    it. Recipes I already saved or liked are left out. Same method as
+    scripts/evaluate_recommenders.py.
+
+    Returns { recipe_name: {"cn": float, "aa": float} }, or {} on any error.
+    """
+    try:
+        rows = session.run(LINK_PREDICTION_QUERY, uid=user_id).data()
+        return {r["recipe_name"]: {"cn": float(r["cn"]), "aa": float(r["aa"])}
+                for r in rows if r.get("recipe_name")}
+    except Exception:
+        return {}
+
+
+FOLLOW_SIGNAL_QUERY = """
+    MATCH (me:User {id: $uid})-[:FOLLOWS]->(f:User)-[:SAVED|LIKED]->(rec:Recipe)
+    WHERE f.id <> $uid AND NOT (me)-[:SAVED|LIKED]->(rec)
+    RETURN rec.name AS recipe_name, count(DISTINCT f) AS n
+"""
+
+CUISINE_SIGNAL_QUERY = """
+    MATCH (me:User {id: $uid})-[:SAVED|LIKED]->(r:Recipe)
+    MATCH (c:DishConcept {name: toLower(trim(r.name))})
+    WHERE c.cuisine IS NOT NULL
+    RETURN c.cuisine AS cuisine, count(DISTINCT r) AS n
+    ORDER BY n DESC, cuisine
+    LIMIT 3
+"""
+
+
+def get_follow_and_cuisine_signals(user_id: int, session):
+    """
+    Extra For You signals, used next to link prediction.
+      follows:  { recipe_name: number of people I follow who saved or liked it }
+                (recipes I already saved or liked are left out)
+      cuisines: my top 3 cuisines by saves and likes, most first (lowercase)
+    Returns ({}, []) on any error.
+    """
+    try:
+        follows = {r["recipe_name"]: int(r["n"])
+                   for r in session.run(FOLLOW_SIGNAL_QUERY, uid=user_id).data()
+                   if r.get("recipe_name")}
+        cuisines = [str(r["cuisine"]).strip().lower()
+                    for r in session.run(CUISINE_SIGNAL_QUERY, uid=user_id).data()
+                    if r.get("cuisine")]
+        return follows, cuisines
+    except Exception:
+        return {}, []
+
+
 def get_personalized_recipe_scores(user_id: int, session) -> dict:
     """
     Runs the four personalization Cypher queries and returns a dict of:
@@ -180,8 +254,9 @@ def get_personalized_recipe_scores(user_id: int, session) -> dict:
         # Query 3 — cuisine affinity
         q3 = session.run("""
             MATCH (me:User {id: $uid})-[:SAVED|LIKED]->(r:Recipe)
-            WHERE r.cuisine IS NOT NULL
-            RETURN r.cuisine AS cuisine, count(r) AS cuisine_count
+            MATCH (c:DishConcept {name: toLower(trim(r.name))})
+            WHERE c.cuisine IS NOT NULL
+            RETURN c.cuisine AS cuisine, count(r) AS cuisine_count
             ORDER BY cuisine_count DESC LIMIT 3
         """, uid=user_id).data()
 
@@ -242,4 +317,7 @@ def get_personalized_recipe_scores(user_id: int, session) -> dict:
         return result
     except Exception:
         return {}
+    
+
+    
 

@@ -235,7 +235,7 @@ export default function HomeScreen({ navigation }: any) {
     setLastSearch(term);
     if (term) {
       setSearchRowLoading(true);
-      apiClient.get('/recipes/search', { params: { q: term, dataset_only: false } })
+      apiClient.get('/recipes/search', { params: { q: term, dataset_only: false, limit: 10 } })
         .then(r => setSearchRow((r.data as Recipe[]).slice(0, 10).map(x => ({
           id: x.id, title: x.title, image_url: x.image_url,
           label: x.cuisine ?? `${(x.prep_time ?? 0) + (x.cook_time ?? 0) || '–'} min`,
@@ -292,7 +292,7 @@ export default function HomeScreen({ navigation }: any) {
       let data: Recipe[];
       if (query || filterCount > 0) {
         const res = await apiClient.get('/recipes/search', { params: {
-          q: query || undefined, dataset_only: false,
+          q: query || undefined, dataset_only: false, limit: 60,
           cuisine: filters.cuisine ?? undefined, difficulty: filters.difficulty ?? undefined,
           max_time: filters.maxTime ?? undefined, tag: filters.tag ?? undefined,
         } });

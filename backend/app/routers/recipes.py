@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from typing import List, Optional
+from sqlalchemy import select, func, or_, cast, String
+from typing import List, Optional, Union
 from pydantic import BaseModel
 from datetime import datetime
-import re
 import time
 import asyncio
 
@@ -18,9 +17,23 @@ from app.core.security import create_access_token, get_current_user_dep, get_opt
 from app.models.user import Profile
 from neo4j import Session as Neo4jSession
 
+
+# Dietary filter lives in app/core/dietary.py (whole-word match, Malay names,
+# safe phrases). Imported here so existing imports from this module still work.
+from app.core.dietary import passes_dietary_filter  # noqa: F401
+from app.core.search import search_rank, words_of
+
+
 router = APIRouter(prefix="/recipes", tags=["Recipes"])
 
 # --- Schemas ---
+
+class IngredientDetail(BaseModel):
+    name: str
+    quantity: Optional[Union[float, int]] = None
+    unit: Optional[str] = None
+    note: Optional[str] = None
+
 
 class RecipeResponse(BaseModel):
     id: int
@@ -32,10 +45,12 @@ class RecipeResponse(BaseModel):
     cook_time: Optional[int]
     servings: Optional[int]
     ingredients: list                       # shown to users: pantry staples hidden
-    all_ingredients: Optional[list] = None  # every line, for editing the recipe
+    all_ingredients: Optional[list] = None  # every line, for editing the recipe (mobile)
+    ingredient_details: Optional[List[IngredientDetail]] = None  # quantities (web)
     steps: list
     tags: Optional[list]
     image_url: Optional[str]
+    source_url: Optional[str] = None
     source: str
     contributor_id: Optional[int]
     contributor_username: Optional[str] = None
@@ -93,9 +108,11 @@ class RecipeCreate(BaseModel):
     cook_time: Optional[int] = None
     servings: Optional[int] = 4
     ingredients: list
+    ingredient_details: Optional[List[IngredientDetail]] = None
     steps: list
     tags: Optional[list] = []
     image_url: Optional[str] = None
+    source_url: Optional[str] = None
 
 class IngredientMatchRequest(BaseModel):
     ingredients: List[str]
@@ -144,6 +161,7 @@ async def get_recipes(
     limit: int = Query(12, ge=1, le=50),
     community_only: bool = Query(False),
     dataset_only: bool = Query(False),
+    preferences: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db)
 ):
     """Browse recipes with pagination. community_only=true → user-posted only. dataset_only=true → dataset only."""
@@ -153,9 +171,17 @@ async def get_recipes(
         query = query.where(Recipe.source == "user")
     elif dataset_only:
         query = query.where(Recipe.source == "dataset")
-    query = query.offset(offset).limit(limit).order_by(Recipe.created_at.desc(), Recipe.id.desc())
-    result = await db.execute(query)
-    return await _enrich(result.scalars().all(), db)
+    query = query.order_by(Recipe.created_at.desc(), Recipe.id.desc())
+    prefs_list = [p.strip().lower() for p in (preferences or "").split(",") if p.strip()]
+    if prefs_list:
+        # Filter first, then cut the page, so every page stays full
+        result = await db.execute(query)
+        matching = [r for r in result.scalars().all() if passes_dietary_filter(r.ingredients or [], prefs_list)]
+        recipes = matching[offset:offset + limit]
+    else:
+        result = await db.execute(query.offset(offset).limit(limit))
+        recipes = result.scalars().all()
+    return await _enrich(recipes, db)
 
 
 @router.get("/search", response_model=List[RecipeResponse])
@@ -165,52 +191,53 @@ async def search_recipes(
     difficulty: Optional[str] = Query(None),
     max_time: Optional[int] = Query(None, ge=1, description="prep + cook minutes"),
     tag: Optional[str] = Query(None),
-    limit: int = Query(60, ge=1, le=200),
+    limit: Optional[int] = Query(None, ge=1, le=500, description="cap results; mobile sends 60"),
     dataset_only: bool = Query(False),
+    preferences: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_db)
 ):
-    """Search and filter recipes by title, cuisine, difficulty, total time and tag (FR21)."""
+    """
+    Search by title, ingredient or description (FR22), best match first (FR23).
+    Filter by cuisine, difficulty, cooking time (prep + cook up to max_time
+    minutes), one tag and diet (FR21). With no search text: newest first.
+    """
     query = select(Recipe)
     if dataset_only:
         query = query.where(Recipe.source == "dataset")
-    if q:
-        # title or any ingredient line (FR22); JSON list searched as text
-        from sqlalchemy import or_, cast, String
-        query = query.where(or_(Recipe.title.ilike(f"%{q}%"), cast(Recipe.ingredients, String).ilike(f"%{q}%")))
+    q_words = words_of(q)
+    if q and q.strip() and not q_words:  # only punctuation
+        return []
+    for word in q_words:
+        # Rough cut in the database; search_rank below decides. Skipped for
+        # non-English letters, which the JSON column stores escaped.
+        if word.isascii():
+            query = query.where(or_(
+                Recipe.title.icontains(word, autoescape=True),
+                Recipe.description.icontains(word, autoescape=True),
+                cast(Recipe.ingredients, String).icontains(word, autoescape=True),
+            ))
     if cuisine:
         query = query.where(Recipe.cuisine == cuisine)
     if difficulty:
         query = query.where(Recipe.difficulty == difficulty)
-    if max_time:
+    if max_time:  # a recipe with no time at all is left out
         total = func.coalesce(Recipe.prep_time, 0) + func.coalesce(Recipe.cook_time, 0)
         query = query.where(total > 0, total <= max_time)
-    if tag:  # tags is a JSON list such as ["halal", "easy"]: match one whole quoted tag
-        from sqlalchemy import cast, String
-        query = query.where(cast(Recipe.tags, String).ilike(f'%"{tag.strip()}"%'))
+    if tag and tag.strip():  # tags is a JSON list: match one whole tag, any case
+        query = query.where(cast(Recipe.tags, String).icontains(f'"{tag.strip()}"', autoescape=True))
 
-    query = query.order_by(Recipe.created_at.desc(), Recipe.id.desc())
-    if not q:  # nothing to rank afterwards: let the database cap it
-        query = query.limit(limit)
-    result = await db.execute(query)
+    result = await db.execute(query.order_by(Recipe.created_at.desc(), Recipe.id.desc()))
     recipes = result.scalars().all()
-    if q:  # rank by relevance (FR23); the sort is stable, so newest first within a rank
-        recipes = sorted(recipes, key=lambda r: _relevance(r, q.strip().lower()))
-    return await _enrich(recipes[:limit], db)
-
-
-def _relevance(recipe: Recipe, q: str) -> int:
-    """Lower is better: exact title, title starts with, a title word starts
-    with, title contains, then ingredient-only matches."""
-    title = (recipe.title or "").lower()
-    if title == q:
-        return 0
-    if title.startswith(q):
-        return 1
-    if re.search(r"" + re.escape(q), title):
-        return 2
-    if q in title:
-        return 3
-    return 4
+    if q_words:
+        ranked = [(search_rank(q_words, r.title, r.ingredients, r.description), r) for r in recipes]
+        # Stable sort: newest first within the same rank
+        recipes = [r for _, r in sorted((x for x in ranked if x[0] is not None), key=lambda x: x[0])]
+    prefs_list = [p.strip().lower() for p in (preferences or "").split(",") if p.strip()]
+    if prefs_list:
+        recipes = [r for r in recipes if passes_dietary_filter(r.ingredients or [], prefs_list)]
+    if limit:
+        recipes = recipes[:limit]
+    return await _enrich(recipes, db)
 
 
 # Pantry matching only needs four columns of every recipe. The remote database
@@ -663,6 +690,13 @@ async def create_recipe(
     """
     # 1. Save to PostgreSQL
     normalized_title_val = normalize_title(data.title)
+    ingredient_details_data = None
+    if data.ingredient_details is not None:
+        ingredient_details_data = [
+            item.model_dump() if hasattr(item, "model_dump") else item
+            for item in data.ingredient_details
+        ]
+
     new_recipe = Recipe(
         title=normalized_title_val,
         description=data.description,
@@ -672,9 +706,11 @@ async def create_recipe(
         cook_time=data.cook_time,
         servings=data.servings,
         ingredients=[normalize_title(ing) for ing in data.ingredients if normalize_title(ing)],
+        ingredient_details=ingredient_details_data,
         steps=data.steps,
         tags=data.tags,
         image_url=data.image_url,
+        source_url=data.source_url,
         source="user",
         contributor_id=current_user.id,
     )
@@ -730,9 +766,16 @@ async def update_recipe(
     recipe.cook_time = data.cook_time
     recipe.servings = data.servings
     recipe.ingredients = normalized_ingredients
+    if data.ingredient_details is not None:
+        recipe.ingredient_details = [
+            item.model_dump() if hasattr(item, "model_dump") else item
+            for item in data.ingredient_details
+        ]
     recipe.steps = data.steps
     recipe.tags = data.tags
     recipe.image_url = data.image_url
+    if data.source_url is not None:
+        recipe.source_url = data.source_url
 
     try:
         await db.flush()

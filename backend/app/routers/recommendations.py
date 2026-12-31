@@ -7,7 +7,9 @@ from app.db.session import get_db
 from app.models.recipe import Recipe
 from app.models.social import SavedRecipe, Comment
 from app.models.user import User
-from app.core.security import get_current_user
+from app.core.security import get_current_user, get_optional_user_dep
+from app.models.user import Profile
+from app.routers.recipes import passes_dietary_filter
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -16,6 +18,19 @@ router = APIRouter(prefix="/recommendations", tags=["Recommendations"])
 # Request schema
 class IngredientsInput(BaseModel):
     ingredients: List[str]
+
+
+class RecommendInput(IngredientsInput):
+    preferences: List[str] = []  # diets: halal, vegetarian, vegan
+
+
+async def _titles_within_diet(db: AsyncSession, prefs: List[str]) -> set:
+    """Titles (normalised) whose recipes in PostgreSQL all fit the diets."""
+    fits = {}
+    for title, ingredients in (await db.execute(select(Recipe.title, Recipe.ingredients))).all():
+        key = normalize_title(title)
+        fits[key] = fits.get(key, True) and passes_dietary_filter(ingredients or [], prefs)
+    return {title for title, ok in fits.items() if ok}
 
 
 @router.get("/popular-ingredients")
@@ -61,13 +76,20 @@ def search_ingredients(q: str = "", session: Session = Depends(get_neo4j)):
 
 
 @router.post("/recipes")
-def recommend_recipes(data: IngredientsInput, session: Session = Depends(get_neo4j)):
+async def recommend_recipes(
+    data: RecommendInput,
+    db: AsyncSession = Depends(get_db),
+    session: Session = Depends(get_neo4j),
+):
     """
     Recommend recipes based on user's ingredients.
     Uses ingredient matching + Jaccard Similarity from Neo4j graph.
     Queries the central DishConcept instead of specific Recipe version nodes,
     allowing multiple versions of the same recipe title to share concepts.
+    With preferences, recipes that break a diet are removed before the top 10
+    and top 5 are picked, so the lists stay full (FR40).
     """
+    prefs = [p.strip().lower() for p in data.preferences if p.strip()]
     # Normalize inputs
     normalized_inputs = [normalize_title(ing) for ing in data.ingredients if normalize_title(ing)]
 
@@ -76,12 +98,12 @@ def recommend_recipes(data: IngredientsInput, session: Session = Depends(get_neo
         MATCH (c:DishConcept)-[:CONTAINS]->(i:Ingredient)
         WHERE i.name IN $ingredients
         WITH c, count(i) AS matched_ingredients
-        ORDER BY matched_ingredients DESC
+        ORDER BY matched_ingredients DESC, c.name
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
                c.cuisine AS cuisine,
                matched_ingredients
-        LIMIT 10
+        LIMIT $limit
     """
 
     # Step 2 — Jaccard similarity via central DishConcept
@@ -93,25 +115,33 @@ def recommend_recipes(data: IngredientsInput, session: Session = Depends(get_neo
         WITH c, intersection, count(all_i) AS recipe_total
         WITH c, intersection,
              (recipe_total + $user_count - intersection) AS union_count
-        WITH c,
-             toFloat(intersection) / toFloat(union_count) AS jaccard
-        ORDER BY jaccard DESC
+        WITH c, intersection, toFloat(intersection) / toFloat(union_count) AS jaccard
+        ORDER BY jaccard DESC, c.name
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
-               round(jaccard * 100) / 100 AS jaccard_score
-        LIMIT 5
+               round(jaccard * 100) / 100 AS jaccard_score,
+               intersection AS matched_ingredients
+        LIMIT $limit
     """
 
+    # With a diet on, take every candidate first and cut after the filter
     match_results = session.run(
         match_query,
-        ingredients=normalized_inputs
+        ingredients=normalized_inputs,
+        limit=1000 if prefs else 10,
     ).data()
 
     jaccard_results = session.run(
         jaccard_query,
         ingredients=normalized_inputs,
-        user_count=len(normalized_inputs)
+        user_count=len(normalized_inputs),
+        limit=1000 if prefs else 5,
     ).data()
+
+    if prefs:
+        allowed = await _titles_within_diet(db, prefs)
+        match_results = [r for r in match_results if normalize_title(r["recipe"]) in allowed][:10]
+        jaccard_results = [r for r in jaccard_results if normalize_title(r["recipe"]) in allowed][:5]
 
     return {
         "ingredient_matches": match_results,
@@ -168,6 +198,7 @@ async def get_similar_recipes(
     limit: int = Query(10, ge=1, le=20),
     db: AsyncSession = Depends(get_db),
     neo4j: Session = Depends(get_neo4j),
+    current_user: Optional[User] = Depends(get_optional_user_dep),
 ):
     """
     Find recipes similar to a given recipe using Neo4j ingredient Jaccard similarity.
@@ -187,10 +218,10 @@ async def get_similar_recipes(
 
     # ── 2. Neo4j — Jaccard similarity on ingredient sets ──────────────────────
     neo4j_results = neo4j.run("""
-        MATCH (target:Recipe {name: $title})-[:CONTAINS]->(ti:Ingredient)
+        MATCH (target:DishConcept {name: $title})-[:CONTAINS]->(ti:Ingredient)
         WITH collect(ti.name) AS target_ings
 
-        MATCH (other:Recipe)-[:CONTAINS]->(si:Ingredient)
+        MATCH (other:DishConcept)-[:CONTAINS]->(si:Ingredient)
         WHERE si.name IN target_ings AND other.name <> $title
         WITH other, count(si) AS shared, size(target_ings) AS target_total
 
@@ -203,7 +234,9 @@ async def get_similar_recipes(
         ORDER BY jaccard DESC
         LIMIT $limit
         RETURN other.name AS recipe_name, jaccard, shared AS shared_ingredients
-    """, title=recipe.title, limit=limit).data()
+    """, title=normalize_title(recipe.title), limit=limit * 5).data()
+    # limit * 5: extra candidates, because the dietary filter below can remove
+    # many of them (e.g. a vegetarian user on a meat dish). Cut to limit later.
 
     if not neo4j_results:
         return []
@@ -211,16 +244,34 @@ async def get_similar_recipes(
     # ── 3. Look up matched titles in PostgreSQL ────────────────────────────────
     recipe_titles = [r["recipe_name"] for r in neo4j_results]
     pg_result = await db.execute(
-        select(Recipe).where(Recipe.title.in_(recipe_titles))
+        select(Recipe).where(
+            func.lower(func.trim(Recipe.title)).in_(recipe_titles),
+            Recipe.id != recipe_id,
+        )
     )
     similar = pg_result.scalars().all()
 
     if not similar:
         return []
 
+    # Dietary preference filtering
+    prefs = []
+    if current_user:
+        profile_result = await db.execute(
+            select(Profile).where(Profile.user_id == current_user.id))
+        profile = profile_result.scalar_one_or_none()
+        prefs = (profile.dietary_preferences or []) if profile else []
+    similar = [r for r in similar if passes_dietary_filter(r.ingredients or [], prefs)]
+
+    if not similar:
+        return []
+
     # Sort by descending Jaccard score
     score_map = {r["recipe_name"]: r["jaccard"] for r in neo4j_results}
-    similar.sort(key=lambda r: score_map.get(r.title, 0), reverse=True)
+    similar.sort(key=lambda r: score_map.get(normalize_title(r.title), 0), reverse=True)
+
+    # Return only the requested number (and only enrich those)
+    similar = similar[:limit]
 
     # ── 4. Enrich with saves / comments counts ─────────────────────────────────
     ids = [r.id for r in similar]
@@ -250,9 +301,9 @@ async def get_similar_recipes(
             "image_url": r.image_url,
             "saves_count": saves_map.get(r.id, 0),
             "comments_count": comments_map.get(r.id, 0),
-            "jaccard_score": round(score_map.get(r.title, 0), 3),
+            "jaccard_score": round(score_map.get(normalize_title(r.title), 0), 3),
             "shared_ingredients": next(
-                (x["shared_ingredients"] for x in neo4j_results if x["recipe_name"] == r.title), 0
+                (x["shared_ingredients"] for x in neo4j_results if x["recipe_name"] == normalize_title(r.title)), 0
             ),
         }
         for r in similar
@@ -285,6 +336,16 @@ async def get_personalized_feed(
         )
     )
     recipes = pg_result.scalars().all()
+
+    if not recipes:
+        return {"recipes": [], "message": "Save some recipes to get personalised recommendations."}
+
+    # Dietary preference filtering
+    profile_result = await db.execute(
+        select(Profile).where(Profile.user_id == current_user.id))
+    profile = profile_result.scalar_one_or_none()
+    prefs = (profile.dietary_preferences or []) if profile else []
+    recipes = [r for r in recipes if passes_dietary_filter(r.ingredients or [], prefs)]
 
     if not recipes:
         return {"recipes": [], "message": "Save some recipes to get personalised recommendations."}

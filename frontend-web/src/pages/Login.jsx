@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { login } from '../api/auth'
 import { useAuth } from '../context/AuthContext'
 import loginImage from '../assets/login_images/screen.png'
@@ -11,11 +11,22 @@ export default function Login() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
+  const location = useLocation()
   const { loginUser } = useAuth()
+  // e.g. "Registration successful! Please log in." passed from Register (FR04)
+  const [notice, setNotice] = useState(location.state?.message || '')
+
+  // Clear the message from history so a page refresh does not show it again
+  useEffect(() => {
+    if (location.state?.message) {
+      navigate(location.pathname, { replace: true, state: {} })
+    }
+  }, [location.state, location.pathname, navigate])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    setNotice('')
     setLoading(true)
 
     try {
@@ -79,6 +90,12 @@ export default function Login() {
             <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">Welcome Back</h2>
             <p className="text-sm sm:text-base text-gray-500">Continue your culinary discovery</p>
           </div>
+
+          {notice && !error && (
+            <div role="status" className="bg-green-50 text-green-700 p-3 rounded-lg mb-5 text-sm border border-green-200 shadow-sm">
+              {notice}
+            </div>
+          )}
 
           {error && (
             <div className="bg-red-50 text-red-600 p-3 rounded-lg mb-5 text-sm border border-red-200 shadow-sm">
