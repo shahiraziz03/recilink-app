@@ -1,5 +1,6 @@
 """
-Replace the cover photo of chosen Khairul Aming recipes with local <recipe_id>.jpg files.
+Replace the photo of chosen recipes with local <recipe_id>.jpg files. Made for the
+Khairul Aming recipes, plus the other recipes in ALSO_ALLOWED.
 
 For every chosen recipe it:
   - uploads the photo to Cloudinary (folder "recilink")
@@ -48,6 +49,7 @@ cloudinary.config(
 )
 
 SOURCE = "khairulaming_tiktok"
+ALSO_ALLOWED = {14}  # beef bulgogi: the link to its old photo is dead
 TESTUSER = re.compile(r"^testuser[0-9]+$")
 MAX_BYTES = 10 * 1024 * 1024
 BACKUP_NAME = "cover_backup.json"
@@ -104,7 +106,7 @@ async def replace(db, covers_dir: Path, ids: list, dry_run: bool):
         problem = None
         if recipe is None:
             problem = "no recipe with this id"
-        elif recipe.source != SOURCE:
+        elif recipe.source != SOURCE and rid not in ALSO_ALLOWED:
             problem = f"recipe source is '{recipe.source}', not {SOURCE}"
         elif entry and recipe.image_url == entry["new_url"]:
             problem = "already replaced"
@@ -214,7 +216,6 @@ async def main():
     ids = args.ids or CHOSEN
 
     mode = "UNDO" if args.undo else "REPLACE COVERS"
-    print(f"Database: {settings.POSTGRES_DB} on {settings.POSTGRES_SERVER}:{settings.POSTGRES_PORT}")
     print(f"Mode:     {mode}{' (DRY RUN)' if args.dry_run else ''}")
     print(f"Recipes:  {len(ids)} chosen")
     if not args.dry_run and not args.yes:
