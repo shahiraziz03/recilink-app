@@ -12,6 +12,7 @@ import {
 } from '../api/recipes'
 import { isNotFound } from '../api/errors'
 import PageMessage from '../components/PageMessage'
+import { photoUrl, PHOTO } from '../utils/photo'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
 
@@ -391,7 +392,8 @@ export default function PublicProfile() {
                       <div className="h-44 w-full overflow-hidden bg-gray-50 relative">
                         {photo ? (
                           <img
-                            src={photo}
+                            loading="lazy"
+                            src={photoUrl(photo, PHOTO.card)}
                             alt={post.recipe_title}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                           />
@@ -457,7 +459,8 @@ export default function PublicProfile() {
                     <div className="h-36 w-full overflow-hidden bg-gray-50 relative">
                       {recipe.image_url ? (
                         <img
-                          src={recipe.image_url}
+                          loading="lazy"
+                          src={photoUrl(recipe.image_url, PHOTO.card)}
                           alt={recipe.title}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />

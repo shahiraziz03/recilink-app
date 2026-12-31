@@ -12,6 +12,7 @@ import {
 import { uploadMedia } from '../api/posts'
 import RecipeTile from '../components/RecipeTile'
 import PageMessage from '../components/PageMessage'
+import { photoUrl, PHOTO } from '../utils/photo'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
@@ -252,7 +253,7 @@ export default function Profile() {
         <div className="relative group">
           {profile?.avatar_url ? (
             <img
-              src={profile.avatar_url}
+              src={photoUrl(profile.avatar_url, PHOTO.card)}
               alt={`${user?.username || 'User'} profile photo`}
               className="w-28 h-28 rounded-full object-cover shadow-md transition-transform duration-300 hover:scale-105"
             />

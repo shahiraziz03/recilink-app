@@ -34,6 +34,29 @@ async def _titles_within_diet(db: AsyncSession, prefs: List[str]) -> set:
     return {title for title, ok in fits.items() if ok}
 
 
+async def _cards(db: AsyncSession, titles: set) -> dict:
+    """
+    What a recipe card shows, by normalised title, so the app does not have to
+    ask for every recipe. The newest recipe counts when a title is used twice.
+    """
+    def count(table):
+        return (select(func.count(table.id)).where(table.recipe_id == Recipe.id)
+                .correlate(Recipe).scalar_subquery())
+
+    rows = await db.execute(
+        select(Recipe.id, Recipe.title, Recipe.image_url, Recipe.cuisine, Recipe.difficulty,
+               Recipe.prep_time, Recipe.cook_time,
+               count(SavedRecipe).label("saves_count"), count(Comment).label("comments_count"))
+        .order_by(Recipe.created_at.desc(), Recipe.id.desc())
+    )
+    cards = {}
+    for row in rows.mappings():
+        title = normalize_title(row["title"])
+        if title in titles:
+            cards.setdefault(title, dict(row))
+    return cards
+
+
 @router.get("/popular-ingredients")
 async def get_popular_ingredients():
     """
@@ -140,9 +163,10 @@ async def recommend_recipes(
         match_results = [r for r in match_results if normalize_title(r["recipe"]) in allowed][:10]
         jaccard_results = [r for r in jaccard_results if normalize_title(r["recipe"]) in allowed][:5]
 
+    cards = await _cards(db, {normalize_title(r["recipe"]) for r in match_results + jaccard_results})
     return {
-        "ingredient_matches": match_results,
-        "jaccard_scores": jaccard_results
+        "ingredient_matches": [{**r, **cards.get(normalize_title(r["recipe"]), {})} for r in match_results],
+        "jaccard_scores": [{**r, **cards.get(normalize_title(r["recipe"]), {})} for r in jaccard_results],
     }
 
 

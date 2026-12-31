@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate, useLocation, useNavigationType } from 'react-router-dom'
-import { getRecommendations, searchRecipes, getPopularIngredients, searchIngredients, getMyProfile } from '../api/recipes'
+import { getRecommendations, getPopularIngredients, searchIngredients, getMyProfile } from '../api/recipes'
 import { useAuth } from '../context/AuthContext'
 import RecipeTile from '../components/RecipeTile'
 
@@ -40,54 +40,19 @@ const sameDiets = (a = [], b = []) => [...a].sort().join(',') === [...b].sort().
 const sameIngredients = (a = [], b = []) => [...a].sort().join('|') === [...b].sort().join('|')
 const RESEARCH_DELAY_MS = 500
 
-// ── Enrich recipe names with PostgreSQL data (id, photo, counts) ──────────────
-async function enrichRecipes(names) {
-  const enriched = await Promise.all(
-    names.map(async (name) => {
-      try {
-        const res = await searchRecipes({ q: name })
-        const match = res.data?.find(
-          (r) => r.title.toLowerCase().trim() === name.toLowerCase().trim()
-        ) || res.data?.find((r) => r.title.toLowerCase().includes(name.toLowerCase().trim()))
-        return match
-          ? {
-              name,
-              id: match.id,
-              title: match.title,
-              image_url: match.image_url,
-              cuisine: match.cuisine,
-              difficulty: match.difficulty,
-              prep_time: match.prep_time,
-              cook_time: match.cook_time,
-              saves_count: match.saves_count,
-              comments_count: match.comments_count,
-            }
-          : { name }
-      } catch {
-        return { name }
-      }
-    })
-  )
-  return enriched
-}
-
 // ── Recommendations for ingredients + diets, split into the two sections ──────
 // closest: the Jaccard list. more: the ingredient match list without any
-// recipe already in closest. Recipes with no id cannot be opened, so they
-// are left out.
+// recipe already in closest. Every row comes with what its card needs (id,
+// title, photo, counts). Recipes with no id cannot be opened, so they are left out.
 async function fetchRecommendations(ingredients, diets, excludeTitle) {
   const res = await getRecommendations(ingredients, diets)
   const { ingredient_matches, jaccard_scores } = res.data
-
-  const names = [...new Set([...jaccard_scores, ...ingredient_matches].map((r) => r.recipe))]
-  const enriched = await enrichRecipes(names)
-  const byName = Object.fromEntries(enriched.map((r) => [r.name, r]))
 
   const seen = new Set()
   const pick = (list, extra) =>
     list
       .filter((r) => r.recipe.toLowerCase().trim() !== excludeTitle)
-      .map((r) => ({ ...byName[r.recipe], ...extra(r) }))
+      .map((r) => ({ ...r, ...extra(r) }))
       .filter((r) => {
         if (!r.id || seen.has(r.id)) return false
         seen.add(r.id)

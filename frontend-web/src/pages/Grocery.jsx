@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { getGrocerySuggestions, searchIngredients, matchRecipes } from '../api/recipes'
+import { photoUrl, PHOTO } from '../utils/photo'
 
 // Quick Add Categories definition (Localized for Malaysian Kitchens)
 const QUICK_ADD_CATEGORIES = [
@@ -572,7 +573,7 @@ export default function Grocery() {
                       >
                         <div className="w-16 h-16 bg-[#fde3db] flex-shrink-0">
                           {recipe.image_url ? (
-                            <img src={recipe.image_url} alt={recipe.title} className="w-full h-full object-cover" />
+                            <img loading="lazy" src={photoUrl(recipe.image_url, PHOTO.small)} alt={recipe.title} className="w-full h-full object-cover" />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center text-lg">🍽️</div>
                           )}

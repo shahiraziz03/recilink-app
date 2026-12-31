@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { photoUrl, PHOTO } from '../utils/photo'
 
 /**
  * Recipe tile in the same minimalist style as the feed's PostCard.
@@ -41,7 +42,7 @@ export default function RecipeTile({ recipe, onClick, likesCount, fixedRatio = f
         {hasImage ? (
           <img
             loading="lazy"
-            src={recipe.image_url}
+            src={photoUrl(recipe.image_url, PHOTO.card)}
             alt={recipe?.title || 'Recipe'}
             className={fixedRatio ? 'w-full h-full block object-cover' : 'w-full block object-cover max-h-[420px]'}
             onError={() => setImgError(true)}

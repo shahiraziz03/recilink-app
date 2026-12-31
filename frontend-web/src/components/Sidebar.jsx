@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import ConfirmDialog from './ConfirmDialog'
+import { photoUrl, PHOTO } from '../utils/photo'
 
 const navItems = [
   {
@@ -115,7 +116,7 @@ export default function Sidebar() {
             >
               {user.avatar_url ? (
                 <img
-                  src={user.avatar_url}
+                  src={photoUrl(user.avatar_url, PHOTO.small)}
                   alt=""
                   className="w-8 h-8 rounded-full object-cover flex-shrink-0"
                 />

@@ -11,6 +11,7 @@ import {
 } from '../api/recipes'
 import { isNotFound } from '../api/errors'
 import RecipeTile from '../components/RecipeTile'
+import { photoUrl, PHOTO } from '../utils/photo'
 import { timeAgo, getInitials, avatarColor } from '../components/PostCard'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
@@ -372,7 +373,7 @@ export default function RecipeDetail() {
           <div className="lg:col-span-7">
             {hasImage ? (
               <img
-                src={recipe.image_url}
+                src={photoUrl(recipe.image_url, PHOTO.large)}
                 alt={recipe.title}
                 className="w-full aspect-[4/3] object-cover rounded-2xl"
                 onError={() => setImgError(true)}
@@ -394,7 +395,7 @@ export default function RecipeDetail() {
             )}
 
             <h1
-              className="text-3xl lg:text-4xl font-extrabold text-[#261814] leading-tight"
+              className="text-3xl lg:text-4xl font-extrabold text-[#261814] leading-tight capitalize"
               style={{ fontFamily: 'Plus Jakarta Sans' }}
             >
               {recipe.title}
@@ -493,7 +494,7 @@ export default function RecipeDetail() {
               <span className="text-sm text-[#8d7168]">{plural(ingredients.length, 'item')}</span>
             </div>
             {recipe.servings > 0 && (
-              <p className="text-sm text-[#8d7168] mt-1">For {recipe.servings} servings</p>
+              <p className="text-sm text-[#8d7168] mt-1">For {recipe.servings} {recipe.servings === 1 ? 'serving' : 'servings'}</p>
             )}
             <p className="text-xs text-[#8d7168] mt-1">Tick what you already have.</p>
 

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { photoUrl, PHOTO } from '../utils/photo'
 
 export function timeAgo(dateStr) {
   const diff = (Date.now() - new Date(dateStr)) / 1000
@@ -94,7 +95,7 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
               <video
                 ref={videoRef}
                 src={post.video_url}
-                poster={post.cover_photo_url || undefined}
+                poster={photoUrl(post.cover_photo_url, PHOTO.card) || undefined}
                 muted
                 loop
                 playsInline
@@ -112,7 +113,7 @@ export default function PostCard({ post, onClick, onLikeToggle, currentUser }) {
           ) : (
             <img
               loading="lazy"
-              src={photo}
+              src={photoUrl(photo, PHOTO.card)}
               alt={recipe?.title || 'Recipe'}
               className="w-full block object-cover max-h-[480px] rounded-2xl"
               onError={() => setImgError(true)}

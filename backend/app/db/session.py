@@ -13,7 +13,7 @@ class Base(DeclarativeBase):
 # Create asynchronous engine for PostgreSQL connection
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=True,
+    echo=settings.SQL_ECHO,
     future=True
 )
 

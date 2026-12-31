@@ -5,6 +5,7 @@ import { getMyProfile, updateMyProfile, updateAccount, changePassword } from '..
 import { uploadMedia } from '../api/posts'
 import { errorMessage } from '../api/errors'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { photoUrl, PHOTO } from '../utils/photo'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 const BIO_MAX = 500 // bio column is 500 characters
@@ -344,7 +345,7 @@ export default function Settings() {
           <div className="relative">
             {profile?.avatar_url ? (
               <img
-                src={profile.avatar_url}
+                src={photoUrl(profile.avatar_url, PHOTO.small)}
                 alt={`${username || 'User'} profile photo`}
                 className="w-20 h-20 rounded-full object-cover"
               />

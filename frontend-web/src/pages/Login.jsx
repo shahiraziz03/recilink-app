@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { login } from '../api/auth'
 import { errorMessage } from '../api/errors'
 import { useAuth } from '../context/AuthContext'
-import loginImage from '../assets/login_images/screen.png'
+import loginImage from '../assets/login_images/screen.webp'
 
 export default function Login() {
   const [identifier, setIdentifier] = useState('')

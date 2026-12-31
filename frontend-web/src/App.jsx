@@ -1,24 +1,38 @@
-import { useRef } from 'react'
+import { lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import Sidebar from './components/Sidebar'
 import ErrorBoundary from './components/ErrorBoundary'
 import Home from './pages/Home'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import RecipeDetail from './pages/RecipeDetail'
-import Recommendations from './pages/Recommendations'
-import Grocery from './pages/Grocery'
-import PostRecipe from './pages/PostRecipe'
-import Community from './pages/Community'
-import Profile from './pages/Profile'
-import Dashboard from './pages/Dashboard'
-import PublicProfile from './pages/PublicProfile'
-import Settings from './pages/Settings'
 import NotFound from './pages/NotFound'
 import useMainScrollMemory from './hooks/useMainScrollMemory'
 
 const AUTH_ROUTES = ['/login', '/register']
+
+// Discover comes with the first load. The other pages are separate files,
+// fetched when they are opened or a moment after the first page is ready.
+const pageLoaders = []
+const page = (load) => {
+  pageLoaders.push(load)
+  return lazy(load)
+}
+const RecipeDetail = page(() => import('./pages/RecipeDetail'))
+const Community = page(() => import('./pages/Community'))
+const Recommendations = page(() => import('./pages/Recommendations'))
+const Grocery = page(() => import('./pages/Grocery'))
+const PostRecipe = page(() => import('./pages/PostRecipe'))
+const Profile = page(() => import('./pages/Profile'))
+const Dashboard = page(() => import('./pages/Dashboard'))
+const PublicProfile = page(() => import('./pages/PublicProfile'))
+const Settings = page(() => import('./pages/Settings'))
+const Login = page(() => import('./pages/Login'))
+const Register = page(() => import('./pages/Register'))
+
+const PREPARE_PAGES_MS = 2000
+
+function PageLoading() {
+  return <div className="min-h-screen" role="status" aria-label="Loading page" />
+}
 
 function Layout() {
   const location = useLocation()
@@ -28,12 +42,24 @@ function Layout() {
   const mainRef = useRef(null)
   useMainScrollMemory(mainRef)
 
+  // Get the other pages ready, so opening one later is instant
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      pageLoaders.forEach((load) => load().catch(() => {})) // tried again when opened
+    }, PREPARE_PAGES_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
   if (isAuthPage) {
     return (
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-      </Routes>
+      <ErrorBoundary resetKey={location.key}>
+        <Suspense fallback={<PageLoading />}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     )
   }
 
@@ -49,21 +75,23 @@ function Layout() {
       <main ref={mainRef} className="relative flex-1 ml-[72px] lg:ml-56 h-screen overflow-y-auto overflow-x-hidden min-w-0">
         {/* A crash in one page keeps the sidebar working */}
         <ErrorBoundary resetKey={location.key}>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/recipes/:id" element={<RecipeDetail />} />
-            <Route path="/recommendations" element={<Recommendations />} />
-            <Route path="/grocery" element={<Grocery />} />
-            <Route path="/post" element={<PostRecipe />} />
-            <Route path="/community" element={<Community />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="/users/:id" element={<PublicProfile />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+          <Suspense fallback={<PageLoading />}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/recipes/:id" element={<RecipeDetail />} />
+              <Route path="/recommendations" element={<Recommendations />} />
+              <Route path="/grocery" element={<Grocery />} />
+              <Route path="/post" element={<PostRecipe />} />
+              <Route path="/community" element={<Community />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/users/:id" element={<PublicProfile />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
         </ErrorBoundary>
       </main>
     </div>

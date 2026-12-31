@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = ""
     POSTGRES_DB: str = "recilink"
     SECRET_KEY: str
+    SQL_ECHO: bool = False  # True prints every SQL query, which slows each request down
 
     # Neo4j Configuration
     NEO4J_URI: str = ""

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import PostCard, { getInitials, avatarColor, timeAgo } from '../components/PostCard'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { photoUrl, PHOTO } from '../utils/photo'
 import { getCommunityFeed, updateRecipePost, deleteRecipePost, getPostById, getPersonalizedPostFeed } from '../api/posts'
 import { 
   getComments, 
@@ -109,7 +110,7 @@ function PlateIcon({ className }) {
 
 function Avatar({ username, src, size }) {
   if (src) {
-    return <img src={src} alt="" className={`${size} rounded-full object-cover flex-shrink-0`} />
+    return <img src={photoUrl(src, PHOTO.small)} alt="" className={`${size} rounded-full object-cover flex-shrink-0`} />
   }
   return (
     <span className={`${size} rounded-full bg-gradient-to-br ${avatarColor(username)} flex items-center justify-center text-white font-bold flex-shrink-0`}>
@@ -444,7 +445,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
               <video
                 ref={videoRef}
                 src={post.video_url}
-                poster={post.cover_photo_url || undefined}
+                poster={photoUrl(post.cover_photo_url, PHOTO.large) || undefined}
                 controls
                 playsInline
                 loop
@@ -468,7 +469,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
             </div>
           ) : photo ? (
             <img
-              src={photo}
+              src={photoUrl(photo, PHOTO.large)}
               alt={recipe?.title || 'Recipe photo'}
               className="block w-full aspect-[4/5] max-h-[60vh] object-cover md:aspect-auto md:max-h-none md:h-full"
             />
@@ -626,7 +627,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
                 {kicker && (
                   <p className="text-xs uppercase tracking-wide text-[#8d7168] font-medium mb-1.5">{kicker}</p>
                 )}
-                <h2 className="text-[26px] font-bold text-[#261814] leading-tight" style={{ fontFamily: 'Plus Jakarta Sans' }}>
+                <h2 className="text-[26px] font-bold text-[#261814] leading-tight capitalize" style={{ fontFamily: 'Plus Jakarta Sans' }}>
                   {recipe?.title}
                 </h2>
               </div>

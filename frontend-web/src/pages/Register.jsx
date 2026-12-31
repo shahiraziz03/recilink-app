@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { register } from '../api/auth'
 import { errorMessage } from '../api/errors'
-import registerImage from '../assets/register_images/screen.png'
+import registerImage from '../assets/register_images/screen.webp'
 
 export default function Register() {
   const [username, setUsername] = useState('')

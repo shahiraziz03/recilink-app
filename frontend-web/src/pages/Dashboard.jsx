@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useNavigate, useNavigationType } from 'react-router-dom'
 import { getDashboardStats, getTryNext } from '../api/recipes'
 import { useAuth } from '../context/AuthContext'
+import { photoUrl, PHOTO } from '../utils/photo'
 
 // Same class strings as Discover (Home.jsx)
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
@@ -77,7 +78,7 @@ function Photo({ recipe, className }) {
   const [failed, setFailed] = useState(false)
   if (recipe.image_url && !failed) {
     return (
-      <img src={recipe.image_url} alt="" className={`${className} object-cover`} onError={() => setFailed(true)} />
+      <img src={photoUrl(recipe.image_url, PHOTO.small)} alt="" className={`${className} object-cover`} onError={() => setFailed(true)} />
     )
   }
   return (
