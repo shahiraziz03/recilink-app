@@ -122,6 +122,7 @@ class MatchSuggestion(BaseModel):
     image_url: Optional[str]
     missing_ingredients: List[str]
     missing_count: int
+    have_count: int  # ingredients of the recipe that are at home, without basics
 
 # --- Endpoints ---
 
@@ -208,20 +209,18 @@ async def search_recipes(
     return await _enrich(recipes, db)
 
 
-MAX_MISSING = 5  # recipes here have about 11 ingredients
-
-
 @router.post("/match", response_model=List[MatchSuggestion])
 async def match_recipes(
     data: IngredientMatchRequest,
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Recipes that use what the user has, with at most MAX_MISSING ingredients
-    missing. Basics (salt, oil, water...) are not counted. Sorted by the share of
-    the recipe that is already at home.
+    Recipes that use at least one thing the user has, best match first. The match
+    is the Jaccard similarity of the two ingredient lists, the same as on the
+    Recommendations page. Recipes with nothing missing come before all others.
+    Basics (salt, oil, water...) are not counted.
     """
-    at_home = {basic_name(i) for i in data.ingredients} - {""}
+    at_home = {basic_name(i) for i in data.ingredients if ingredient_name(i) not in BASICS} - {""}
     if not at_home:
         return []
 
@@ -234,19 +233,21 @@ async def match_recipes(
 
         missing = [ing for ing in recipe_ings if basic_name(ing) not in at_home]
 
-        # A short recipe is not a match when it uses nothing the user has
         used = len(recipe_ings) - len(missing)
-        if used and len(missing) <= MAX_MISSING:
-            found.append((-used / len(recipe_ings), len(missing), recipe.id, MatchSuggestion(
+        if used:
+            needed = {basic_name(i) for i in recipe_ings}
+            jaccard = len(needed & at_home) / len(needed | at_home)
+            found.append((bool(missing), -jaccard, len(missing), recipe.id, MatchSuggestion(
                 id=recipe.id,
                 title=recipe.title,
                 image_url=recipe.image_url,
                 missing_ingredients=missing,
                 missing_count=len(missing),
+                have_count=used,
             )))
 
-    found.sort(key=lambda row: row[:3])
-    return [row[3] for row in found[:12]]
+    found.sort(key=lambda row: row[:4])
+    return [row[4] for row in found[:12]]
 
 
 @router.get("/{recipe_id}", response_model=RecipeResponse)

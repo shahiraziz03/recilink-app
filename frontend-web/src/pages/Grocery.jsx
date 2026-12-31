@@ -1,118 +1,81 @@
 import { useState, useEffect, useRef } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom'
 import { getGrocerySuggestions, searchIngredients, matchRecipes } from '../api/recipes'
-import { photoUrl, PHOTO } from '../utils/photo'
+import { useAuth } from '../context/AuthContext'
+import RecipeTile from '../components/RecipeTile'
+import { cleanItem, readList, saveList } from '../utils/groceryLists'
 
-// Quick Add Categories definition (Localized for Malaysian Kitchens)
 // English names, the same as in the graph (see backend/app/core/ingredient_names.py),
 // so every button gives suggestions
 const QUICK_ADD_CATEGORIES = [
-  { label: 'Aromatics', emoji: '🌶️', items: ['garlic', 'onion', 'shallots', 'ginger', 'lemongrass', 'chilli', 'pandan leaves', 'curry leaves', 'lime', 'cucumber'] },
-  { label: 'Proteins',   emoji: '🥩', items: ['chicken', 'beef', 'minced beef', 'egg', 'prawns', 'anchovies', 'tofu', 'tempeh'] },
-  { label: 'Dairy',      emoji: '🥛', items: ['milk', 'butter', 'cheddar cheese', 'parmesan', 'evaporated milk', 'condensed milk', 'coconut milk'] },
-  { label: 'Grains',     emoji: '🌾', items: ['rice', 'flour', 'bread', 'spaghetti', 'rice noodles', 'rice vermicelli'] },
-  { label: 'Pantry',     emoji: '🫙', items: ['soy sauce', 'sweet soy sauce', 'oyster sauce', 'chilli sauce', 'curry powder', 'tamarind paste', 'shrimp paste', 'fish sauce', 'tomato sauce'] },
+  { label: 'Aromatics', items: ['garlic', 'onion', 'shallots', 'ginger', 'lemongrass', 'chilli', 'pandan leaves', 'curry leaves', 'lime', 'cucumber'] },
+  { label: 'Proteins', items: ['chicken', 'beef', 'minced beef', 'egg', 'prawns', 'anchovies', 'tofu', 'tempeh'] },
+  { label: 'Dairy', items: ['milk', 'butter', 'cheddar cheese', 'parmesan', 'evaporated milk', 'condensed milk', 'coconut milk'] },
+  { label: 'Grains', items: ['rice', 'flour', 'bread', 'spaghetti', 'rice noodles', 'rice vermicelli'] },
+  { label: 'Sauces', items: ['soy sauce', 'sweet soy sauce', 'oyster sauce', 'chilli sauce', 'curry powder', 'tamarind paste', 'shrimp paste', 'fish sauce', 'tomato sauce'] },
 ]
 
-// ── Ingredient tag chip ───────────────────────────────────────────────────────
-function IngredientTag({ name, onRemove }) {
+// Same class strings as Recommendations
+const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+const CHIP_SMALL = `h-9 px-3.5 rounded-full text-[13px] font-medium whitespace-nowrap flex-shrink-0 transition-colors ${FOCUS_RING}`
+const CHIP_ON = 'bg-[#261814] text-white'
+const CHIP_OFF = 'bg-white text-[#594139] ring-1 ring-inset ring-[#e1bfb5] hover:bg-[#fff1ed]'
+const TEXT_LINK = `text-[13px] font-semibold text-[#261814] underline underline-offset-4 decoration-[#e1bfb5] hover:text-[#FF6B35] whitespace-nowrap rounded ${FOCUS_RING}`
+const SECTION_LABEL = 'text-sm font-semibold text-[#261814]'
+const HEADING = 'text-lg font-bold text-[#261814] leading-tight'
+const HEADING_FONT = { fontFamily: 'Plus Jakarta Sans' }
+// The shopping list is next to it from lg, so fewer columns there than on other pages
+const GRID = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-x-5 gap-y-8'
+const CIRCLE = 'w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 ring-1 ring-inset ring-[#e1bfb5] bg-white transition-colors'
+
+const SEARCH_DELAY_MS = 150
+
+// The last results, kept for Back from a recipe: { userId, home, results }
+let lastPage = null
+
+const sameItems = (a, b) => a.join('|') === b.join('|')
+
+// "onion, garlic and 3 more"
+function shortList(items) {
+  if (items.length <= 3) return items.join(', ').replace(/, ([^,]*)$/, ' and $1')
+  return `${items.slice(0, 2).join(', ')} and ${items.length - 2} more`
+}
+
+// Which recipe below needs a suggestion, if any
+function reasonFor(item, recipes) {
+  const needs = recipes.filter((r) => r.missing_ingredients.some((name) => cleanItem(name) === item))
+  const last = needs.find((r) => r.missing_count === 1)
+  if (last) return { text: 'The last thing for', title: last.title }
+  return needs[0] ? { text: 'For', title: needs[0].title } : null
+}
+
+// ── Pieces ────────────────────────────────────────────────────────────────────
+const X = 'M6 18L18 6M6 6l12 12'
+const PLUS = 'M12 5v14M5 12h14'
+const CHECK = 'M5 13l4 4L19 7'
+
+function Icon({ path, className = 'w-3.5 h-3.5' }) {
   return (
-    <span className="flex items-center gap-1.5 bg-[#FF6B35] text-white text-xs font-semibold px-2.5 py-1 rounded-full capitalize shadow-sm">
-      {name}
-      <button
-        onClick={() => onRemove(name)}
-        className="hover:bg-white/20 rounded-full w-4 h-4 flex items-center justify-center transition-colors"
-      >
-        ✕
-      </button>
-    </span>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d={path} />
+    </svg>
   )
 }
 
-// ── Suggestion item ───────────────────────────────────────────────────────────
-function SuggestionItem({ ingredient, frequency, maxFrequency, index, isChecked, onToggle, suggestedFor, unlockedCount }) {
-  const barWidth = Math.max(10, Math.round((frequency / maxFrequency) * 100))
-  const confidenceLabel =
-    barWidth >= 70 ? 'High' : barWidth >= 40 ? 'Medium' : 'Low'
-  const confidenceColor =
-    barWidth >= 70 ? 'text-green-600 font-semibold' : barWidth >= 40 ? 'text-[#FF6B35] font-semibold' : 'text-gray-400'
-
+function LoadError({ text, onRetry }) {
   return (
-    <div
-      onClick={onToggle}
-      className={`flex items-center gap-4 p-3.5 rounded-xl border cursor-pointer transition-all duration-200 group
-        ${isChecked
-          ? 'bg-[#fff1ed] border-[#FF6B35]/40'
-          : 'bg-white border-[#f7ddd5] hover:border-[#FF6B35]/30 hover:bg-[#fff8f6]'
-        }`}
-    >
-      <span className="w-5 h-5 rounded-full bg-[#fde3db] text-[#FF6B35] text-[10px] font-bold flex items-center justify-center flex-shrink-0">
-        {index + 1}
-      </span>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center justify-between mb-1">
-          <span className={`text-xs font-semibold capitalize ${isChecked ? 'line-through text-[#8d7168]' : 'text-[#261814]'}`}>
-            {ingredient}
-          </span>
-          <span className={`text-[10px] ${confidenceColor}`}>
-            {confidenceLabel} Match
-          </span>
-        </div>
-
-        {unlockedCount > 0 && !isChecked ? (
-          <div className="text-[9px] text-green-600 mb-1.5 flex items-center gap-1 font-bold bg-green-50 px-1.5 py-0.5 rounded w-fit">
-            🔑 Unlocks {unlockedCount} recipe{unlockedCount > 1 ? 's' : ''} {suggestedFor && `(${suggestedFor})`}
-          </div>
-        ) : suggestedFor && !isChecked ? (
-          <div className="text-[9px] text-[#FF6B35] mb-1.5 flex items-center gap-1 font-semibold bg-[#fff1ed] px-1.5 py-0.5 rounded w-fit capitalize">
-            💡 Need for: <span className="underline">{suggestedFor}</span>
-          </div>
-        ) : null}
-
-        <div className="h-1 bg-[#fde3db] rounded-full overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-[#FF6B35] to-[#ff8c5a] rounded-full transition-all duration-500"
-            style={{ width: `${barWidth}%` }}
-          />
-        </div>
-      </div>
-
-      <div className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 transition-all ${
-        isChecked ? 'bg-[#FF6B35] border-[#FF6B35]' : 'border-[#e1bfb5] group-hover:border-[#FF6B35]'
-      }`}>
-        {isChecked && (
-          <svg width="8" height="8" fill="none" viewBox="0 0 24 24" stroke="white" strokeWidth={4}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-          </svg>
-        )}
-      </div>
+    <div role="alert" className="py-4">
+      <p className="text-sm text-[#261814]">{text}</p>
+      <button type="button" onClick={onRetry} className={`${TEXT_LINK} mt-2`}>Try again</button>
     </div>
   )
 }
 
-// A saved list from the browser. Damaged data counts as an empty list.
-function readList(key) {
-  try {
-    const list = JSON.parse(localStorage.getItem(key))
-    return Array.isArray(list) ? list : []
-  } catch {
-    return []
-  }
-}
-
-// ── One part could not load ───────────────────────────────────────────────────
-function LoadError({ text, onRetry }) {
+function SkeletonTile() {
   return (
-    <div role="alert" className="text-center py-6">
-      <p className="text-xs font-semibold text-[#261814]">{text}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="mt-2 text-xs font-bold text-[#a63b10] underline underline-offset-4 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2"
-      >
-        Try again
-      </button>
+    <div className="animate-pulse" aria-hidden="true">
+      <div className="w-full aspect-[4/5] rounded-2xl bg-[#fff1ed]" />
+      <div className="h-3.5 bg-[#fff1ed] rounded-full w-3/4 mt-2.5" />
     </div>
   )
 }
@@ -121,502 +84,452 @@ function LoadError({ text, onRetry }) {
 export default function Grocery() {
   const location = useLocation()
   const navigate = useNavigate()
-  const inputRef = useRef(null)
+  const navigationType = useNavigationType()
+  const { user } = useAuth()
+  const userId = user?.id
 
-  const [inputValue, setInputValue] = useState('')
-  const [ingredients, setIngredients] = useState(() => readList('recilink_pantry_ingredients'))
+  const [home, setHome] = useState(() => readList('home', userId))
+  const [shopping, setShopping] = useState(() => readList('shopping', userId))
+
+  // Back from a recipe: show what was there, without loading again
+  const [restored] = useState(() =>
+    navigationType === 'POP' && lastPage?.userId === userId && sameItems(lastPage.home, home) ? lastPage : null
+  )
+  const [results, setResults] = useState(restored?.results ?? null) // null: nothing loaded yet
   const [loading, setLoading] = useState(false)
   const [attempt, setAttempt] = useState(0) // goes up on "Try again"
-  // Two sources: suggestions come from Neo4j, recipes from PostgreSQL. One can
-  // fail while the other still works.
-  const [suggestionsError, setSuggestionsError] = useState(false)
-  const [matchesError, setMatchesError] = useState(false)
-  const [suggestions, setSuggestions] = useState([])
-  const [pantryMatches, setPantryMatches] = useState([])
-  
-  const [checkedItems, setCheckedItems] = useState(() => new Set(readList('recilink_shopping_list')))
+  const skipLoadRef = useRef(Boolean(restored))
 
-  const [activeCategoryTab, setActiveCategoryTab] = useState(QUICK_ADD_CATEGORIES[0].label)
-  const [autoTriggered, setAutoTriggered] = useState(false)
-
-  // Autocomplete states
-  const [suggestionsList, setSuggestionsList] = useState([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [inputValue, setInputValue] = useState('')
+  const [found, setFound] = useState({ query: '', items: [] }) // autocomplete
+  const [dropdownOpen, setDropdownOpen] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(-1)
-  const autocompleteRef = useRef(null)
+  const [category, setCategory] = useState(QUICK_ADD_CATEGORIES[0].label)
+  const [liveText, setLiveText] = useState('')
+  const inputRef = useRef(null)
+  const searchRef = useRef(null)
 
-  // Save ingredients to local storage
+  // "Add to grocery list" on a recipe sends { title, added } along. Show it once.
+  const [fromRecipe, setFromRecipe] = useState(location.state?.fromRecipe ?? null)
   useEffect(() => {
-    localStorage.setItem('recilink_pantry_ingredients', JSON.stringify(ingredients))
-  }, [ingredients])
+    if (location.state?.fromRecipe) navigate(location.pathname, { replace: true, state: null })
+  }, [location, navigate])
 
-  // Save shopping list to local storage
-  useEffect(() => {
-    localStorage.setItem('recilink_shopping_list', JSON.stringify([...checkedItems]))
-  }, [checkedItems])
+  useEffect(() => { saveList('home', userId, home) }, [userId, home])
+  useEffect(() => { saveList('shopping', userId, shopping) }, [userId, shopping])
 
-  // Reset selected index when suggestions change
+  // Suggestions (Neo4j) and recipes (PostgreSQL) follow what is at home. One can
+  // fail without the other. A slow answer for an older list is ignored.
   useEffect(() => {
-    setSelectedIndex(-1)
-  }, [suggestionsList])
-
-  // Scroll selected suggestion into view
-  useEffect(() => {
-    if (selectedIndex >= 0) {
-      const activeEl = document.querySelector('.autocomplete-item-active')
-      if (activeEl) activeEl.scrollIntoView({ block: 'nearest' })
+    if (home.length === 0) return
+    if (skipLoadRef.current) {
+      skipLoadRef.current = false
+      return
     }
-  }, [selectedIndex])
-
-  // Pre-fill + auto-trigger if navigated from Recipe Detail
-  useEffect(() => {
-    if (location.state?.ingredients?.length && !autoTriggered) {
-      const preloaded = location.state.ingredients.map(i => i.toLowerCase().trim())
-      setIngredients([...new Set(preloaded)])
-      setAutoTriggered(true)
-    }
-  }, [])
-
-  // Both lists follow the pantry: load them again after every change. A slow
-  // answer for an older pantry is ignored.
-  useEffect(() => {
-    if (ingredients.length === 0) return
     let current = true
     const load = async () => {
       setLoading(true)
-      const [groceries, matches] = await Promise.allSettled([
-        getGrocerySuggestions(ingredients),
-        matchRecipes(ingredients),
-      ])
+      const [groceries, matches] = await Promise.allSettled([getGrocerySuggestions(home), matchRecipes(home)])
       if (!current) return
-      setSuggestions(groceries.value?.data?.suggestions || [])
-      setSuggestionsError(groceries.status === 'rejected')
-      setPantryMatches(matches.value?.data || [])
-      setMatchesError(matches.status === 'rejected')
+      const next = {
+        suggestions: (groceries.value?.data?.suggestions || []).map((s) => cleanItem(s.suggested_ingredient)),
+        suggestionsFailed: groceries.status === 'rejected',
+        recipes: matches.value?.data || [],
+        recipesFailed: matches.status === 'rejected',
+      }
+      lastPage = next.suggestionsFailed || next.recipesFailed ? null : { userId, home, results: next }
+      setResults(next)
       setLoading(false)
     }
     load()
     return () => { current = false }
-  }, [ingredients, attempt])
+  }, [userId, home, attempt])
 
-  // Close dropdown on click outside
+  // ── Autocomplete ───────────────────────────────────────────────────────────
+  const query = inputValue.trim()
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (autocompleteRef.current && !autocompleteRef.current.contains(event.target)) {
-        setShowSuggestions(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  // Fetch autocomplete suggestions as the user types
-  useEffect(() => {
-    const cleaned = inputValue.trim()
-    if (!cleaned) {
-      setSuggestionsList([])
-      return
-    }
-
-    const delayDebounce = setTimeout(async () => {
+    if (!query) return
+    let current = true
+    const timer = setTimeout(async () => {
       try {
-        const res = await searchIngredients(cleaned)
-        const filtered = (res.data.ingredients || []).filter(
-          item => !ingredients.includes(item.toLowerCase())
-        )
-        setSuggestionsList(filtered)
+        const res = await searchIngredients(query)
+        if (current) setFound({ query, items: res.data.ingredients || [] })
       } catch (err) {
         console.error(err)
       }
-    }, 150)
+    }, SEARCH_DELAY_MS)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [query])
+  const options = query ? found.items.filter((item) => !home.includes(cleanItem(item))) : []
 
-    return () => clearTimeout(delayDebounce)
-  }, [inputValue, ingredients])
+  useEffect(() => {
+    const closeOutside = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) setDropdownOpen(false)
+    }
+    document.addEventListener('mousedown', closeOutside)
+    return () => document.removeEventListener('mousedown', closeOutside)
+  }, [])
 
-  const addIngredient = (name) => {
-    const cleaned = name.toLowerCase().trim()
-    if (!cleaned) return
-    setIngredients(prev => prev.includes(cleaned) ? prev : [...prev, cleaned])
+  useEffect(() => {
+    if (selectedIndex >= 0) searchRef.current?.querySelector('[data-active]')?.scrollIntoView({ block: 'nearest' })
+  }, [selectedIndex])
+
+  // ── Lists ──────────────────────────────────────────────────────────────────
+  const addHome = (name) => {
+    const item = cleanItem(name)
+    if (!item) return
+    setHome((prev) => (prev.includes(item) ? prev : [...prev, item]))
+    setShopping((prev) => prev.filter((i) => i !== item))
+  }
+
+  const removeHome = (item) => {
+    if (home.length === 1) setResults(null)
+    setHome((prev) => prev.filter((i) => i !== item))
+  }
+
+  const clearHome = () => {
+    setHome([])
+    setResults(null)
+  }
+
+  const addToList = (items) => {
+    setShopping((prev) => [...prev, ...items.filter((i) => !prev.includes(i))])
+    setLiveText(`${items.length === 1 ? items[0] : `${items.length} items`} added to your shopping list`)
+  }
+
+  const bought = (item) => {
+    addHome(item)
+    setLiveText(`${item} is now at home`)
+  }
+
+  // From the search box: add, then ready for the next one
+  const addFromSearch = (name) => {
+    addHome(name)
     setInputValue('')
-    setSuggestionsList([])
-    setShowSuggestions(false)
+    setDropdownOpen(false)
+    setSelectedIndex(-1)
     inputRef.current?.focus()
   }
 
-  const removeIngredient = (name) => {
-    setIngredients(prev => prev.filter(i => i !== name))
-    if (ingredients.length === 1) {
-      setSuggestions([])
-      setPantryMatches([])
-    }
-  }
-
   const handleKeyDown = (e) => {
-    if (showSuggestions && suggestionsList.length > 0) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        setSelectedIndex(prev => (prev + 1) % suggestionsList.length)
-        return
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        setSelectedIndex(prev => (prev <= 0 ? suggestionsList.length - 1 : prev - 1))
-        return
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault()
-        const selected = selectedIndex >= 0 ? suggestionsList[selectedIndex] : suggestionsList[0]
-        addIngredient(selected)
-        return
-      }
+    if (e.key === 'Escape') {
+      setDropdownOpen(false)
+      return
     }
-    if ((e.key === 'Enter' || e.key === ',') && inputValue.trim()) {
+    // Only the options for what is typed now, not for a moment ago
+    const ready = dropdownOpen && found.query === query ? options : []
+    if (ready.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault()
-      addIngredient(inputValue)
+      setSelectedIndex((prev) =>
+        e.key === 'ArrowDown' ? (prev + 1) % ready.length : prev <= 0 ? ready.length - 1 : prev - 1
+      )
+      return
     }
-    if (e.key === 'Backspace' && !inputValue && ingredients.length > 0) {
-      removeIngredient(ingredients[ingredients.length - 1])
+    if ((e.key === 'Enter' || e.key === ',') && query) {
+      e.preventDefault()
+      addFromSearch(e.key === 'Enter' && ready.length > 0 ? ready[Math.max(selectedIndex, 0)] : query)
+      return
     }
+    if (e.key === 'Backspace' && !inputValue && home.length > 0) removeHome(home[home.length - 1])
   }
 
-  const toggleItem = (name) => {
-    setCheckedItems(prev => {
-      const next = new Set(prev)
-      next.has(name) ? next.delete(name) : next.add(name)
-      return next
-    })
-  }
-
-  const clearAllLists = () => {
-    setIngredients([])
-    setSuggestions([])
-    setPantryMatches([])
-    setCheckedItems(new Set())
-    localStorage.removeItem('recilink_pantry_ingredients')
-    localStorage.removeItem('recilink_shopping_list')
-  }
-
-  const maxFrequency = suggestions.length > 0
-    ? Math.max(...suggestions.map(s => s.total_frequency))
-    : 1
-
-  const checkedCount = checkedItems.size
-
-  const activeCategory = QUICK_ADD_CATEGORIES.find(c => c.label === activeCategoryTab)
+  // ── Render ─────────────────────────────────────────────────────────────────
+  const retry = () => setAttempt((a) => a + 1)
+  const recipes = results?.recipes ?? []
+  const suggestions = (results?.suggestions ?? []).filter((item) => !shopping.includes(item) && !home.includes(item))
+  const quickItems = QUICK_ADD_CATEGORIES.find((c) => c.label === category).items
+  const dimmed = loading && results ? 'opacity-50' : ''
 
   return (
-    <div className="max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6">
+    <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 min-w-0">
+      <h1 className="text-[28px] font-bold text-[#261814] leading-tight" style={HEADING_FONT}>Grocery</h1>
+      <p className="text-[15px] text-[#8d7168] mt-1">Add what you have at home. See what you can cook and what to buy.</p>
+      <p className="sr-only" aria-live="polite">{liveText}</p>
 
-      {/* ── Page Header ─────────────────────────────────────────────────── */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-[#261814] mb-1">
-          Pantry & Groceries 🛒
-        </h1>
-        <p className="text-sm text-[#8d7168]">
-          Manage what you have at home, see pairing suggestions, and build your store shopping list.
-        </p>
-      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr] gap-x-10 gap-y-10 mt-5">
 
-      {/* ── 2-Column Responsive Layout ──────────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* ── At home ──────────────────────────────────────────────── */}
+        <section aria-label="At home" className="min-w-0">
+          <div className="relative" ref={searchRef}>
+            <svg className="absolute left-4 top-6 -translate-y-1/2 w-[18px] h-[18px] text-[#8d7168] pointer-events-none"
+              fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+            </svg>
+            <label htmlFor="pantry-search" className="sr-only">Add something you have at home</label>
+            <input
+              id="pantry-search"
+              ref={inputRef}
+              type="text"
+              autoComplete="off"
+              value={inputValue}
+              onChange={(e) => {
+                setInputValue(e.target.value)
+                setSelectedIndex(-1)
+                setDropdownOpen(true)
+              }}
+              onFocus={() => setDropdownOpen(true)}
+              onKeyDown={handleKeyDown}
+              placeholder="Add what you have, like egg or chicken"
+              className="w-full h-12 pl-11 pr-4 rounded-full bg-white border border-[#e1bfb5] text-[15px] text-[#261814] placeholder:text-[#8d7168] focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30"
+            />
 
-        {/* Left Column: Input, Tags, Quick Add (Spans 5 cols) */}
-        <div className="lg:col-span-5 space-y-6">
-
-          {/* Manage Pantry Card */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#f7ddd5]">
-            <h2 className="text-sm font-bold text-[#261814] mb-3 flex items-center gap-1.5">
-              <span>🏠</span> My Pantry Ingredients
-            </h2>
-
-            {/* Input */}
-            <div className="relative mb-4" ref={autocompleteRef}>
-              <div className="flex items-center gap-2 border border-[#e1bfb5] rounded-xl px-4 py-2.5 bg-white focus-within:border-[#FF6B35] focus-within:ring-2 focus-within:ring-[#FF6B35]/20 transition-all">
-                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="#8d7168" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                </svg>
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={inputValue}
-                  onChange={(e) => {
-                    setInputValue(e.target.value)
-                    setShowSuggestions(true)
-                  }}
-                  onFocus={() => setShowSuggestions(true)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Type an ingredient..."
-                  className="flex-1 outline-none text-xs text-[#261814] placeholder-[#8d7168] bg-transparent"
-                />
+            {dropdownOpen && query && (
+              <div className="absolute left-0 right-0 mt-1 bg-white border border-[#e1bfb5] rounded-xl shadow-lg z-50 overflow-y-auto max-h-60">
+                {options.length > 0 ? (
+                  options.map((option, i) => (
+                    <button
+                      key={option}
+                      type="button"
+                      data-active={i === selectedIndex || undefined}
+                      onClick={() => addFromSearch(option)}
+                      className={`w-full text-left px-4 py-2.5 text-sm text-[#261814] border-b border-[#f7ddd5] last:border-0 transition-colors capitalize focus:outline-none focus-visible:bg-[#fff1ed] ${
+                        i === selectedIndex ? 'bg-[#fff1ed] font-semibold' : 'hover:bg-[#fff1ed]'
+                      }`}
+                    >
+                      {option}
+                    </button>
+                  ))
+                ) : (
+                  <p className="px-4 py-3 text-sm text-[#8d7168]">
+                    Press Enter to add "<span className="font-semibold text-[#261814]">{query}</span>"
+                  </p>
+                )}
               </div>
-
-              {/* Autocomplete Dropdown */}
-              {showSuggestions && inputValue.trim() && (
-                <div className="absolute left-0 right-0 mt-1 bg-white border border-[#e1bfb5] rounded-xl shadow-lg z-50 overflow-y-auto max-h-60">
-                  {suggestionsList.length > 0 ? (
-                    suggestionsList.map((suggestion, idx) => (
-                      <button
-                        key={suggestion}
-                        onClick={() => addIngredient(suggestion)}
-                        className={`w-full text-left px-4 py-2 text-sm border-b border-[#f7ddd5] last:border-0 transition-colors flex items-center justify-between ${
-                          idx === selectedIndex
-                            ? 'bg-[#fff1ed] text-[#FF6B35] font-semibold autocomplete-item-active'
-                            : 'text-[#261814] hover:bg-[#fff1ed] hover:text-[#FF6B35]'
-                        } ${idx === 0 && selectedIndex === -1 ? 'bg-[#fff8f6]' : ''}`}
-                      >
-                        <span className="capitalize text-xs">{suggestion}</span>
-                        {idx === 0 && (
-                          <span className="text-[9px] bg-[#fde3db] text-[#FF6B35] px-1.5 py-0.5 rounded font-semibold">
-                            Enter
-                          </span>
-                        )}
-                      </button>
-                    ))
-                  ) : (
-                    <div className="px-4 py-3 text-[11px] text-[#8d7168] bg-[#fff8f6] flex items-center justify-between">
-                      <span>Press Enter to add "<strong>{inputValue.trim()}</strong>"</span>
-                      <span className="text-[9px] bg-[#fde3db] text-[#FF6B35] px-1.5 py-0.5 rounded font-semibold">
-                        Enter
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Tags display */}
-            {ingredients.length > 0 ? (
-              <div className="flex flex-wrap gap-2 mb-4 max-h-40 overflow-y-auto pr-1">
-                {ingredients.map(ing => (
-                  <IngredientTag key={ing} name={ing} onRemove={removeIngredient} />
-                ))}
-              </div>
-            ) : (
-              <p className="text-[11px] text-[#8d7168] italic mb-4">Your pantry is empty. Use the Quick Add or search bar below to add ingredients.</p>
-            )}
-
-            {ingredients.length > 0 && (
-              <button
-                onClick={clearAllLists}
-                className="text-[11px] font-semibold text-red-500 hover:text-red-600 transition-colors flex items-center gap-1"
-              >
-                🗑️ Clear All Lists
-              </button>
             )}
           </div>
 
-          {/* Quick Add presets Card */}
-          <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#f7ddd5]">
-            <h2 className="text-sm font-bold text-[#261814] mb-3 flex items-center gap-1.5">
-              <span>⚡</span> Quick Add Ingredients
-            </h2>
+          {home.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 mt-3">
+              {home.map((item) => (
+                <span key={item} className={`inline-flex items-center h-10 pl-4 rounded-full text-[13px] font-medium capitalize ${CHIP_ON}`}>
+                  {item}
+                  <button
+                    type="button"
+                    onClick={() => removeHome(item)}
+                    aria-label={`Remove ${item}`}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center text-white/80 hover:text-white ${FOCUS_RING}`}
+                  >
+                    <Icon path={X} />
+                  </button>
+                </span>
+              ))}
+              <button type="button" onClick={clearHome} className={`${TEXT_LINK} h-9 px-2`}>Clear all</button>
+            </div>
+          )}
 
-            {/* Category tabs */}
-            <div className="flex gap-1.5 border-b border-[#f7ddd5] pb-2 mb-3 overflow-x-auto">
-              {QUICK_ADD_CATEGORIES.map(cat => (
+          <div className="mt-6">
+            <div className="flex items-center gap-x-5 overflow-x-auto scrollbar-none py-1 px-1 -mx-1" role="group" aria-label="Quick add">
+              <span className={`${SECTION_LABEL} whitespace-nowrap`}>Quick add</span>
+              {QUICK_ADD_CATEGORIES.map(({ label }) => (
                 <button
-                  key={cat.label}
-                  onClick={() => setActiveCategoryTab(cat.label)}
-                  className={`text-[11px] font-bold pb-1 px-1 border-b-2 whitespace-nowrap transition-colors ${
-                    activeCategoryTab === cat.label
-                      ? 'border-[#FF6B35] text-[#FF6B35]'
-                      : 'border-transparent text-[#8d7168] hover:text-[#261814]'
+                  key={label}
+                  type="button"
+                  onClick={() => setCategory(label)}
+                  aria-pressed={category === label}
+                  className={`text-[13px] pb-0.5 whitespace-nowrap border-b-2 transition-colors rounded-sm ${FOCUS_RING} ${
+                    category === label
+                      ? 'border-[#261814] text-[#261814] font-semibold'
+                      : 'border-transparent text-[#8d7168] font-medium hover:text-[#261814]'
                   }`}
                 >
-                  {cat.emoji} {cat.label}
+                  {label}
                 </button>
               ))}
             </div>
-
-            {/* Category Items list */}
-            {activeCategory && (
-              <div className="grid grid-cols-3 gap-1.5">
-                {activeCategory.items.map(item => {
-                  const isAdded = ingredients.includes(item)
-                  return (
-                    <button
-                      key={item}
-                      onClick={() => isAdded ? removeIngredient(item) : addIngredient(item)}
-                      className={`text-[11px] py-1.5 px-2 rounded-xl text-center border transition-all truncate capitalize ${
-                        isAdded
-                          ? 'bg-[#FF6B35] text-white border-[#FF6B35] font-semibold shadow-sm'
-                          : 'bg-[#fff8f6] text-[#594139] border-[#f7ddd5] hover:border-[#FF6B35] hover:text-[#FF6B35]'
-                      }`}
-                    >
-                      {isAdded && '✓ '}
-                      {item}
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-        </div>
-
-        {/* Right Column: Suggested list & Pantry matches (Spans 7 cols) */}
-        <div className="lg:col-span-7 space-y-6">
-
-          {ingredients.length === 0 ? (
-            <div className="bg-white rounded-2xl p-8 border border-[#f7ddd5] text-center flex flex-col items-center justify-center">
-              <span className="text-5xl mb-3">🍳</span>
-              <h3 className="font-bold text-[#261814] mb-1">Pantry is empty</h3>
-              <p className="text-xs text-[#8d7168] max-w-sm">
-                Add what you have at home. We will suggest what to buy and what you can cook.
-              </p>
+            <div className="flex flex-wrap gap-2 mt-3">
+              {quickItems.map((item) => {
+                const added = home.includes(item)
+                return (
+                  <button
+                    key={item}
+                    type="button"
+                    onClick={() => (added ? removeHome(item) : addHome(item))}
+                    aria-pressed={added}
+                    className={`${CHIP_SMALL} capitalize inline-flex items-center gap-1.5 ${
+                      added ? 'bg-[#fff1ed] text-[#261814] ring-1 ring-inset ring-[#261814]' : CHIP_OFF
+                    }`}
+                  >
+                    {added && <Icon path={CHECK} className="w-3 h-3" />}
+                    {item}
+                  </button>
+                )
+              })}
             </div>
-          ) : (
-            <>
-              {/* Shopping List checklist suggestions */}
-              <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#f7ddd5] space-y-4">
-                <div className="flex items-center justify-between border-b border-[#f7ddd5] pb-3">
-                  <div>
-                    <h2 className="text-sm font-bold text-[#261814]">
-                      🛒 Smart Grocery Suggestions
-                    </h2>
-                    <p className="text-[11px] text-[#8d7168]">
-                      Common pairs you might need — tick to add to your shopping checklist.
-                    </p>
-                  </div>
-                  {checkedCount > 0 && (
-                    <span className="text-[10px] bg-green-50 text-green-700 font-semibold px-2 py-1 rounded-full">
-                      🛍️ {checkedCount} Items
-                    </span>
-                  )}
+          </div>
+        </section>
+
+        {/* ── Shopping list and suggestions ────────────────────────── */}
+        <aside className="lg:row-span-2 lg:border-l lg:border-[#f7ddd5] lg:pl-8 min-w-0">
+          <div className="lg:sticky lg:top-6">
+            <section aria-labelledby="shopping-heading">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 id="shopping-heading" className={HEADING} style={HEADING_FONT}>Shopping list</h2>
+                {shopping.length > 0 && (
+                  <button type="button" onClick={() => setShopping([])} className={TEXT_LINK}>Clear</button>
+                )}
+              </div>
+
+              {fromRecipe && (
+                <div role="status" className="flex items-start gap-2 mt-3 rounded-xl bg-[#fff1ed] pl-3 text-[13px] text-[#594139]">
+                  <p className="flex-1 py-2.5">
+                    {fromRecipe.added > 0
+                      ? `Added ${fromRecipe.added} item${fromRecipe.added === 1 ? '' : 's'} for `
+                      : 'Nothing new to buy for '}
+                    <span className="font-semibold capitalize">{fromRecipe.title}</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setFromRecipe(null)}
+                    aria-label="Close message"
+                    className={`w-10 h-10 flex items-center justify-center rounded-full text-[#8d7168] hover:text-[#261814] ${FOCUS_RING}`}
+                  >
+                    <Icon path={X} />
+                  </button>
                 </div>
+              )}
 
-                {loading && suggestions.length === 0 ? (
-                  <div className="py-10 text-center flex flex-col items-center justify-center text-[#8d7168] text-xs gap-2">
-                    <svg className="animate-spin w-5 h-5 text-[#FF6B35]" viewBox="0 0 24 24" fill="none">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                    </svg>
-                    Finding suggestions...
+              {shopping.length === 0 ? (
+                <p className="text-sm text-[#8d7168] mt-2">
+                  Nothing to buy yet. You can also use "Add to grocery list" on a recipe.
+                </p>
+              ) : (
+                <>
+                  <p className="text-[13px] text-[#8d7168] mt-1">Tick what you bought. It moves to what you have.</p>
+                  <ul className="mt-2 divide-y divide-[#f7ddd5] lg:max-h-[46vh] lg:overflow-y-auto">
+                    {shopping.map((item) => (
+                      <li key={item} className="flex items-center">
+                        <button
+                          type="button"
+                          onClick={() => bought(item)}
+                          aria-label={`I bought ${item}`}
+                          className={`group flex-1 min-w-0 flex items-center gap-3 py-2.5 pl-1 text-left rounded ${FOCUS_RING}`}
+                        >
+                          <span className={`${CIRCLE} text-transparent group-hover:bg-[#261814] group-hover:text-white group-hover:ring-[#261814]`}>
+                            <Icon path={CHECK} className="w-3 h-3" />
+                          </span>
+                          <span className="text-[15px] text-[#261814] capitalize truncate">{item}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShopping((prev) => prev.filter((i) => i !== item))}
+                          aria-label={`Remove ${item} from the list`}
+                          className={`w-10 h-10 flex items-center justify-center rounded-full text-[#8d7168] hover:text-[#261814] ${FOCUS_RING}`}
+                        >
+                          <Icon path={X} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+
+            {home.length > 0 && (
+              <section aria-labelledby="need-heading" className="mt-8">
+                <h2 id="need-heading" className={SECTION_LABEL}>You might need</h2>
+                <p className="text-[13px] text-[#8d7168] mt-0.5">Often cooked with what you have.</p>
+                {results?.suggestionsFailed && !loading ? (
+                  <LoadError text="Couldn't get suggestions." onRetry={retry} />
+                ) : !results ? (
+                  <div className="space-y-4 mt-4 animate-pulse" role="status" aria-label="Loading">
+                    {[1, 2, 3, 4, 5].map((i) => <div key={i} className="h-3.5 w-32 rounded-full bg-[#fff1ed]" />)}
                   </div>
-                ) : suggestionsError ? (
-                  <LoadError text="Couldn't get grocery suggestions." onRetry={() => setAttempt((a) => a + 1)} />
-                ) : suggestions.length > 0 ? (
-                  <div className={`grid grid-cols-1 md:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-                    {suggestions.map((item, i) => {
-                      // Find if this suggestion is missing in any of the pantry recipes
-                      const matchingRecipes = pantryMatches.filter(recipe =>
-                        recipe.missing_ingredients.some(ing => ing.toLowerCase().trim() === item.suggested_ingredient.toLowerCase().trim())
-                      )
-                      const suggestedForRecipe = matchingRecipes[0] ? matchingRecipes[0].title : null
-                      
-                      // Calculate how many recipes this ingredient would UNLOCK (missing_count === 1)
-                      const unlockedRecipes = matchingRecipes.filter(recipe => recipe.missing_count === 1)
-
+                ) : suggestions.length === 0 ? (
+                  <p className="text-sm text-[#8d7168] mt-3">
+                    {results.suggestions.length > 0 ? 'All of them are on your list.' : 'No suggestions for these yet.'}
+                  </p>
+                ) : (
+                  <ul className={`mt-1 transition-opacity ${dimmed}`}>
+                    {suggestions.map((item) => {
+                      const reason = reasonFor(item, recipes)
                       return (
-                        <SuggestionItem
-                          key={item.suggested_ingredient}
-                          ingredient={item.suggested_ingredient}
-                          frequency={item.total_frequency}
-                          maxFrequency={maxFrequency}
-                          index={i}
-                          isChecked={checkedItems.has(item.suggested_ingredient)}
-                          onToggle={() => toggleItem(item.suggested_ingredient)}
-                          suggestedFor={suggestedForRecipe}
-                          unlockedCount={unlockedRecipes.length}
-                        />
+                        <li key={item}>
+                          <button
+                            type="button"
+                            onClick={() => addToList([item])}
+                            aria-label={`Add ${item} to the shopping list`}
+                            className={`group w-full flex items-center gap-3 py-2 pl-1 text-left rounded ${FOCUS_RING}`}
+                          >
+                            <span className={`${CIRCLE} text-[#594139] group-hover:bg-[#FF6B35] group-hover:text-white group-hover:ring-[#FF6B35]`}>
+                              <Icon path={PLUS} className="w-3 h-3" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-[15px] text-[#261814] capitalize truncate">{item}</span>
+                              {reason && (
+                                <span className="block text-xs text-[#8d7168] truncate">
+                                  {reason.text} <span className="capitalize">{reason.title}</span>
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
                       )
                     })}
-                  </div>
-                ) : (
-                  <div className="text-center py-6 text-[11px] text-[#8d7168]">
-                    No grocery pairing suggestions found yet.
-                  </div>
+                  </ul>
                 )}
+              </section>
+            )}
+          </div>
+        </aside>
 
-                {/* Checked items list display */}
-                {checkedCount > 0 && (
-                  <div className="bg-green-50/50 border border-green-100 rounded-xl p-3.5 mt-2">
-                    <h3 className="text-xs font-bold text-green-800 mb-2">
-                      📋 My Active Shopping List
-                    </h3>
-                    <div className="flex flex-wrap gap-1.5">
-                      {[...checkedItems].map(item => (
-                        <span key={item} className="bg-white border border-green-100 text-green-700 text-[10px] font-semibold px-2 py-0.5 rounded-md capitalize shadow-sm">
-                          {item}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Pantry Recipes Suggestions list */}
-              <div className="bg-white rounded-2xl p-5 shadow-sm border border-[#f7ddd5] space-y-4">
-                <div>
-                  <h2 className="text-sm font-bold text-[#261814]">
-                    🥘 Recipes You Can Almost Cook
-                  </h2>
-                  <p className="text-[11px] text-[#8d7168]">
-                    These use what you have. Salt, sugar, pepper, oil and water are not counted.
-                  </p>
+        {/* ── Recipes ──────────────────────────────────────────────── */}
+        <section aria-labelledby="recipes-heading" className="min-w-0">
+          <h2 id="recipes-heading" className={HEADING} style={HEADING_FONT}>Recipes with what you have</h2>
+          {home.length === 0 ? (
+            <p className="text-sm text-[#8d7168] mt-2">Add a few things you have at home. Recipes will show here.</p>
+          ) : results?.recipesFailed && !loading ? (
+            <LoadError text="Couldn't get recipes." onRetry={retry} />
+          ) : (
+            <>
+              <p className="text-sm text-[#8d7168] mt-0.5 mb-4">Best match first. Salt, sugar, pepper, oil and water are not counted.</p>
+              {!results ? (
+                <div className={GRID} role="status" aria-label="Loading">
+                  {[1, 2, 3, 4].map((i) => <SkeletonTile key={i} />)}
                 </div>
-
-                {loading && pantryMatches.length === 0 ? (
-                  <div className="py-6 text-center text-[#8d7168] text-xs">
-                    Finding recipes...
-                  </div>
-                ) : matchesError ? (
-                  <LoadError text="Couldn't get recipes." onRetry={() => setAttempt((a) => a + 1)} />
-                ) : pantryMatches.length > 0 ? (
-                  <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
-                    {pantryMatches.map((recipe) => (
-                      <div
-                        key={recipe.id}
-                        onClick={() => navigate(`/recipes/${recipe.id}`)}
-                        className="bg-white rounded-xl overflow-hidden border border-[#f7ddd5] transition-all duration-300 hover:shadow-md cursor-pointer flex"
-                      >
-                        <div className="w-16 h-16 bg-[#fde3db] flex-shrink-0">
-                          {recipe.image_url ? (
-                            <img loading="lazy" src={photoUrl(recipe.image_url, PHOTO.small)} alt={recipe.title} className="w-full h-full object-cover" />
+              ) : recipes.length === 0 ? (
+                <p className="text-sm text-[#261814]">No recipes use these yet. Try a common one like garlic, egg or chicken.</p>
+              ) : (
+                <div className={`${GRID} transition-opacity ${dimmed}`}>
+                  {recipes.map((recipe) => {
+                    const missing = recipe.missing_ingredients.map(cleanItem)
+                    const listed = missing.every((item) => shopping.includes(item))
+                    return (
+                      <div key={recipe.id}>
+                        <RecipeTile fixedRatio recipe={recipe} onClick={() => navigate(`/recipes/${recipe.id}`)} />
+                        <div className="px-1 mt-1 text-xs text-[#8d7168]">
+                          {missing.length === 0 ? (
+                            <p className="font-semibold text-[#261814]">You have everything</p>
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-lg">🍽️</div>
+                            <>
+                              <p>You have {recipe.have_count} of {recipe.have_count + missing.length}</p>
+                              <p className="mt-0.5">Need {shortList(missing)}</p>
+                              {listed ? (
+                                <p className="mt-2 text-[13px]">On your list</p>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => addToList(missing)}
+                                  aria-label={`Add what is missing for ${recipe.title} to the shopping list`}
+                                  className={`${TEXT_LINK} mt-2`}
+                                >
+                                  Add to list
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
-                        <div className="p-2.5 flex-1 flex flex-col justify-between min-w-0">
-                          <div className="min-w-0">
-                            <h3 className="font-semibold text-[#261814] text-[11px] leading-snug line-clamp-1 capitalize">
-                              {recipe.title}
-                            </h3>
-                            <span className={`text-[9px] font-semibold ${recipe.missing_count === 0 ? 'text-green-700' : 'text-[#ff6a35]'}`}>
-                              {recipe.missing_count === 0
-                                ? 'You have everything'
-                                : `Missing ${recipe.missing_count} item${recipe.missing_count > 1 ? 's' : ''}`}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap gap-1 mt-1 truncate">
-                            {recipe.missing_ingredients.slice(0, 2).map((ing, idx) => (
-                              <span key={idx} className="bg-red-50 text-red-600 border border-red-100 rounded text-[8px] px-1.5 py-0.5 font-semibold capitalize">
-                                -{ing}
-                              </span>
-                            ))}
-                            {recipe.missing_ingredients.length > 2 && (
-                              <span className="text-[7px] text-[#8d7168] self-center">
-                                +{recipe.missing_ingredients.length - 2} more
-                              </span>
-                            )}
-                          </div>
-                        </div>
                       </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-6 text-[11px] text-[#8d7168]">
-                    No close recipes yet. Add more ingredients that you have at home.
-                  </div>
-                )}
-              </div>
+                    )
+                  })}
+                </div>
+              )}
             </>
           )}
-
-        </div>
-
+        </section>
       </div>
-
     </div>
   )
 }

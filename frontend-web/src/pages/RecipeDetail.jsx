@@ -13,6 +13,7 @@ import { isNotFound } from '../api/errors'
 import RecipeTile from '../components/RecipeTile'
 import { photoUrl, PHOTO } from '../utils/photo'
 import { timeAgo } from '../utils/time'
+import { addRecipeToLists } from '../utils/groceryLists'
 import Avatar from '../components/Avatar'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
@@ -249,9 +250,12 @@ export default function RecipeDetail() {
     }
   }
 
-  const handleGrocerySuggestions = () => {
-    // Pass ingredients to grocery page via state
-    navigate('/grocery', { state: { ingredients: recipe.ingredients } })
+  // Ticked ingredients are already at home, the rest goes on the shopping list
+  const handleAddToGrocery = () => {
+    const have = ingredients.filter((_, i) => haveItems.has(i))
+    const need = ingredients.filter((_, i) => !haveItems.has(i))
+    const added = addRecipeToLists(user?.id, need, have)
+    navigate('/grocery', { state: { fromRecipe: { title: recipe.title, added: added.length } } })
   }
 
   const toggleInSet = (setter, key) =>
@@ -450,7 +454,7 @@ export default function RecipeDetail() {
 
               <button
                 type="button"
-                onClick={handleGrocerySuggestions}
+                onClick={handleAddToGrocery}
                 className={`inline-flex items-center px-5 py-2.5 rounded-full text-sm font-semibold bg-white text-[#261814] ring-1 ring-inset ring-[#f7ddd5] hover:bg-gray-50 transition-colors ${FOCUS_RING}`}
               >
                 Add to grocery list
