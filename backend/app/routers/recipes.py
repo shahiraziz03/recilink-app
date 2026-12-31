@@ -7,7 +7,7 @@ from datetime import datetime
 
 from app.db.avatars import avatar_urls
 from app.db.session import get_db
-from app.core.ingredient_names import ingredient_name, ingredient_names, names_also_called, with_names
+from app.core.ingredient_names import BASICS, basic_name, ingredient_name, ingredient_names, names_also_called, with_names
 from app.db.neo4j import normalize_title
 from app.db.graph import write_graph
 from app.db.graph_sync import add_job, wake_worker
@@ -208,43 +208,45 @@ async def search_recipes(
     return await _enrich(recipes, db)
 
 
+MAX_MISSING = 5  # recipes here have about 11 ingredients
+
+
 @router.post("/match", response_model=List[MatchSuggestion])
 async def match_recipes(
     data: IngredientMatchRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Find recipes the user can almost cook — missing only 1–3 ingredients."""
-    user_ings = set(ingredient_names(data.ingredients))
-    if not user_ings:
+    """
+    Recipes that use what the user has, with at most MAX_MISSING ingredients
+    missing. Basics (salt, oil, water...) are not counted. Sorted by the share of
+    the recipe that is already at home.
+    """
+    at_home = {basic_name(i) for i in data.ingredients} - {""}
+    if not at_home:
         return []
 
     result = await db.execute(select(Recipe))
     recipes = result.scalars().all()
 
-    suggestions: List[MatchSuggestion] = []
+    found = []
     for recipe in recipes:
-        recipe_ings: List[str] = [str(i) for i in (recipe.ingredients or [])]
+        recipe_ings = [str(i) for i in (recipe.ingredients or []) if ingredient_name(i) not in BASICS]
 
-        missing = [
-            ing for ing in recipe_ings
-            if not any(
-                u in ing.lower() or ing.lower() in u
-                for u in user_ings
-            )
-        ]
+        missing = [ing for ing in recipe_ings if basic_name(ing) not in at_home]
 
-        max_missing = 5 if len(user_ings) <= 2 else 3
-        if 1 <= len(missing) <= max_missing:
-            suggestions.append(MatchSuggestion(
+        # A short recipe is not a match when it uses nothing the user has
+        used = len(recipe_ings) - len(missing)
+        if used and len(missing) <= MAX_MISSING:
+            found.append((-used / len(recipe_ings), len(missing), recipe.id, MatchSuggestion(
                 id=recipe.id,
                 title=recipe.title,
                 image_url=recipe.image_url,
                 missing_ingredients=missing,
                 missing_count=len(missing),
-            ))
+            )))
 
-    suggestions.sort(key=lambda x: x.missing_count)
-    return suggestions[:12]
+    found.sort(key=lambda row: row[:3])
+    return [row[3] for row in found[:12]]
 
 
 @router.get("/{recipe_id}", response_model=RecipeResponse)

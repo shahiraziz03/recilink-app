@@ -58,6 +58,18 @@ SAME_INGREDIENT = {
     "cooked rice": ["cooked white rice"],
 }
 
+# Words that only say the cut or the form. With "chicken" at home you can make a
+# recipe with "chicken thigh", but with "milk" not one with "coconut milk".
+FORM_WORDS = {
+    "fresh", "frozen", "canned", "whole", "large", "minced", "cooked",
+    "breast", "thigh", "fillet", "wing", "wings", "drumstick", "drumsticks",
+    "sirloin", "chuck", "white", "basmati", "jasmine", "all-purpose", "sea",
+}
+
+# Almost every kitchen has these, and most recipes use them. The pantry does not
+# count them as missing and does not suggest to buy them.
+BASICS = {"salt", "sea salt", "sugar", "black pepper", "cooking oil", "olive oil", "water"}
+
 _NAME = {other: name for name, others in SAME_INGREDIENT.items() for other in others}
 _CHILLI = re.compile(r"\bchil(?:i|ies|lies)\b")
 MIN_LETTERS = 3
@@ -76,6 +88,12 @@ def ingredient_name(text) -> str:
 def ingredient_names(items) -> list:
     """Names of a list of ingredients, in order, without blanks and repeats."""
     return [n for n in dict.fromkeys(ingredient_name(i) for i in items or []) if n]
+
+
+def basic_name(text) -> str:
+    """The name without words for the cut or form: "chicken thigh" gives "chicken"."""
+    name = ingredient_name(text)
+    return " ".join(w for w in name.split() if w not in FORM_WORDS) or name
 
 
 def with_names(details):

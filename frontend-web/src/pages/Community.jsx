@@ -870,7 +870,15 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
 
 const FOR_YOU_PAGE_SIZE = 12
 
-const CUISINE_FILTERS = ['All', 'Malaysian', 'Chinese', 'Indian', 'Western', 'Japanese', 'Korean', 'Thai', 'Italian']
+// Only cuisines that have posts, most used first ("General" is not a cuisine)
+function cuisinesIn(posts) {
+  const counts = new Map()
+  for (const post of posts) {
+    const cuisine = post.recipe?.cuisine
+    if (cuisine && cuisine !== 'General') counts.set(cuisine, (counts.get(cuisine) || 0) + 1)
+  }
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([cuisine]) => cuisine)
+}
 
 export default function Community() {
   const navigate = useNavigate()
@@ -1115,6 +1123,13 @@ export default function Community() {
   const likeCard = useCallback((postId) => cardActionsRef.current.like(postId), [])
   const openAuthor = useCallback((author) => cardActionsRef.current.author(author), [])
 
+  // The chosen cuisine stays visible when another tab has no posts for it
+  const cuisineFilters = useMemo(() => {
+    const cuisines = cuisinesIn(posts)
+    const missing = selectedCuisine !== 'All' && !cuisines.includes(selectedCuisine)
+    return ['All', ...cuisines, ...(missing ? [selectedCuisine] : [])]
+  }, [posts, selectedCuisine])
+
   // Filter posts
   const filtered = useMemo(() => {
     return posts.filter((p) => {
@@ -1241,7 +1256,7 @@ export default function Community() {
 
           {/* Row 2: Cuisine filter chips — horizontal scroll */}
           <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto py-0.5 scrollbar-none">
-            {CUISINE_FILTERS.map((cuisine) => {
+            {cuisineFilters.map((cuisine) => {
               const isSelected = selectedCuisine === cuisine
               return (
                 <button
@@ -1249,6 +1264,7 @@ export default function Community() {
                   id={`filter-${cuisine.toLowerCase()}`}
                   type="button"
                   onClick={() => setSelectedCuisine(cuisine)}
+                  aria-pressed={isSelected}
                   className={`px-3 py-1 rounded-full text-xs font-medium transition-all duration-150 cursor-pointer whitespace-nowrap flex-shrink-0 ${
                     isSelected
                       ? 'bg-[#261814] text-white border border-[#261814]'

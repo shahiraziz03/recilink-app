@@ -4,12 +4,14 @@ import { getGrocerySuggestions, searchIngredients, matchRecipes } from '../api/r
 import { photoUrl, PHOTO } from '../utils/photo'
 
 // Quick Add Categories definition (Localized for Malaysian Kitchens)
+// English names, the same as in the graph (see backend/app/core/ingredient_names.py),
+// so every button gives suggestions
 const QUICK_ADD_CATEGORIES = [
-  { label: 'Aromatics', emoji: '🌶️', items: ['garlic', 'onion', 'shallot', 'ginger', 'lemongrass', 'chili padi', 'pandan leaf', 'cucumber', 'lime', 'curry leaf'] },
-  { label: 'Proteins',   emoji: '🥩', items: ['chicken', 'beef', 'egg', 'ikan bilis', 'tofu', 'tempeh', 'prawn', 'sardine'] },
-  { label: 'Dairy',      emoji: '🥛', items: ['milk', 'butter', 'cheese', 'cheddar', 'santan', 'coconut milk', 'condensed milk'] },
-  { label: 'Grains',     emoji: '🌾', items: ['rice', 'pasta', 'noodles', 'bread', 'flour', 'vermicelli'] },
-  { label: 'Pantry',     emoji: '🫙', items: ['soy sauce', 'kicap manis', 'oyster sauce', 'chilli sauce', 'curry powder', 'tamarind', 'belacan', 'sugar', 'salt'] },
+  { label: 'Aromatics', emoji: '🌶️', items: ['garlic', 'onion', 'shallots', 'ginger', 'lemongrass', 'chilli', 'pandan leaves', 'curry leaves', 'lime', 'cucumber'] },
+  { label: 'Proteins',   emoji: '🥩', items: ['chicken', 'beef', 'minced beef', 'egg', 'prawns', 'anchovies', 'tofu', 'tempeh'] },
+  { label: 'Dairy',      emoji: '🥛', items: ['milk', 'butter', 'cheddar cheese', 'parmesan', 'evaporated milk', 'condensed milk', 'coconut milk'] },
+  { label: 'Grains',     emoji: '🌾', items: ['rice', 'flour', 'bread', 'spaghetti', 'rice noodles', 'rice vermicelli'] },
+  { label: 'Pantry',     emoji: '🫙', items: ['soy sauce', 'sweet soy sauce', 'oyster sauce', 'chilli sauce', 'curry powder', 'tamarind paste', 'shrimp paste', 'fish sauce', 'tomato sauce'] },
 ]
 
 // ── Ingredient tag chip ───────────────────────────────────────────────────────
@@ -124,6 +126,7 @@ export default function Grocery() {
   const [inputValue, setInputValue] = useState('')
   const [ingredients, setIngredients] = useState(() => readList('recilink_pantry_ingredients'))
   const [loading, setLoading] = useState(false)
+  const [attempt, setAttempt] = useState(0) // goes up on "Try again"
   // Two sources: suggestions come from Neo4j, recipes from PostgreSQL. One can
   // fail while the other still works.
   const [suggestionsError, setSuggestionsError] = useState(false)
@@ -174,12 +177,27 @@ export default function Grocery() {
     }
   }, [])
 
-  // Auto-trigger suggestions when ingredients are loaded/pre-filled
+  // Both lists follow the pantry: load them again after every change. A slow
+  // answer for an older pantry is ignored.
   useEffect(() => {
-    if (ingredients.length > 0 && suggestions.length === 0) {
-      handleGetSuggestions(ingredients)
+    if (ingredients.length === 0) return
+    let current = true
+    const load = async () => {
+      setLoading(true)
+      const [groceries, matches] = await Promise.allSettled([
+        getGrocerySuggestions(ingredients),
+        matchRecipes(ingredients),
+      ])
+      if (!current) return
+      setSuggestions(groceries.value?.data?.suggestions || [])
+      setSuggestionsError(groceries.status === 'rejected')
+      setPantryMatches(matches.value?.data || [])
+      setMatchesError(matches.status === 'rejected')
+      setLoading(false)
     }
-  }, [ingredients])
+    load()
+    return () => { current = false }
+  }, [ingredients, attempt])
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -226,16 +244,11 @@ export default function Grocery() {
   }
 
   const removeIngredient = (name) => {
-    setIngredients(prev => {
-      const next = prev.filter(i => i !== name)
-      if (next.length === 0) {
-        setSuggestions([])
-        setPantryMatches([])
-      } else {
-        handleGetSuggestions(next)
-      }
-      return next
-    })
+    setIngredients(prev => prev.filter(i => i !== name))
+    if (ingredients.length === 1) {
+      setSuggestions([])
+      setPantryMatches([])
+    }
   }
 
   const handleKeyDown = (e) => {
@@ -264,20 +277,6 @@ export default function Grocery() {
     if (e.key === 'Backspace' && !inputValue && ingredients.length > 0) {
       removeIngredient(ingredients[ingredients.length - 1])
     }
-  }
-
-  const handleGetSuggestions = async (ings = ingredients) => {
-    if (ings.length === 0) return
-    setLoading(true)
-    const [groceries, matches] = await Promise.allSettled([
-      getGrocerySuggestions(ings),
-      matchRecipes(ings),
-    ])
-    setSuggestions(groceries.value?.data?.suggestions || [])
-    setSuggestionsError(groceries.status === 'rejected')
-    setPantryMatches(matches.value?.data || [])
-    setMatchesError(matches.status === 'rejected')
-    setLoading(false)
   }
 
   const toggleItem = (name) => {
@@ -463,7 +462,7 @@ export default function Grocery() {
               <span className="text-5xl mb-3">🍳</span>
               <h3 className="font-bold text-[#261814] mb-1">Pantry is empty</h3>
               <p className="text-xs text-[#8d7168] max-w-sm">
-                Add ingredients you already have in stock. The graph engine will suggest matching shopping list additions and recipes!
+                Add what you have at home. We will suggest what to buy and what you can cook.
               </p>
             </div>
           ) : (
@@ -486,18 +485,18 @@ export default function Grocery() {
                   )}
                 </div>
 
-                {loading ? (
+                {loading && suggestions.length === 0 ? (
                   <div className="py-10 text-center flex flex-col items-center justify-center text-[#8d7168] text-xs gap-2">
                     <svg className="animate-spin w-5 h-5 text-[#FF6B35]" viewBox="0 0 24 24" fill="none">
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
                     </svg>
-                    Analysing graph database...
+                    Finding suggestions...
                   </div>
                 ) : suggestionsError ? (
-                  <LoadError text="Couldn't get grocery suggestions." onRetry={() => handleGetSuggestions()} />
+                  <LoadError text="Couldn't get grocery suggestions." onRetry={() => setAttempt((a) => a + 1)} />
                 ) : suggestions.length > 0 ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1">
+                  <div className={`grid grid-cols-1 md:grid-cols-2 gap-2 max-h-80 overflow-y-auto pr-1 transition-opacity ${loading ? 'opacity-60' : ''}`}>
                     {suggestions.map((item, i) => {
                       // Find if this suggestion is missing in any of the pantry recipes
                       const matchingRecipes = pantryMatches.filter(recipe =>
@@ -553,18 +552,18 @@ export default function Grocery() {
                     🥘 Recipes You Can Almost Cook
                   </h2>
                   <p className="text-[11px] text-[#8d7168]">
-                    You are missing only 1 to 3 ingredients for these dishes.
+                    These use what you have. Salt, sugar, pepper, oil and water are not counted.
                   </p>
                 </div>
 
-                {loading ? (
+                {loading && pantryMatches.length === 0 ? (
                   <div className="py-6 text-center text-[#8d7168] text-xs">
-                    Searching Postgres...
+                    Finding recipes...
                   </div>
                 ) : matchesError ? (
-                  <LoadError text="Couldn't get recipes." onRetry={() => handleGetSuggestions()} />
+                  <LoadError text="Couldn't get recipes." onRetry={() => setAttempt((a) => a + 1)} />
                 ) : pantryMatches.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className={`grid grid-cols-1 sm:grid-cols-2 gap-3 transition-opacity ${loading ? 'opacity-60' : ''}`}>
                     {pantryMatches.map((recipe) => (
                       <div
                         key={recipe.id}
@@ -583,8 +582,10 @@ export default function Grocery() {
                             <h3 className="font-semibold text-[#261814] text-[11px] leading-snug line-clamp-1 capitalize">
                               {recipe.title}
                             </h3>
-                            <span className="text-[9px] text-[#ff6a35] font-semibold">
-                              Missing {recipe.missing_count} item{recipe.missing_count > 1 ? 's' : ''}
+                            <span className={`text-[9px] font-semibold ${recipe.missing_count === 0 ? 'text-green-700' : 'text-[#ff6a35]'}`}>
+                              {recipe.missing_count === 0
+                                ? 'You have everything'
+                                : `Missing ${recipe.missing_count} item${recipe.missing_count > 1 ? 's' : ''}`}
                             </span>
                           </div>
                           <div className="flex flex-wrap gap-1 mt-1 truncate">
@@ -605,7 +606,7 @@ export default function Grocery() {
                   </div>
                 ) : (
                   <div className="text-center py-6 text-[11px] text-[#8d7168]">
-                    No recipe suggestions missing only 1-3 ingredients. Try adding more stock.
+                    No close recipes yet. Add more ingredients that you have at home.
                   </div>
                 )}
               </div>

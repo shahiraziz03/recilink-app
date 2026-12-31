@@ -5,7 +5,7 @@ import { getMyProfile, updateMyProfile, updateAccount, changePassword } from '..
 import { uploadMedia } from '../api/posts'
 import { errorMessage } from '../api/errors'
 import ConfirmDialog from '../components/ConfirmDialog'
-import { photoUrl, PHOTO } from '../utils/photo'
+import Avatar from '../components/Avatar'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 const BIO_MAX = 500 // bio column is 500 characters
@@ -22,10 +22,6 @@ const SECTIONS = [
 const DIET_OPTIONS = ['Halal', 'Vegetarian', 'Vegan']
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
-
-function getInitials(username) {
-  return username ? username.slice(0, 2).toUpperCase() : '?'
-}
 
 const apiError = (err) => errorMessage(err, 'Could not save. Please try again.')
 
@@ -343,17 +339,12 @@ export default function Settings() {
         <SectionHeading title="Profile photo" />
         <div className="flex flex-wrap items-center gap-5">
           <div className="relative">
-            {profile?.avatar_url ? (
-              <img
-                src={photoUrl(profile.avatar_url, PHOTO.small)}
-                alt={`${username || 'User'} profile photo`}
-                className="w-20 h-20 rounded-full object-cover"
-              />
-            ) : (
-              <div className="w-20 h-20 rounded-full bg-[#FF6B35] flex items-center justify-center text-white text-2xl font-extrabold">
-                {getInitials(username)}
-              </div>
-            )}
+            <Avatar
+              username={username}
+              src={profile?.avatar_url}
+              alt={`${username || 'User'} profile photo`}
+              size="w-20 h-20 text-2xl"
+            />
             {avatarUploading && (
               <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center">
                 <svg className="animate-spin w-6 h-6 text-white" viewBox="0 0 24 24" fill="none">

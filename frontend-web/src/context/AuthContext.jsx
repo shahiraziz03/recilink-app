@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react'
+import { getMyProfile } from '../api/recipes'
 
 const AuthContext = createContext(null)
 
@@ -49,6 +50,25 @@ export function AuthProvider({ children }) {
     window.addEventListener('recilink-logout', handleLogout)
     return () => window.removeEventListener('recilink-logout', handleLogout)
   }, [])
+
+  // Log in does not send the photo, and it can change on the phone: get it once
+  // per login or page load, so the sidebar shows it on every page
+  useEffect(() => {
+    if (!token) return
+    let current = true
+    getMyProfile()
+      .then((res) => {
+        if (!current) return
+        setUser((prev) => {
+          if (!prev) return prev
+          const updated = { ...prev, avatar_url: res.data.avatar_url || null }
+          localStorage.setItem('recilink_user', JSON.stringify(updated))
+          return updated
+        })
+      })
+      .catch(() => {}) // the letters show instead
+    return () => { current = false }
+  }, [token])
 
   return (
     <AuthContext.Provider value={{ user, token, loginUser, logoutUser, updateUser }}>

@@ -2,6 +2,8 @@ export function getInitials(username) {
   return username ? username.slice(0, 2).toUpperCase() : '?'
 }
 
+// One colour per user, from all letters of the name, so "testuser1" and
+// "testuser2" look different. Always draw users with <Avatar />.
 export function avatarColor(username) {
   const colors = [
     'from-[#FF6B35] to-[#ff9a72]',
@@ -11,6 +13,6 @@ export function avatarColor(username) {
     'from-pink-400 to-rose-500',
     'from-[#FF6B35] to-[#ffb698]',
   ]
-  const idx = (username?.charCodeAt(0) || 0) % colors.length
-  return colors[idx]
+  const sum = [...(username || '')].reduce((total, letter) => total + letter.charCodeAt(0), 0)
+  return colors[sum % colors.length]
 }

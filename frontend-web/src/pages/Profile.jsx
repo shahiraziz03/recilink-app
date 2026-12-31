@@ -1,21 +1,19 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import {
   getMyProfile,
   updateMyProfile,
   getUserPosts,
-  getSavedRecipes,
-  getUserFollowers,
-  getUserFollowing
+  getSavedRecipes
 } from '../api/recipes'
 import { uploadMedia } from '../api/posts'
 import RecipeTile from '../components/RecipeTile'
 import PageMessage from '../components/PageMessage'
-import { photoUrl, PHOTO } from '../utils/photo'
-import UserListSkeleton from '../components/UserListSkeleton'
+import { PHOTO } from '../utils/photo'
+import { postAsRecipe } from '../utils/post'
+import UserListModal from '../components/UserListModal'
 import Avatar from '../components/Avatar'
-import { getInitials } from '../utils/avatar'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
@@ -38,18 +36,6 @@ function displayDietTags(list) {
   return out
 }
 
-// A post as a RecipeTile recipe (posts have no prep/cook time)
-function postAsRecipe(post) {
-  return {
-    id: post.id,
-    title: post.recipe_title,
-    image_url: post.cover_photo_url || post.recipe_image_url,
-    cuisine: post.recipe_cuisine,
-    difficulty: post.recipe_difficulty,
-    comments_count: post.comments_count,
-  }
-}
-
 export default function Profile() {
   const navigate = useNavigate()
   const { user, token, updateUser } = useAuth()
@@ -64,8 +50,8 @@ export default function Profile() {
   const [attempt, setAttempt] = useState(0) // goes up on "Try again"
 
   // Followers/Following Modal
-  const [modalType, setModalType] = useState(null) // 'followers' | 'following'
-  const [modalUsers, setModalUsers] = useState(null) // null: still loading
+  const [listType, setListType] = useState(null) // popup: 'followers' or 'following'
+  const closeList = useCallback(() => setListType(null), [])
 
   // Avatar upload (FR12)
   const avatarInputRef = useRef(null)
@@ -181,34 +167,6 @@ export default function Profile() {
     }
   }
 
-  const openFollowersModal = async () => {
-    const targetId = profile?.user_id || user?.id
-    if (!targetId) return
-    setModalUsers(null)
-    setModalType('followers')
-    try {
-      const res = await getUserFollowers(targetId)
-      setModalUsers(res.data || [])
-    } catch (err) {
-      console.error(err)
-      setModalUsers([])
-    }
-  }
-
-  const openFollowingModal = async () => {
-    const targetId = profile?.user_id || user?.id
-    if (!targetId) return
-    setModalUsers(null)
-    setModalType('following')
-    try {
-      const res = await getUserFollowing(targetId)
-      setModalUsers(res.data || [])
-    } catch (err) {
-      console.error(err)
-      setModalUsers([])
-    }
-  }
-
   if (loading) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
@@ -239,17 +197,13 @@ export default function Profile() {
       <div className="flex flex-col items-center text-center space-y-4 max-w-lg mx-auto">
         {/* Large Avatar */}
         <div className="relative group">
-          {profile?.avatar_url ? (
-            <img
-              src={photoUrl(profile.avatar_url, PHOTO.card)}
-              alt={`${user?.username || 'User'} profile photo`}
-              className="w-28 h-28 rounded-full object-cover shadow-md transition-transform duration-300 hover:scale-105"
-            />
-          ) : (
-            <div className="w-28 h-28 rounded-full bg-gradient-to-br from-[#FF6B35] to-[#ff9a72] flex items-center justify-center text-white text-3xl font-extrabold shadow-md transition-transform duration-300 hover:scale-105">
-              {getInitials(user?.username)}
-            </div>
-          )}
+          <Avatar
+            username={user?.username}
+            src={profile?.avatar_url}
+            alt={`${user?.username || 'User'} profile photo`}
+            width={PHOTO.card}
+            size="w-28 h-28 text-3xl shadow-md"
+          />
           {avatarUploading && (
             <div className="absolute inset-0 rounded-full bg-black/40 flex items-center justify-center">
               <svg className="animate-spin w-7 h-7 text-white" viewBox="0 0 24 24" fill="none">
@@ -300,7 +254,7 @@ export default function Profile() {
         {/* Inline Social Stats */}
         <div className="flex items-center gap-4 text-sm text-gray-500 font-medium">
           <button
-            onClick={openFollowersModal}
+            onClick={() => setListType('followers')}
             className="hover:text-[#FF6B35] transition-colors cursor-pointer"
             title="View your followers"
           >
@@ -308,7 +262,7 @@ export default function Profile() {
           </button>
           <span>•</span>
           <button
-            onClick={openFollowingModal}
+            onClick={() => setListType('following')}
             className="hover:text-[#FF6B35] transition-colors cursor-pointer"
             title="View chefs you follow"
           >
@@ -466,64 +420,15 @@ export default function Profile() {
         )}
       </div>
 
-      {/* ── Followers / Following User List Modal ─────────────────── */}
-      {modalType && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setModalType(null)
-          }}
-        >
-          <div className="bg-white rounded-3xl w-full max-w-[min(95vw,28rem)] max-h-[90vh] shadow-2xl p-4 sm:p-6 animate-slide-up relative flex flex-col">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
-              <h3 className="font-bold text-base text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-                {modalType === 'followers' ? 'Your Followers' : 'Chefs You Follow'}
-              </h3>
-              <button
-                onClick={() => setModalType(null)}
-                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="overflow-y-auto space-y-3 flex-1 pr-1">
-              {modalUsers === null ? (
-                <UserListSkeleton />
-              ) : modalUsers.length === 0 ? (
-                <p className="text-center text-xs text-gray-400 py-8">
-                  {modalType === 'followers' ? 'No followers yet.' : 'Not following any chefs yet.'}
-                </p>
-              ) : (
-                modalUsers.map((u) => (
-                  <div
-                    key={u.id}
-                    onClick={() => {
-                      setModalType(null)
-                      navigate(`/users/${u.id}`)
-                    }}
-                    className="flex items-center justify-between p-2 rounded-2xl hover:bg-[#fff8f6] cursor-pointer transition-colors group"
-                  >
-                    <div className="flex items-center gap-3">
-                      <Avatar username={u.username} src={u.avatar_url} size="w-10 h-10 text-xs" />
-                      <div>
-                        <h4 className="text-xs font-bold text-[#261814] group-hover:text-[#FF6B35] transition-colors">
-                          {u.username}
-                        </h4>
-                        {u.bio && <p className="text-[11px] text-gray-400 line-clamp-1 max-w-[200px]">{u.bio}</p>}
-                      </div>
-                    </div>
-                    <span className="text-[10px] text-gray-400 group-hover:text-[#FF6B35] transition-colors font-semibold">
-                      View Profile →
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
+      {listType && (
+        <UserListModal
+          userId={profile?.user_id || user?.id}
+          type={listType}
+          title={listType === 'followers' ? 'Your Followers' : 'Chefs You Follow'}
+          onPick={(u) => navigate(`/users/${u.id}`)}
+          onClose={closeList}
+        />
       )}
-
     </div>
   )
 }

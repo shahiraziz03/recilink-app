@@ -1,79 +1,22 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import {
   getUserProfile,
   getUserPosts,
   getUserRecipes,
-  getUserFollowers,
-  getUserFollowing,
   followUser,
   unfollowUser,
 } from '../api/recipes'
 import { isNotFound } from '../api/errors'
 import PageMessage from '../components/PageMessage'
-import { photoUrl, PHOTO } from '../utils/photo'
-import UserListSkeleton from '../components/UserListSkeleton'
+import RecipeTile from '../components/RecipeTile'
+import UserListModal from '../components/UserListModal'
 import Avatar from '../components/Avatar'
+import { PHOTO } from '../utils/photo'
+import { postAsRecipe } from '../utils/post'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
-
-// ── Followers / Following Modal ──────────────────────────────────────────────
-function UserListModal({ title, users, onClose, onUserClick }) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 animate-fade-in"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div className="bg-white rounded-3xl w-full max-w-[min(95vw,28rem)] max-h-[90vh] shadow-2xl p-4 sm:p-6 animate-slide-up relative flex flex-col">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
-          <h3 className="font-bold text-base text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-            {title}
-          </h3>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-500 transition-colors"
-          >
-            ✕
-          </button>
-        </div>
-
-        {/* User list */}
-        <div className="overflow-y-auto space-y-3 flex-1 pr-1">
-          {users === null ? (
-            <UserListSkeleton />
-          ) : users.length === 0 ? (
-            <p className="text-center text-xs text-gray-400 py-8">No users found.</p>
-          ) : (
-            users.map((u) => (
-              <div
-                key={u.id}
-                onClick={() => onUserClick(u.id)}
-                className="flex items-center justify-between p-2 rounded-2xl hover:bg-[#fff8f6] cursor-pointer transition-colors group"
-              >
-                <div className="flex items-center gap-3">
-                  <Avatar username={u.username} src={u.avatar_url} size="w-10 h-10 text-xs" />
-                  <div>
-                    <h4 className="text-xs font-bold text-[#261814] group-hover:text-[#FF6B35] transition-colors">
-                      {u.username}
-                    </h4>
-                    {u.bio && <p className="text-[11px] text-gray-400 line-clamp-1 max-w-[200px]">{u.bio}</p>}
-                  </div>
-                </div>
-                <span className="text-[10px] text-gray-400 group-hover:text-[#FF6B35] transition-colors font-semibold">
-                  View →
-                </span>
-              </div>
-            ))
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
 
 export default function PublicProfile() {
   const { id } = useParams()
@@ -90,9 +33,9 @@ export default function PublicProfile() {
   const [followersCount, setFollowersCount] = useState(0)
   const [activeTab, setActiveTab] = useState('posts') // 'posts' or 'recipes'
 
-  // Modal states
-  const [modalType, setModalType] = useState(null) // 'followers' or 'following'
-  const [modalUsers, setModalUsers] = useState(null) // null: still loading
+  const [followBusy, setFollowBusy] = useState(false)
+  const [listType, setListType] = useState(null) // popup: 'followers' or 'following'
+  const closeList = useCallback(() => setListType(null), [])
 
   const isSelf = currentUser?.id && Number(currentUser.id) === Number(id)
 
@@ -139,6 +82,7 @@ export default function PublicProfile() {
       navigate('/login')
       return
     }
+    setFollowBusy(true)
     try {
       if (isFollowing) {
         await unfollowUser(id)
@@ -151,39 +95,8 @@ export default function PublicProfile() {
       }
     } catch (err) {
       console.error('Error toggling follow:', err)
-    }
-  }
-
-  const openFollowersModal = async () => {
-    setModalUsers(null)
-    setModalType('followers')
-    try {
-      const res = await getUserFollowers(id)
-      setModalUsers(res.data)
-    } catch (err) {
-      console.error(err)
-      setModalUsers([])
-    }
-  }
-
-  const openFollowingModal = async () => {
-    setModalUsers(null)
-    setModalType('following')
-    try {
-      const res = await getUserFollowing(id)
-      setModalUsers(res.data)
-    } catch (err) {
-      console.error(err)
-      setModalUsers([])
-    }
-  }
-
-  const handleUserModalClick = (targetUserId) => {
-    setModalType(null)
-    if (currentUser && Number(currentUser.id) === Number(targetUserId)) {
-      navigate('/profile')
-    } else {
-      navigate(`/users/${targetUserId}`)
+    } finally {
+      setFollowBusy(false)
     }
   }
 
@@ -195,7 +108,6 @@ export default function PublicProfile() {
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
           </svg>
-          <span className="text-xs text-gray-400">Loading chef profile...</span>
         </div>
       </div>
     )
@@ -220,260 +132,135 @@ export default function PublicProfile() {
     )
   }
 
+  const pickUser = (u) => {
+    setListType(null)
+    navigate(currentUser && Number(currentUser.id) === Number(u.id) ? '/profile' : `/users/${u.id}`)
+  }
+
+  const tabs = [
+    { key: 'posts', label: 'Posts', count: posts.length },
+    { key: 'recipes', label: 'Recipes', count: recipes.length },
+  ]
+  const showPosts = activeTab === 'posts'
+  const tiles = showPosts ? posts : recipes
+
   return (
-    <div className="min-h-screen bg-white py-6 sm:py-8 max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 space-y-8">
-      {/* Back button */}
+    <div className="min-h-screen bg-white py-6 sm:py-8 max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8">
       <button
+        type="button"
         onClick={() => navigate(-1)}
-        className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-[#FF6B35] transition-colors"
+        className={`inline-flex items-center gap-1.5 text-sm font-medium text-[#8d7168] hover:text-[#FF6B35] transition-colors rounded ${FOCUS_RING}`}
       >
-        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
         </svg>
         Back
       </button>
 
-      {/* ── Profile Header ──────────────────────────────────────────── */}
-      <div className="flex flex-col items-center text-center space-y-4 max-w-md mx-auto">
-        {/* Large Avatar */}
+      {/* ── Header (same look as your own profile) ────────────────── */}
+      <div className="flex flex-col items-center text-center space-y-4 max-w-lg mx-auto">
         <Avatar
           username={profile.username}
           src={profile.avatar_url}
+          alt={`${profile.username} profile photo`}
           width={PHOTO.card}
-          size="w-24 h-24 md:w-28 md:h-28 text-3xl shadow-md"
+          size="w-28 h-28 text-3xl shadow-md"
         />
 
-        {/* Username & Chef Tag */}
-        <div>
-          <h1
-            className="text-2xl font-extrabold text-[#261814] tracking-tight"
-            style={{ fontFamily: 'Plus Jakarta Sans' }}
+        <h1 className="text-2xl font-extrabold text-[#261814] tracking-tight" style={{ fontFamily: 'Plus Jakarta Sans' }}>
+          {profile.username}
+        </h1>
+
+        <div className="flex items-center gap-4 text-sm text-gray-500 font-medium">
+          <button
+            type="button"
+            onClick={() => setListType('followers')}
+            className={`hover:text-[#FF6B35] transition-colors cursor-pointer rounded ${FOCUS_RING}`}
+            title="View followers"
           >
-            {profile.username}
-          </h1>
-          <span className="text-[11px] font-semibold text-[#FF6B35] bg-[#fff1ed] px-3 py-0.5 rounded-full mt-1 inline-block">
-            🍴 ReciLink Foodie
-          </span>
+            <span className="font-bold text-[#261814]">{followersCount}</span> {followersCount === 1 ? 'follower' : 'followers'}
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => setListType('following')}
+            className={`hover:text-[#FF6B35] transition-colors cursor-pointer rounded ${FOCUS_RING}`}
+            title="View following"
+          >
+            <span className="font-bold text-[#261814]">{profile.following_count || 0}</span> following
+          </button>
         </div>
 
-        {/* Bio */}
-        {profile.bio ? (
-          <p className="text-xs text-gray-600 leading-relaxed max-w-xs">{profile.bio}</p>
-        ) : (
-          <p className="text-xs text-gray-400 italic">No bio written yet.</p>
+        {profile.bio && (
+          <p className="text-sm text-gray-600 leading-relaxed max-w-sm">{profile.bio}</p>
         )}
 
-        {/* Clickable Social Stats */}
-        <div className="flex items-center gap-6 py-2 border-y border-gray-100 w-full justify-center text-center">
-          <div>
-            <div className="text-base font-extrabold text-[#261814]">{posts.length}</div>
-            <div className="text-[10px] uppercase font-bold text-gray-400">Posts</div>
-          </div>
-
-          <div
-            onClick={openFollowersModal}
-            className="cursor-pointer hover:opacity-75 transition-opacity"
-            title="Click to view followers"
-          >
-            <div className="text-base font-extrabold text-[#261814]">{followersCount}</div>
-            <div className="text-[10px] uppercase font-bold text-[#FF6B35]">Followers</div>
-          </div>
-
-          <div
-            onClick={openFollowingModal}
-            className="cursor-pointer hover:opacity-75 transition-opacity"
-            title="Click to view following"
-          >
-            <div className="text-base font-extrabold text-[#261814]">{profile.following_count || 0}</div>
-            <div className="text-[10px] uppercase font-bold text-[#FF6B35]">Following</div>
-          </div>
-        </div>
-
-        {/* Follow / Unfollow Button */}
-        <div className="pt-1">
+        <div className="pt-2">
           <button
+            type="button"
             onClick={handleFollowToggle}
-            className={`px-8 py-2.5 rounded-full text-xs font-bold shadow-sm transition-all active:scale-95 flex items-center gap-1.5 ${
-              isFollowing
-                ? 'bg-gray-100 text-[#594139] hover:bg-red-50 hover:text-red-500 hover:border-red-200 border border-gray-200'
-                : 'bg-[#FF6B35] text-white hover:bg-[#ff5516]'
+            disabled={followBusy}
+            aria-pressed={isFollowing}
+            className={`h-10 px-6 rounded-full text-sm font-semibold transition-colors disabled:opacity-60 ${FOCUS_RING} ${
+              isFollowing ? 'bg-[#261814] text-white hover:bg-black' : 'bg-[#FF6B35] text-white hover:bg-[#e55928]'
             }`}
           >
-            {isFollowing ? (
-              <>
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                Following
-              </>
-            ) : (
-              <>
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-                Follow Chef
-              </>
-            )}
+            {isFollowing ? 'Following' : 'Follow'}
           </button>
         </div>
       </div>
 
-      {/* ── Tabs (Posts vs Recipes) ─────────────────────────────────── */}
-      <div className="space-y-6">
-        <div className="flex border-b border-gray-100 text-xs font-bold gap-8 justify-center">
-          <button
-            onClick={() => setActiveTab('posts')}
-            className={`pb-3 text-center transition-all flex items-center gap-1.5 ${
-              activeTab === 'posts'
-                ? 'border-b-2 border-[#FF6B35] text-[#FF6B35]'
-                : 'text-gray-400 hover:text-gray-600'
-            }`}
-          >
-            <span>📸 Community Posts</span>
-            <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{posts.length}</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('recipes')}
-            className={`pb-3 text-center transition-all flex items-center gap-1.5 ${
-              activeTab === 'recipes'
-                ? 'border-b-2 border-[#FF6B35] text-[#FF6B35]'
-                : 'text-gray-400 hover:text-gray-600'
-            }`}
-          >
-            <span>📖 Recipes</span>
-            <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">{recipes.length}</span>
-          </button>
+      {/* ── Posts and Recipes ─────────────────────────────────────── */}
+      <div className="space-y-6 mt-8 sm:mt-10">
+        <div className="flex border-b border-gray-100 text-sm font-semibold gap-6 justify-center">
+          {tabs.map(({ key, label, count }) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setActiveTab(key)}
+              aria-pressed={activeTab === key}
+              className={`pb-3 text-center transition-all rounded-sm ${FOCUS_RING} ${
+                activeTab === key
+                  ? 'border-b-2 border-[#261814] text-[#261814] font-bold'
+                  : 'text-gray-400 hover:text-gray-600'
+              }`}
+            >
+              {label} ({count})
+            </button>
+          ))}
         </div>
 
-        {/* Tab 1: Posts Grid */}
-        {activeTab === 'posts' && (
-          <div>
-            {posts.length === 0 ? (
-              <div className="text-center py-16 text-gray-400 space-y-2">
-                <div className="text-4xl">📸</div>
-                <p className="text-xs">No food posts shared yet.</p>
+        {/* Posts open the post popup, recipes open the recipe page */}
+        {tiles.length === 0 ? (
+          <p className="text-center text-sm text-gray-400 py-16">
+            {showPosts ? 'No posts yet.' : 'No recipes yet.'}
+          </p>
+        ) : (
+          <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
+            {tiles.map((item) => (
+              <div key={`${activeTab}-${item.id}`} className="break-inside-avoid mb-5">
+                {showPosts ? (
+                  <RecipeTile
+                    recipe={postAsRecipe(item)}
+                    likesCount={item.likes_count || 0}
+                    onClick={() => navigate(`/community?post=${item.id}`)}
+                  />
+                ) : (
+                  <RecipeTile recipe={item} onClick={() => navigate(`/recipes/${item.id}`)} />
+                )}
               </div>
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
-                {posts.map((post) => {
-                  const photo = post.cover_photo_url || post.recipe_image_url
-                  return (
-                    <div
-                      key={post.id}
-                      onClick={() => navigate(`/community?post=${post.id}`)}
-                      className="cursor-pointer rounded-2xl overflow-hidden border border-gray-100 bg-white hover:shadow-lg transition-all duration-300 hover:-translate-y-1 flex flex-col group relative"
-                    >
-                      {/* Photo */}
-                      <div className="h-44 w-full overflow-hidden bg-gray-50 relative">
-                        {photo ? (
-                          <img
-                            loading="lazy"
-                            src={photoUrl(photo, PHOTO.card)}
-                            alt={post.recipe_title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center text-4xl bg-gradient-to-br from-[#ffe9e3] to-[#fde3db]">
-                            🍽️
-                          </div>
-                        )}
-
-                        {/* Cuisine badge */}
-                        {post.recipe_cuisine && (
-                          <span className="absolute top-2 right-2 text-[8px] font-bold px-2 py-0.5 rounded-full bg-white/90 text-[#594139] shadow-sm">
-                            {post.recipe_cuisine}
-                          </span>
-                        )}
-
-                        {/* Engagement overlay at bottom of photo */}
-                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-2.5 flex items-center justify-between text-white text-[11px] font-bold">
-                          <span className="flex items-center gap-1">
-                            ❤️ {post.likes_count || 0}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            💬 {post.comments_count || 0}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Title */}
-                      <div className="p-3">
-                        <h4 className="text-xs font-bold text-[#261814] line-clamp-1 leading-snug group-hover:text-[#FF6B35] transition-colors">
-                          {post.recipe_title || 'Untitled Recipe'}
-                        </h4>
-                        {post.recipe_difficulty && (
-                          <span className="text-[10px] text-gray-400 capitalize mt-0.5 block">
-                            {post.recipe_difficulty} Difficulty
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 2: Recipes List */}
-        {activeTab === 'recipes' && (
-          <div>
-            {recipes.length === 0 ? (
-              <div className="text-center py-16 text-gray-400 space-y-2">
-                <div className="text-4xl">📖</div>
-                <p className="text-xs">No recipes contributed yet.</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
-                {recipes.map((recipe) => (
-                  <div
-                    key={recipe.id}
-                    onClick={() => navigate(`/recipes/${recipe.id}`)}
-                    className="cursor-pointer rounded-2xl overflow-hidden border border-gray-100 bg-white hover:shadow-md transition-shadow group flex flex-col"
-                  >
-                    <div className="h-36 w-full overflow-hidden bg-gray-50 relative">
-                      {recipe.image_url ? (
-                        <img
-                          loading="lazy"
-                          src={photoUrl(recipe.image_url, PHOTO.card)}
-                          alt={recipe.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-3xl bg-gradient-to-br from-[#ffe9e3] to-[#fde3db]">
-                          🍽️
-                        </div>
-                      )}
-                      {recipe.cuisine && (
-                        <span className="absolute top-2 right-2 text-[8px] font-bold px-1.5 py-0.5 rounded bg-white/95 text-[#594139]">
-                          {recipe.cuisine}
-                        </span>
-                      )}
-                    </div>
-                    <div className="p-3 flex-1 flex flex-col justify-between">
-                      <h4 className="text-xs font-bold text-[#261814] line-clamp-2 group-hover:text-[#FF6B35] transition-colors mb-1">
-                        {recipe.title}
-                      </h4>
-                      <div className="flex justify-between items-center text-[10px] text-gray-400">
-                        <span className="capitalize">{recipe.difficulty || 'Medium'}</span>
-                        <span>{recipe.saves_count || 0} saves</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            ))}
           </div>
         )}
       </div>
 
-      {/* Followers / Following Modal */}
-      {modalType && (
+      {listType && (
         <UserListModal
-          title={modalType === 'followers' ? 'Followers' : 'Following'}
-          users={modalUsers}
-          onClose={() => setModalType(null)}
-          onUserClick={handleUserModalClick}
+          userId={id}
+          type={listType}
+          title={listType === 'followers' ? 'Followers' : 'Following'}
+          onPick={pickUser}
+          onClose={closeList}
         />
       )}
     </div>

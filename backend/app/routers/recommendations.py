@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from app.db.neo4j import normalize_title, get_personalized_recipe_scores
-from app.core.ingredient_names import ingredient_name, ingredient_names, names_also_called
+from app.core.ingredient_names import BASICS, ingredient_name, ingredient_names, names_also_called
 from app.db.graph import GraphUnavailable, read_graph, run_graph
 from app.db.session import get_db
 from app.models.recipe import Recipe
@@ -173,7 +173,8 @@ async def recommend_recipes(
 @router.post("/grocery")
 async def suggest_groceries(data: IngredientsInput):
     """
-    Suggest groceries based on ingredient co-occurrence in the graph.
+    Suggest groceries based on ingredient co-occurrence in the graph. Basics
+    (salt, oil, water...) go with almost everything, so they are left out.
     """
     normalized_inputs = ingredient_names(data.ingredients)
 
@@ -181,6 +182,7 @@ async def suggest_groceries(data: IngredientsInput):
         MATCH (i1:Ingredient)-[c:CO_OCCURS]->(i2:Ingredient)
         WHERE i1.name IN $ingredients
         AND NOT i2.name IN $ingredients
+        AND NOT i2.name IN $basics
         WITH i2.name AS suggested_ingredient,
              sum(c.frequency) AS total_frequency
         ORDER BY total_frequency DESC
@@ -188,7 +190,7 @@ async def suggest_groceries(data: IngredientsInput):
         LIMIT 5
     """
 
-    results = await read_graph(grocery_query, ingredients=normalized_inputs)
+    results = await read_graph(grocery_query, ingredients=normalized_inputs, basics=sorted(BASICS))
 
     return {"suggestions": results}
 
