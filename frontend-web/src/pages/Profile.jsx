@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import {
   getMyProfile,
   updateMyProfile,
   getUserPosts,
-  getSavedRecipes
+  getSavedRecipes,
+  getLikedPosts
 } from '../api/recipes'
 import { uploadMedia } from '../api/posts'
 import RecipeTile from '../components/RecipeTile'
@@ -44,7 +45,9 @@ export default function Profile() {
   const [profile, setProfile] = useState(null)
   const [myPosts, setMyPosts] = useState([])
   const [savedRecipes, setSavedRecipes] = useState([])
-  const [activeSubTab, setActiveSubTab] = useState('created')
+  const [likedPosts, setLikedPosts] = useState([])
+  // The open tab is in the address (?tab=liked), so Back returns to it
+  const [searchParams, setSearchParams] = useSearchParams()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0) // goes up on "Try again"
@@ -91,7 +94,7 @@ export default function Profile() {
           })
         }
 
-        const [savedRes, postsRes] = await Promise.all([
+        const [savedRes, postsRes, likedRes] = await Promise.all([
           getSavedRecipes().catch(err => {
             console.error('Failed to load saved recipes:', err)
             return { data: [] }
@@ -99,15 +102,16 @@ export default function Profile() {
           currentUserId ? getUserPosts(currentUserId).catch(err => {
             console.error('Failed to load your posts:', err)
             return { data: [] }
-          }) : Promise.resolve({ data: [] })
+          }) : Promise.resolve({ data: [] }),
+          getLikedPosts().catch(err => {
+            console.error('Failed to load liked posts:', err)
+            return { data: [] }
+          })
         ])
 
-        const saved = savedRes.data || []
-        const posts = postsRes.data || []
-        setSavedRecipes(saved)
-        setMyPosts(posts)
-        // Smart default tab, decided once on load
-        setActiveSubTab(posts.length > 0 ? 'created' : saved.length > 0 ? 'saved' : 'created')
+        setSavedRecipes(savedRes.data || [])
+        setMyPosts(postsRes.data || [])
+        setLikedPosts(likedRes.data || [])
       } catch (err) {
         setError(true)
         console.error(err)
@@ -118,6 +122,27 @@ export default function Profile() {
 
     loadData()
   }, [token, navigate, attempt])
+
+  const tabs = {
+    created: {
+      label: 'Created', items: myPosts,
+      empty: "You haven't shared any recipes yet.", button: 'Share A Recipe', goTo: '/post',
+    },
+    saved: {
+      label: 'Saved', items: savedRecipes,
+      empty: "You haven't saved any recipes yet.", button: 'Browse Recipes', goTo: '/',
+    },
+    liked: {
+      label: 'Liked', items: likedPosts,
+      empty: "You haven't liked any posts yet.", button: 'Explore Posts', goTo: '/community',
+    },
+  }
+  // Nothing chosen yet: the first tab that has something
+  const names = Object.keys(tabs)
+  const activeTab = names.find((name) => name === searchParams.get('tab'))
+    || names.find((name) => tabs[name].items.length > 0)
+    || 'created'
+  const tab = tabs[activeTab]
 
   const profileLink = `${window.location.origin}/users/${profile?.user_id || user?.id || ''}`
 
@@ -345,78 +370,55 @@ export default function Profile() {
         )}
       </div>
 
-      {/* ── Created vs Saved tabs ─────────────────────────────────── */}
+      {/* ── Created, Saved and Liked tabs ─────────────────────────── */}
       <div className="space-y-6">
         <div className="flex border-b border-gray-100 text-sm font-semibold gap-6 justify-center">
-          <button
-            onClick={() => setActiveSubTab('created')}
-            className={`pb-3 text-center transition-all rounded-sm ${FOCUS_RING} ${
-              activeSubTab === 'created'
-                ? 'border-b-2 border-[#261814] text-[#261814] font-bold'
-                : 'text-gray-400 hover:text-gray-600'
-            }`}
-          >
-            Created ({myPosts.length})
-          </button>
-          <button
-            onClick={() => setActiveSubTab('saved')}
-            className={`pb-3 text-center transition-all rounded-sm ${FOCUS_RING} ${
-              activeSubTab === 'saved'
-                ? 'border-b-2 border-[#261814] text-[#261814] font-bold'
-                : 'text-gray-400 hover:text-gray-600'
-            }`}
-          >
-            Saved ({savedRecipes.length})
-          </button>
+          {Object.entries(tabs).map(([name, { label, items }]) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={name === activeTab}
+              onClick={() => setSearchParams({ tab: name }, { replace: true })}
+              className={`pb-3 text-center transition-all rounded-sm ${FOCUS_RING} ${
+                name === activeTab
+                  ? 'border-b-2 border-[#261814] text-[#261814] font-bold'
+                  : 'text-gray-400 hover:text-gray-600'
+              }`}
+            >
+              {label} ({items.length})
+            </button>
+          ))}
         </div>
 
         {/* Masonry (same columns as the Community feed).
-            Created = your posts, open the post popup.
+            Created and Liked = posts, open the post popup.
             Saved = recipes, open the recipe page. */}
-        {activeSubTab === 'created' ? (
-          myPosts.length === 0 ? (
-            <div className="text-center py-16 text-gray-400 space-y-3">
-              <p className="text-sm">You haven't shared any recipes yet.</p>
-              <button
-                onClick={() => navigate('/post')}
-                className="bg-gray-100 hover:bg-[#ffe9e3] text-[#FF6B35] text-xs font-bold px-4 py-2 rounded-full active:scale-95 transition-all"
-              >
-                Share A Recipe
-              </button>
-            </div>
-          ) : (
-            <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
-              {myPosts.map(post => (
-                <div key={post.id} className="break-inside-avoid mb-5">
-                  <RecipeTile
-                    recipe={postAsRecipe(post)}
-                    likesCount={post.likes_count || 0}
-                    onClick={() => navigate(`/community?post=${post.id}`)}
-                  />
-                </div>
-              ))}
-            </div>
-          )
+        {tab.items.length === 0 ? (
+          <div className="text-center py-16 text-gray-400 space-y-3">
+            <p className="text-sm">{tab.empty}</p>
+            <button
+              onClick={() => navigate(tab.goTo)}
+              className="bg-gray-100 hover:bg-[#ffe9e3] text-[#FF6B35] text-xs font-bold px-4 py-2 rounded-full active:scale-95 transition-all"
+            >
+              {tab.button}
+            </button>
+          </div>
         ) : (
-          savedRecipes.length === 0 ? (
-            <div className="text-center py-16 text-gray-400 space-y-3">
-              <p className="text-sm">You haven't saved any recipes yet.</p>
-              <button
-                onClick={() => navigate('/')}
-                className="bg-gray-100 hover:bg-[#ffe9e3] text-[#FF6B35] text-xs font-bold px-4 py-2 rounded-full active:scale-95 transition-all"
-              >
-                Browse Recipes
-              </button>
-            </div>
-          ) : (
-            <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
-              {savedRecipes.map(recipe => (
-                <div key={recipe.id} className="break-inside-avoid mb-5">
-                  <RecipeTile recipe={recipe} onClick={() => navigate(`/recipes/${recipe.id}`)} />
-                </div>
-              ))}
-            </div>
-          )
+          <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
+            {tab.items.map(item => (
+              <div key={item.id} className="break-inside-avoid mb-5">
+                {activeTab === 'saved' ? (
+                  <RecipeTile recipe={item} onClick={() => navigate(`/recipes/${item.id}`)} />
+                ) : (
+                  <RecipeTile
+                    recipe={postAsRecipe(item)}
+                    likesCount={item.likes_count || 0}
+                    onClick={() => navigate(`/community?post=${item.id}`)}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </div>
 

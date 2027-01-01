@@ -151,6 +151,9 @@ export const getUserPosts = (userId) =>
 export const toggleLikePost = (postId) =>
   API.post(`/social/posts/${postId}/like`)
 
+export const getLikedPosts = () =>
+  API.get('/social/posts/liked')
+
 export const getTrendingPosts = () =>
   API.get('/posts/trending')
 

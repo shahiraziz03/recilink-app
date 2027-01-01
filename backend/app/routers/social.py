@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, delete
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 from typing import List, Optional
 from pydantic import BaseModel
 from datetime import datetime
@@ -461,14 +462,25 @@ class PostSummary(BaseModel):
 @router.get("/users/{user_id}/posts", response_model=List[PostSummary])
 async def get_user_posts(user_id: int, db: AsyncSession = Depends(get_db)):
     """Get all community posts by a specific user — used for their public profile grid."""
-    from sqlalchemy.orm import selectinload
-    result = await db.execute(
-        select(Post)
-        .where(Post.posted_by_id == user_id)
-        .options(selectinload(Post.recipe))
-        .order_by(Post.created_at.desc())
-    )
-    posts = result.scalars().all()
+    return await _post_summaries(db, select(Post)
+                                 .where(Post.posted_by_id == user_id)
+                                 .order_by(Post.created_at.desc()))
+
+
+@router.get("/posts/liked", response_model=List[PostSummary])
+async def get_liked_posts(
+    current_user: User = Depends(get_current_user_dep),
+    db: AsyncSession = Depends(get_db),
+):
+    """Posts the current user liked, the newest like first. Only for yourself."""
+    return await _post_summaries(db, select(Post)
+                                 .join(PostLike, PostLike.post_id == Post.id)
+                                 .where(PostLike.user_id == current_user.id)
+                                 .order_by(PostLike.created_at.desc(), PostLike.id.desc()))
+
+
+async def _post_summaries(db: AsyncSession, query) -> List[PostSummary]:
+    posts = (await db.execute(query.options(selectinload(Post.recipe)))).scalars().all()
     if not posts:
         return []
 
