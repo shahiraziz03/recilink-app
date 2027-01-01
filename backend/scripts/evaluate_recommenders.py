@@ -16,7 +16,9 @@ Methods
   AA + popular        Adamic-Adar first, then popular recipes
   AA + follows        same, plus the follow boost
   AA + cuisine        same, plus the cuisine boost
-  For You (live mix)  same, plus both boosts, as in posts.build_for_you_ranking
+  AA + food           same, plus the food match (core/food_match.py)
+  AA + both boosts    follows and cuisine, the live mix before the food match
+  For You (live mix)  everything, as in posts.build_for_you_ranking
 
 For the three link prediction methods, a recipe's score is the sum of the
 similarity of every other user who has it.
@@ -24,6 +26,10 @@ similarity of every other user who has it.
 The For You rows use the live weights. They leave out the diet filter and the
 "not my own post" rule, so every method picks from the same recipes. Popular
 means saves plus likes here (the live top-up counts post likes only).
+
+The second part is about people instead of accuracy. A new user saves 3 recipes
+of one type (drinks, noodles, ...). How many of the first 12 cards are of that
+type, and how many cards do two users with a different type have in common?
 
 Usage (from the backend folder):
   python -m scripts.evaluate_recommenders
@@ -36,6 +42,7 @@ import random
 import asyncio
 import argparse
 import statistics
+from itertools import combinations
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -46,12 +53,15 @@ from sqlalchemy import select
 
 from app.db.session import SessionLocal, engine
 from app.core.config import settings
+from app.core.food_match import FOOD_TYPES, food_match, food_profile
 from app.db.neo4j import normalize_title
 from app.models.user import User
 from app.models.post import Post
 from app.models.recipe import Recipe
 from app.models.social import SavedRecipe, PostLike, Follow
-from app.routers.posts import FOR_YOU_FOLLOW_WEIGHT, FOR_YOU_CUISINE_BONUS
+from app.routers.posts import (
+    FOOD_MATCH_MIN, FOR_YOU_CUISINE_BONUS, FOR_YOU_FOLLOW_WEIGHT, FOR_YOU_FOOD_WEIGHT,
+)
 
 
 # ── Metrics ─────────────────────────────────────────────────────────────────
@@ -118,9 +128,10 @@ def random_scores(user, train, degree, items, ingredients):
     return dict.fromkeys(items, 0.0)  # all tied, so the shuffle decides
 
 
-def for_you(follows, cuisines, use_follows=True, use_cuisine=True):
+def for_you(follows, cuisines, foods, use_follows=True, use_cuisine=True, use_food=True):
     """
-    The live For You mix. follows: {user: set(users)}, cuisines: {item: str}.
+    The live For You mix. follows: {user: set(users)}, cuisines: {item: str},
+    foods: {item: food_profile}.
     Same steps as build_for_you_ranking in app/routers/posts.py.
     """
     aa_scores = user_based(adamic_adar)
@@ -154,8 +165,10 @@ def for_you(follows, cuisines, use_follows=True, use_cuisine=True):
         keys = {}
         for item in candidates:
             base = aa[item] / max_aa + FOR_YOU_FOLLOW_WEIGHT * followed[item] / max_f
-            if base > 0:
-                keys[item] = (1, round(base + bonus.get(cuisines.get(item), 0.0), 4), cn[item])
+            match = max((food_match(foods[item], foods[j]) for j in mine), default=0.0) if use_food else 0.0
+            if base > 0 or match >= FOOD_MATCH_MIN:
+                base += FOR_YOU_FOOD_WEIGHT * match + bonus.get(cuisines.get(item), 0.0)
+                keys[item] = (1, round(base, 4), cn[item])
             else:
                 keys[item] = (0, degree.get(item, 0), 0)
         place = {key: n for n, key in enumerate(sorted(set(keys.values())))}
@@ -175,12 +188,14 @@ METHODS = [
 ]
 
 
-def for_you_methods(follows, cuisines):
+def for_you_methods(follows, cuisines, foods):
     return [
-        ("AA + popular", for_you(follows, cuisines, False, False)),
-        ("AA + follows", for_you(follows, cuisines, True, False)),
-        ("AA + cuisine", for_you(follows, cuisines, False, True)),
-        (LIVE, for_you(follows, cuisines)),
+        ("AA + popular", for_you(follows, cuisines, foods, False, False, False)),
+        ("AA + follows", for_you(follows, cuisines, foods, True, False, False)),
+        ("AA + cuisine", for_you(follows, cuisines, foods, False, True, False)),
+        ("AA + food", for_you(follows, cuisines, foods, False, False, True)),
+        ("AA + both boosts", for_you(follows, cuisines, foods, True, True, False)),
+        (LIVE, for_you(follows, cuisines, foods)),
     ]
 
 
@@ -229,10 +244,43 @@ def evaluate(methods, history, ingredients, ks, splits, seed, min_items):
     return eligible, results
 
 
+def different_people(methods, history, ingredients, foods, seed, rounds=10, saves=3, cards=12):
+    """
+    {method: (cards of the user's own type, cards two users have in common)}.
+    Each round makes one new user per type of dish, who saves a few of them.
+    """
+    items = sorted(ingredients)
+    by_type = {t: [i for i in items if t in foods[i][1]] for t in sorted(FOOD_TYPES)}
+    by_type = {t: found for t, found in by_type.items() if len(found) >= saves + 5}
+    rng = random.Random(seed)
+    own, common = {name: [] for name, _ in methods}, {name: [] for name, _ in methods}
+    for _ in range(rounds):
+        shown = {name: {} for name, _ in methods}
+        for kind, found in by_type.items():
+            new = -1
+            train = {**history, new: set(rng.sample(found, saves))}
+            degree = {}
+            for mine in train.values():
+                for item in mine:
+                    degree[item] = degree.get(item, 0) + 1
+            tie = {item: rng.random() for item in items}
+            for name, method in methods:
+                scores = method(new, train, degree, items, ingredients)
+                first = sorted((i for i in items if i not in train[new]),
+                               key=lambda i: (-scores[i], tie[i]))[:cards]
+                shown[name][kind] = set(first)
+                own[name].append(sum(kind in foods[i][1] for i in first))
+        for name in shown:
+            common[name] += [len(a & b) for a, b in combinations(shown[name].values(), 2)]
+    return list(by_type), {name: (statistics.fmean(own[name]), statistics.fmean(common[name]))
+                           for name, _ in methods}
+
+
 async def load_data():
     async with SessionLocal() as db:
         recipes = (await db.execute(select(
-            Recipe.id, Recipe.title, Recipe.ingredients, Recipe.cuisine).order_by(Recipe.id))).all()
+            Recipe.id, Recipe.title, Recipe.ingredients, Recipe.cuisine, Recipe.tags
+        ).order_by(Recipe.id))).all()
         saved = (await db.execute(select(SavedRecipe.user_id, SavedRecipe.recipe_id))).all()
         liked = (await db.execute(
             select(PostLike.user_id, Post.recipe_id).join(Post, PostLike.post_id == Post.id)
@@ -242,9 +290,10 @@ async def load_data():
     await engine.dispose()
 
     # Recipes with the same title count as one dish, as in the graph
-    key = {rid: normalize_title(title) for rid, title, _, _ in recipes}
-    ingredients, cuisines = {}, {}
-    for rid, _, ings, cuisine in recipes:
+    key = {rid: normalize_title(title) for rid, title, *_ in recipes}
+    ingredients, cuisines, foods = {}, {}, {}
+    for rid, title, ings, cuisine, tags in recipes:
+        foods.setdefault(key[rid], food_profile(title, ings, tags))
         if cuisine and cuisine.strip():
             cuisines.setdefault(key[rid], cuisine.strip().lower())
         ingredients.setdefault(key[rid], set()).update(
@@ -257,7 +306,7 @@ async def load_data():
     for me, other in follow_rows:
         if me != other:
             follows.setdefault(me, set()).add(other)
-    return history, ingredients, cuisines, follows, names, len(saved), len(liked)
+    return history, ingredients, cuisines, foods, follows, names, len(saved), len(liked)
 
 
 async def main():
@@ -270,8 +319,8 @@ async def main():
     engine.echo = False
 
     print(f"Database: {settings.POSTGRES_DB} on {settings.POSTGRES_SERVER}:{settings.POSTGRES_PORT}")
-    history, ingredients, cuisines, follows, names, n_saved, n_liked = await load_data()
-    methods = METHODS + for_you_methods(follows, cuisines)
+    history, ingredients, cuisines, foods, follows, names, n_saved, n_liked = await load_data()
+    methods = METHODS + for_you_methods(follows, cuisines, foods)
     eligible, results = evaluate(
         methods, history, ingredients, args.k, args.splits, args.seed, args.min_items)
     if not eligible:
@@ -297,13 +346,20 @@ async def main():
         # Same hidden recipes in each round, so compare round by round
         print(f"\n  {LIVE} against, by NDCG:")
         live = [r[2] for r in results[LIVE][k]]
-        for name in ("Popular", "Adamic-Adar", "AA + popular", "AA + follows", "AA + cuisine"):
+        for name in ("Popular", "Adamic-Adar", "AA + popular", "AA + food", "AA + both boosts"):
             diff = [a - b[2] for a, b in zip(live, results[name][k])]
             better, worse = sum(d > 1e-9 for d in diff), sum(d < -1e-9 for d in diff)
             print(f"  {name:<20}{statistics.fmean(diff):>+10.3f}   better in {better}, "
                   f"worse in {worse}, same in {len(diff) - better - worse} of {len(diff)} rounds")
 
-    print("\nHigher is better. NDCG sd shows how much NDCG changes between rounds.")
+    kinds, people = different_people(methods, history, ingredients, foods, args.seed)
+    print(f"\nNew users who save 3 recipes of one type ({', '.join(kinds)}), first 12 cards")
+    print(f"  {'Method':<20}{'Own type':>10}{'In common':>11}")
+    for name, _ in methods:
+        print(f"  {name:<20}{people[name][0]:>10.1f}{people[name][1]:>11.1f}")
+    print("Own type: higher is better. In common with another type of user: lower is more personal.")
+
+    print("\nPrecision, recall and NDCG: higher is better. NDCG sd shows how much NDCG changes between rounds.")
     print("Preliminary: measured offline on the data above, not with real users.")
     print("Read only: nothing was written.")
 

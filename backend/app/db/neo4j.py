@@ -178,7 +178,7 @@ LINK_PREDICTION_QUERY = """
     MATCH (other)-[:SAVED|LIKED]->(rec:Recipe)
     WHERE NOT (me)-[:SAVED|LIKED]->(rec)
     WITH DISTINCT rec, other, cn, aa
-    RETURN rec.name AS recipe_name, sum(cn) AS cn, sum(aa) AS aa
+    RETURN rec.name AS recipe_name, sum(cn) AS cn, sum(aa) AS aa, count(other) AS cooks
 """
 
 
@@ -195,7 +195,8 @@ def get_link_prediction_scores(user_id: int, session) -> dict:
     it. Recipes I already saved or liked are left out. Same method as
     scripts/evaluate_recommenders.py.
 
-    Returns { recipe_name: {"cn": float, "aa": float} }, or {} on any error.
+    Returns { recipe_name: {"cn": float, "aa": float, "cooks": int} }, or {} on
+    any error. cooks = how many of those similar users have the recipe.
     """
     try:
         return _link_prediction_scores(user_id, session)
@@ -205,7 +206,7 @@ def get_link_prediction_scores(user_id: int, session) -> dict:
 
 def _link_prediction_scores(user_id: int, session) -> dict:
     rows = session.run(LINK_PREDICTION_QUERY, uid=user_id).data()
-    return {r["recipe_name"]: {"cn": float(r["cn"]), "aa": float(r["aa"])}
+    return {r["recipe_name"]: {"cn": float(r["cn"]), "aa": float(r["aa"]), "cooks": int(r["cooks"])}
             for r in rows if r.get("recipe_name")}
 
 

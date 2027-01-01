@@ -15,12 +15,11 @@ from app.models.post import Post
 from app.models.recipe import Recipe
 from app.models.social import SavedRecipe
 from app.models.user import Profile, User
-from app.routers.posts import build_for_you_ranking
+from app.routers.posts import POPULAR, build_for_you_ranking
 
 router = APIRouter(prefix="/profile/stats", tags=["Dashboard"])
 
 TRY_NEXT_MAX = 40
-POPULAR = "Popular right now"
 
 
 def _counts(counter: Counter, names: dict = None) -> list:

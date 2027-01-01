@@ -172,7 +172,7 @@ function PostCard({ post, onClick, onLikeToggle, onAuthorClick, paused = false }
         </p>
 
         {post?.reason && (
-          <p className="text-[11px] text-[#FF6B35] font-medium mt-0.5">
+          <p title={post.reason} className="text-[11px] leading-snug text-[#FF6B35] font-medium mt-0.5 line-clamp-2">
             {post.reason}
           </p>
         )}

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
+from bisect import bisect_left, bisect_right
 from typing import Annotated, List, Optional
 from pydantic import BaseModel, field_validator
 
@@ -18,6 +19,7 @@ from app.db.neo4j import (
     get_personalized_recipe_scores, get_link_prediction_scores,
     get_follow_and_cuisine_signals, for_you_signals,
 )
+from app.core.food_match import food_match, food_profile
 from app.core.ingredient_names import ingredient_names
 from app.db.graph import GraphUnavailable, run_graph
 from app.db.graph_sync import add_job, wake_worker
@@ -233,21 +235,57 @@ async def _popular_posts(db: AsyncSession, user: User, skip_recipe_ids: set, lim
 
     enriched = await _enrich_posts(picked, db, current_user_id=user.id)
     for p in enriched:
-        p.reason = "Popular right now"
+        p.reason = POPULAR
     return enriched
 
 
-# ── For You ranking (link prediction) ───────────────────────────────────────
+# ── For You ranking (link prediction + food) ────────────────────────────────
 #
 # Score for a recipe:
-#   Adamic-Adar / user's max Adamic-Adar          (0 to 1, main signal)
+#   Adamic-Adar / user's max Adamic-Adar          (0 to 1, who else has it)
+#   + food match                                  (0 to 1, what is in it)
+#     the best match with a recipe the user saved or liked, core/food_match.py
 #   + 0.3 x followed users who have it / max      (0 to 0.3)
 #   + cuisine bonus 0.2 / 0.1 / 0.05 for the user's top 3 cuisines
 # Ties: Common Neighbours, then title. One post per recipe, newest post.
-# Then every other post the user can see, most liked first ("Popular right now").
+# Then every other post the user can see, most liked first (POPULAR).
 
 FOR_YOU_FOLLOW_WEIGHT = 0.3
 FOR_YOU_CUISINE_BONUS = [0.2, 0.1, 0.05]
+FOR_YOU_FOOD_WEIGHT = 1.0  # 0 = without the food part
+FOOD_MATCH_MIN = 0.25      # a lower match is not a reason to recommend something
+
+POPULAR = "Popular on ReciLink"
+
+
+def card_reasons(signals: list) -> list:
+    """
+    One reason per card. signals: [(cooks, aa, follows, match, similar_to)].
+
+    Every reason that is given is true. Most cards have more than one, so the
+    card shows the one that is most special about it: the signal that is higher
+    here than on most of the user's other cards. A signal that nearly every card
+    has says nothing (follow two busy people and they have saved almost all).
+    """
+    def place(column):
+        values = sorted(row[column] for row in signals)
+        # 1 = higher than all other cards, 0.5 = the same as every card
+        return lambda value: (bisect_left(values, value) + bisect_right(values, value)) / (2 * len(values))
+
+    by_aa, by_follows, by_match = place(1), place(2), place(3)
+    reasons = []
+    for cooks, aa, follows, match, similar_to in signals:
+        options = []
+        if match >= FOOD_MATCH_MIN:
+            options.append((by_match(match), 3, f"Similar to {similar_to}"))
+        if cooks:
+            who = "a cook" if cooks == 1 else f"{cooks} cooks"
+            options.append((by_aa(aa), 2, f"Picked by {who} like you"))
+        if follows:
+            who = "someone" if follows == 1 else f"{follows} people"
+            options.append((by_follows(follows), 1, f"Picked by {who} you follow"))
+        reasons.append(max(options)[2])
+    return reasons
 
 
 async def _dietary_prefs(db: AsyncSession, user: User) -> list:
@@ -294,73 +332,76 @@ async def _for_you_signals(user_id: int, session: Optional[Session]):
 async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], user: User) -> list:
     """
     Full For You order as a list of (post, reason, score).
-    Personalised posts first (link prediction + follows + cuisine), then popular.
-    Works without Neo4j: the link prediction part is just empty.
+    Personalised posts first (link prediction + food + follows + cuisine), then
+    popular. Works without Neo4j: then only the food part is personal.
     """
     prefs = await _dietary_prefs(db, user)
     lp, follows, cuisines = await _for_you_signals(user.id, session)
 
     lp_by_title, follow_by_title = {}, {}
     for name, v in lp.items():
-        t = lp_by_title.setdefault(name.lower(), {"aa": 0.0, "cn": 0.0})
+        t = lp_by_title.setdefault(name.lower(), {"aa": 0.0, "cn": 0.0, "cooks": 0})
         t["aa"] += v["aa"]
         t["cn"] += v["cn"]
+        t["cooks"] = max(t["cooks"], v["cooks"])
     for name, n in follows.items():
         follow_by_title[name.lower()] = follow_by_title.get(name.lower(), 0) + n
+    bonus = {c: FOR_YOU_CUISINE_BONUS[i] for i, c in enumerate(cuisines[:3])}
+
+    saved = select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == user.id)
+    liked = (select(Post.recipe_id).join(PostLike, PostLike.post_id == Post.id)
+             .where(PostLike.user_id == user.id))
+    mine = (await db.execute(
+        select(Recipe).where(Recipe.id.in_(saved) | Recipe.id.in_(liked)).order_by(Recipe.id)
+    )).scalars().all()
+    my_food = [(r.title, food_profile(r.title, r.ingredients, r.tags)) for r in mine]
 
     ranked = []
-    titles = set(lp_by_title) | set(follow_by_title)
-    if titles:
-        bonus = {c: FOR_YOU_CUISINE_BONUS[i] for i, c in enumerate(cuisines[:3])}
-
+    if my_food or lp_by_title or follow_by_title:
         # Already saved or liked in Postgres: never recommend (in case Neo4j lags)
-        saved = select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == user.id)
-        liked = (select(Post.recipe_id).join(PostLike, PostLike.post_id == Post.id)
-                 .where(PostLike.user_id == user.id))
-        recipes = (await db.execute(
-            select(Recipe).where(func.lower(Recipe.title).in_(list(titles)),
-                                 Recipe.id.not_in(saved), Recipe.id.not_in(liked))
+        posts = (await db.execute(
+            select(Post)
+            .where(Post.posted_by_id != user.id, Post.recipe_id.not_in([r.id for r in mine]))
+            .options(selectinload(Post.recipe), selectinload(Post.posted_by))
+            .order_by(Post.created_at.desc(), Post.id.desc())
         )).scalars().all()
-        allowed = [r for r in recipes if passes_dietary_filter(r.ingredients or [], prefs)]
+        newest = {}  # one post per recipe
+        for p in posts:
+            if p.recipe_id not in newest and passes_dietary_filter(p.recipe.ingredients or [], prefs):
+                newest[p.recipe_id] = p
 
         # Scale within the recipes this user can actually get
-        max_aa = max((lp_by_title.get(r.title.lower(), {}).get("aa", 0.0) for r in allowed),
-                     default=0.0) or 1.0
-        max_f = max((follow_by_title.get(r.title.lower(), 0) for r in allowed), default=0) or 1
+        none = {"aa": 0.0, "cn": 0.0, "cooks": 0}
+        titles = [p.recipe.title.lower() for p in newest.values()]
+        max_aa = max((lp_by_title.get(t, none)["aa"] for t in titles), default=0.0) or 1.0
+        max_f = max((follow_by_title.get(t, 0) for t in titles), default=0) or 1
 
-        scored = {}  # recipe_id -> (score, cn, reason)
-        for r in allowed:
-            key = r.title.lower()
-            aa_part = lp_by_title.get(key, {}).get("aa", 0.0) / max_aa
-            follow_part = FOR_YOU_FOLLOW_WEIGHT * follow_by_title.get(key, 0) / max_f
-            if aa_part <= 0 and follow_part <= 0:
+        cards, signals = [], []
+        for p in newest.values():
+            r = p.recipe
+            graph = lp_by_title.get(r.title.lower(), none)
+            followed = follow_by_title.get(r.title.lower(), 0)
+            food = food_profile(r.title, r.ingredients, r.tags)
+            match, similar_to = max(((food_match(food, f), title) for title, f in my_food),
+                                    key=lambda x: x[0], default=(0.0, None))
+            if not FOR_YOU_FOOD_WEIGHT:
+                match = 0.0
+            if graph["aa"] <= 0 and not followed and match < FOOD_MATCH_MIN:
                 continue
-            cuisine_part = bonus.get((r.cuisine or "").strip().lower(), 0.0)
-            # Show social proof when it exists, like "Followed by X" on Instagram
-            reason = ("Saved by people you follow" if follow_by_title.get(key, 0) > 0
-                      else "Cooks like you saved this")
-            scored[r.id] = (aa_part + follow_part + cuisine_part,
-                            lp_by_title.get(key, {}).get("cn", 0.0), reason)
+            score = (graph["aa"] / max_aa
+                     + FOR_YOU_FOOD_WEIGHT * match
+                     + FOR_YOU_FOLLOW_WEIGHT * followed / max_f
+                     + bonus.get((r.cuisine or "").strip().lower(), 0.0))
+            cards.append((p, round(score, 4), graph["cn"]))
+            signals.append((graph["cooks"], graph["aa"], followed, match, similar_to))
 
-        if scored:
-            posts = (await db.execute(
-                select(Post)
-                .where(Post.recipe_id.in_(list(scored)), Post.posted_by_id != user.id)
-                .options(selectinload(Post.recipe), selectinload(Post.posted_by))
-                .order_by(Post.created_at.desc(), Post.id.desc())
-            )).scalars().all()
-            seen = set()
-            for p in posts:  # newest post per recipe
-                if p.recipe_id in seen:
-                    continue
-                seen.add(p.recipe_id)
-                score, _, reason = scored[p.recipe_id]
-                ranked.append((p, reason, round(score, 4)))
-            ranked.sort(key=lambda x: (-x[2], -scored[x[0].recipe_id][1],
-                                       x[0].recipe.title.lower()))
+        if cards:
+            rows = sorted(zip(cards, card_reasons(signals)),
+                          key=lambda x: (-x[0][1], -x[0][2], x[0][0].recipe.title.lower()))
+            ranked = [(p, reason, score) for (p, score, _), reason in rows]
 
     popular = await _popular_rows(db, user, prefs, {p.recipe_id for p, _, _ in ranked})
-    ranked += [(p, "Popular right now", 0.0) for p in popular]
+    ranked += [(p, POPULAR, 0.0) for p in popular]
     return ranked
 
 
@@ -379,8 +420,8 @@ async def get_personalized_post_feed(
 ):
     """
     For You, one page at a time (default: first 12 cards).
-    Ranked by link prediction (Adamic-Adar) with small follow and cuisine
-    boosts, diet filtered, then popular posts. See build_for_you_ranking.
+    Ranked by link prediction (Adamic-Adar) and food match, with small follow
+    and cuisine boosts, diet filtered, then popular posts. See build_for_you_ranking.
     """
     ranking = await build_for_you_ranking(db, session, current_user)
     page = ranking[offset:offset + limit]

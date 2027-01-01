@@ -32,7 +32,7 @@ from sqlalchemy import select
 from app.db.session import SessionLocal, engine
 from app.db.neo4j import driver
 from app.models.user import User, Profile
-from app.routers.posts import get_personalized_post_feed, build_for_you_ranking
+from app.routers.posts import POPULAR, get_personalized_post_feed, build_for_you_ranking
 
 try:
     from neo4j import READ_ACCESS
@@ -40,7 +40,6 @@ except ImportError:  # older driver
     READ_ACCESS = "READ"
 
 PAGE = 12
-POPULAR = "Popular right now"
 
 
 async def main():

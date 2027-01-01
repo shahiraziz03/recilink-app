@@ -43,7 +43,7 @@ from app.models.post import Post
 from app.models.recipe import Recipe
 from app.routers.recipes import passes_dietary_filter
 from app.routers.posts import (
-    get_personalized_post_feed, _popular_posts, MIN_FOR_YOU_CARDS,
+    POPULAR, get_personalized_post_feed, _popular_posts, MIN_FOR_YOU_CARDS,
 )
 from scripts.evaluate_recommenders import (
     load_data, user_based, common_neighbours, adamic_adar,
@@ -131,7 +131,7 @@ async def lp_feed(db, user, prefs, scores, key):
 async def current_feed(db, session, user):
     posts = await get_personalized_post_feed(db=db, session=session, current_user=user)
     cards = [(p.recipe.title, p.reason or "") for p in posts]
-    matched = sum(1 for p in posts if p.reason != "Popular right now")
+    matched = sum(1 for p in posts if p.reason != POPULAR)
     return cards, matched
 
 
@@ -151,7 +151,7 @@ async def main():
     args = p.parse_args()
     engine.echo = False
 
-    history, ingredients, names, _, _ = await load_data()
+    history, ingredients, _, _, _, names, _, _ = await load_data()
     for uid in names:
         history.setdefault(uid, set())
 
