@@ -13,6 +13,7 @@ from app.core.taste import (
 )
 from app.db.neo4j import get_neo4j
 from app.db.session import get_db
+from app.core.streak import current_streak
 from app.models.post import Post
 from app.models.recipe import Recipe
 from app.models.social import SavedRecipe
@@ -53,8 +54,10 @@ async def my_stats(
     saved_ids = set((await db.execute(
         select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == current_user.id))).scalars())
     posted_ids = await _posted_ids(db, current_user)
-    streak = (await db.execute(
-        select(Profile.cooking_streak).where(Profile.user_id == current_user.id))).scalar_one_or_none()
+    streak_row = (await db.execute(
+        select(Profile.cooking_streak, Profile.last_checkin_date)
+        .where(Profile.user_id == current_user.id))).first()
+    streak = current_streak(*streak_row) if streak_row else 0
 
     everything = (await db.execute(select(
         Recipe.id, Recipe.title, Recipe.image_url, Recipe.cuisine,

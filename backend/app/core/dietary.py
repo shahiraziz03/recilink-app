@@ -131,4 +131,17 @@ def passes_dietary_filter(ingredients: list, preferences: list) -> bool:
     """True if the recipe fits every dietary preference the user set."""
     if not preferences or not ingredients:
         return True
-    return not any(violations(ingredients, p) for p in preferences)
+    if any(violations(ingredients, p) for p in preferences):
+        return False
+    # Diets this module has no word list for (gluten-free, keto, nut-free,
+    # dairy-free, shellfish-free) use the canonical-ingredient rules in
+    # services/dietary.py, the same ones Pantry matching uses, so a diet saved
+    # on the profile filters browse and search too instead of being ignored.
+    # halal, vegetarian and vegan above are unchanged.
+    extra = [p for p in preferences if str(p).strip().lower() not in RULES]
+    if extra:
+        from app.services import canonical_ingredients, dietary  # lazy: avoids an import cycle
+        rules = dietary.active_rules(extra)
+        if rules and not dietary.recipe_ok(canonical_ingredients.recipe_ingredients(ingredients), rules):
+            return False
+    return True

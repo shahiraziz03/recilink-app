@@ -9,7 +9,8 @@ from app.models.social import SavedRecipe, Comment
 from app.models.user import User
 from app.core.security import get_current_user, get_optional_user_dep
 from app.models.user import Profile
-from app.routers.recipes import passes_dietary_filter
+from app.routers.recipes import passes_dietary_filter, _match_candidates
+from app.services.similarity import rank_similar
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -197,11 +198,12 @@ async def get_similar_recipes(
     recipe_id: int,
     limit: int = Query(10, ge=1, le=20),
     db: AsyncSession = Depends(get_db),
-    neo4j: Session = Depends(get_neo4j),
     current_user: Optional[User] = Depends(get_optional_user_dep),
 ):
     """
-    Find recipes similar to a given recipe using Neo4j ingredient Jaccard similarity.
+    Find recipes similar to a given recipe: Jaccard on canonical ingredients
+    (from the Neo4j normalisation graph, staples removed) plus dish-name overlap.
+    See app/services/similarity.py.
 
     Algorithm:
     1. Fetch the recipe's title from PostgreSQL.
@@ -216,41 +218,22 @@ async def get_similar_recipes(
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
 
-    # ── 2. Neo4j — Jaccard similarity on ingredient sets ──────────────────────
-    neo4j_results = neo4j.run("""
-        MATCH (target:DishConcept {name: $title})-[:CONTAINS]->(ti:Ingredient)
-        WITH collect(ti.name) AS target_ings
-
-        MATCH (other:DishConcept)-[:CONTAINS]->(si:Ingredient)
-        WHERE si.name IN target_ings AND other.name <> $title
-        WITH other, count(si) AS shared, size(target_ings) AS target_total
-
-        MATCH (other)-[:CONTAINS]->(oi:Ingredient)
-        WITH other, shared, target_total, count(oi) AS other_total
-
-        WITH other,
-             shared,
-             toFloat(shared) / toFloat(other_total + target_total - shared) AS jaccard
-        ORDER BY jaccard DESC
-        LIMIT $limit
-        RETURN other.name AS recipe_name, jaccard, shared AS shared_ingredients
-    """, title=normalize_title(recipe.title), limit=limit * 5).data()
+    # ── 2. Similarity on canonical ingredients + dish words (services/similarity.py)
+    # Candidates come from the in-memory recipe cache shared with Pantry matching,
+    # so this needs no extra round trip to the slow cloud database.
+    rows = await _match_candidates(db)
+    candidates = [{"id": r.id, "title": r.title, "ingredients": r.ingredients or []} for r in rows]
+    ranked = rank_similar({"id": recipe.id, "title": recipe.title, "ingredients": recipe.ingredients or []},
+                          candidates)[: limit * 5]
     # limit * 5: extra candidates, because the dietary filter below can remove
     # many of them (e.g. a vegetarian user on a meat dish). Cut to limit later.
-
-    if not neo4j_results:
+    if not ranked:
         return []
 
-    # ── 3. Look up matched titles in PostgreSQL ────────────────────────────────
-    recipe_titles = [r["recipe_name"] for r in neo4j_results]
-    pg_result = await db.execute(
-        select(Recipe).where(
-            func.lower(func.trim(Recipe.title)).in_(recipe_titles),
-            Recipe.id != recipe_id,
-        )
-    )
+    # ── 3. Load the matched recipes from PostgreSQL ────────────────────────────
+    by_id = {x["id"]: x for x in ranked}
+    pg_result = await db.execute(select(Recipe).where(Recipe.id.in_(list(by_id))))
     similar = pg_result.scalars().all()
-
     if not similar:
         return []
 
@@ -266,9 +249,9 @@ async def get_similar_recipes(
     if not similar:
         return []
 
-    # Sort by descending Jaccard score
-    score_map = {r["recipe_name"]: r["jaccard"] for r in neo4j_results}
-    similar.sort(key=lambda r: score_map.get(normalize_title(r.title), 0), reverse=True)
+    # Best match first (the order rank_similar produced)
+    order = {x["id"]: i for i, x in enumerate(ranked)}
+    similar.sort(key=lambda r: order[r.id])
 
     # Return only the requested number (and only enrich those)
     similar = similar[:limit]
@@ -301,10 +284,11 @@ async def get_similar_recipes(
             "image_url": r.image_url,
             "saves_count": saves_map.get(r.id, 0),
             "comments_count": comments_map.get(r.id, 0),
-            "jaccard_score": round(score_map.get(normalize_title(r.title), 0), 3),
-            "shared_ingredients": next(
-                (x["shared_ingredients"] for x in neo4j_results if x["recipe_name"] == normalize_title(r.title)), 0
-            ),
+            # Field names kept for both apps: jaccard_score is the combined score
+            "jaccard_score": round(by_id[r.id]["score"], 3),
+            "shared_ingredients": by_id[r.id]["shared"],
+            "ingredient_jaccard": round(by_id[r.id]["ingredient_jaccard"], 3),
+            "title_similarity": round(by_id[r.id]["title_similarity"], 3),
         }
         for r in similar
     ]

@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from datetime import datetime
 
 from app.db.session import get_db
+from app.core.streak import current_streak
 from app.db.neo4j import get_neo4j, sync_save_to_neo4j, sync_like_to_neo4j, sync_follow_to_neo4j
 from app.models.user import User, Profile
 from app.models.recipe import Recipe
@@ -274,7 +275,7 @@ async def get_public_profile(
         username=user.username,
         bio=profile.bio if profile else None,
         avatar_url=profile.avatar_url if profile else None,
-        cooking_streak=profile.cooking_streak if (profile and profile.cooking_streak) else 0,
+        cooking_streak=current_streak(profile.cooking_streak, profile.last_checkin_date) if profile else 0,
         recipes_count=recipes_count,
         followers_count=followers_count,
         following_count=following_count,

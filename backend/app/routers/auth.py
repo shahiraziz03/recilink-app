@@ -5,6 +5,7 @@ from app.db.session import get_db
 from app.models.user import User, Profile
 from app.schemas.user import UserRegister, UserLogin, TokenResponse, UserResponse
 from app.core.security import hash_password, verify_password, create_access_token
+from app.core.account_rules import check_new_password
 from app.db.neo4j import sync_user_to_neo4j
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -17,6 +18,7 @@ async def register(user_data: UserRegister, db: AsyncSession = Depends(get_db)):
     - Hashes the password securely before saving
     - Automatically creates a blank profile for the new user
     """
+    check_new_password(user_data.password)  # UC-1 alternate flow: password rule
     # Check if email already exists
     result = await db.execute(select(User).where(User.email == user_data.email))
     if result.scalar_one_or_none():
@@ -169,8 +171,7 @@ async def reset_password(data: ResetPasswordIn, db: AsyncSession = Depends(get_d
         reset.attempts = (reset.attempts or 0) + 1
         await db.commit()
         raise invalid
-    if len(data.new_password) < 6:
-        raise HTTPException(status_code=422, detail="New password must be at least 6 characters")
+    check_new_password(data.new_password)
     user.hashed_password = hash_password(data.new_password)
     reset.used = True
     await db.commit()

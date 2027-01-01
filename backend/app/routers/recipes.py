@@ -10,7 +10,7 @@ import asyncio
 from app.db.session import get_db, SessionLocal
 from app.db.neo4j import get_neo4j, driver, run_neo4j, run_neo4j_transaction, normalize_title
 from app.models.recipe import Recipe
-from app.services import canonical_ingredients, dietary
+from app.services import canonical_ingredients, dietary, ingredient_parser
 from app.models.user import User
 from app.models.social import SavedRecipe, Comment
 from app.core.security import create_access_token, get_current_user_dep, get_optional_user_dep
@@ -33,6 +33,22 @@ class IngredientDetail(BaseModel):
     quantity: Optional[Union[float, int]] = None
     unit: Optional[str] = None
     note: Optional[str] = None
+    # Filled by services/ingredient_parser.py when the details come from parsing
+    # a free-text line; the web's own form leaves them empty.
+    raw: Optional[str] = None                             # the original line
+    quantity_max: Optional[Union[float, int]] = None      # "5-6 ulas" -> 5 to 6
+    group: Optional[str] = None                           # "For the sambal: ..."
+
+
+def _ingredient_details(lines: list, given) -> Optional[list]:
+    """Structured ingredients to store. Amounts the user entered in separate
+    fields (the web form) are kept as they are; otherwise the free-text lines
+    are parsed once here, so every client gets the same structure."""
+    rows = [item.model_dump() if hasattr(item, "model_dump") else item for item in (given or [])]
+    if any(r.get("quantity") is not None for r in rows):
+        return rows
+    parsed = ingredient_parser.parse_ingredients(lines)
+    return parsed or None
 
 
 class RecipeResponse(BaseModel):
@@ -441,6 +457,63 @@ async def get_recipe(recipe_id: int, db: AsyncSession = Depends(get_db)):
     return enriched[0]
 
 
+def _concept_ingredients(*concept_names: str) -> set[str]:
+    """Raw ingredient names currently linked to these DishConcepts in Neo4j."""
+    names = [n for n in concept_names if n]
+    if not names:
+        return set()
+    with driver.session() as session:
+        rec = session.run(
+            "MATCH (c:DishConcept)-[:CONTAINS]->(i:Ingredient) WHERE c.name IN $names "
+            "RETURN collect(DISTINCT i.name) AS names", names=names,
+        ).single()
+    return set(rec["names"] or []) if rec else set()
+
+
+def _link_ingredients_query(concept_name: str, ingredients: set[str]):
+    """One query instead of one per ingredient (each is a network round trip)."""
+    return (
+        """
+        UNWIND $names AS name
+        MERGE (i:Ingredient {name: name})
+        WITH i
+        MATCH (c:DishConcept {name: $concept_name})
+        MERGE (c)-[:CONTAINS]->(i)
+        """,
+        {"names": sorted(ingredients), "concept_name": concept_name},
+    )
+
+
+def _local_cooccurrence_queries(touched: set[str]) -> list:
+    """Recompute the raw (Ingredient)-[:CO_OCCURS]->(Ingredient) pairs that a
+    recipe change can affect, instead of deleting and rebuilding all of them.
+    A pair's frequency is the number of DishConcepts containing both, so it can
+    only change when both ingredients belong to the changed recipe (old or new
+    version): recomputing the pairs inside `touched` gives exactly what a full
+    rebuild would. Canonical pairs (CanonicalIngredient) are never touched."""
+    names = sorted(touched)
+    if not names:
+        return []
+    return [
+        ("""
+         MATCH (a:Ingredient)-[co:CO_OCCURS]->(b:Ingredient)
+         WHERE a.name IN $names AND b.name IN $names
+         DELETE co
+         """, {"names": names}),
+        ("""
+         MATCH (c:DishConcept)-[:CONTAINS]->(i1:Ingredient) WHERE i1.name IN $names
+         MATCH (c)-[:CONTAINS]->(i2:Ingredient) WHERE i2.name IN $names AND i1 <> i2
+         WITH i1, i2, count(DISTINCT c) AS f
+         MERGE (i1)-[co:CO_OCCURS]->(i2)
+         SET co.frequency = f
+         """, {"names": names}),
+        ("""
+         MATCH (i:Ingredient) WHERE i.name IN $names AND NOT (i)--()
+         DELETE i
+         """, {"names": names}),
+    ]
+
+
 async def sync_recipe_to_neo4j(recipe: Recipe, db: AsyncSession, old_title: Optional[str] = None):
     """
     Syncs a recipe version, its parent DishConcept, and associated ingredients to Neo4j.
@@ -462,6 +535,9 @@ async def sync_recipe_to_neo4j(recipe: Recipe, db: AsyncSession, old_title: Opti
             ing_norm = normalize_title(ing)
             if ing_norm:
                 all_ingredients.add(ing_norm)
+
+    # Ingredients linked before this change (this concept, and the old one on a rename)
+    old_ingredients = _concept_ingredients(concept_name, normalize_title(old_title) if old_title else "")
 
     # Compile all Cypher queries to execute in one transaction
     queries = []
@@ -528,46 +604,10 @@ async def sync_recipe_to_neo4j(recipe: Recipe, db: AsyncSession, old_title: Opti
     ))
 
     # F. Re-create correct Ingredient nodes & link CONTAINS to the central DishConcept
-    for ingredient in all_ingredients:
-        queries.append((
-            """
-            MERGE (i:Ingredient {name: $name})
-            WITH i
-            MATCH (c:DishConcept {name: $concept_name})
-            MERGE (c)-[:CONTAINS]->(i)
-            """,
-            {"name": ingredient, "concept_name": concept_name}
-        ))
+    queries.append(_link_ingredients_query(concept_name, all_ingredients))
 
-    # G. Rebuild co-occurrences for the whole graph
-    queries.append((
-        """
-        MATCH ()-[co:CO_OCCURS]->()
-        DELETE co
-        """,
-        {}
-    ))
-    queries.append((
-        """
-        MATCH (c:DishConcept)-[:CONTAINS]->(i1:Ingredient)
-        MATCH (c)-[:CONTAINS]->(i2:Ingredient)
-        WHERE i1 <> i2
-        MERGE (i1)-[co:CO_OCCURS]->(i2)
-        ON CREATE SET co.frequency = 1
-        ON MATCH SET co.frequency = co.frequency + 1
-        """,
-        {}
-    ))
-
-    # H. Clean up any orphaned Ingredient nodes
-    queries.append((
-        """
-        MATCH (i:Ingredient)
-        WHERE NOT (i)--()
-        DELETE i
-        """,
-        {}
-    ))
+    # G + H. Update co-occurrence pairs and orphans for the affected ingredients only
+    queries.extend(_local_cooccurrence_queries(old_ingredients | all_ingredients))
 
     # Execute all Neo4j queries in a single transaction
     run_neo4j_transaction(queries)
@@ -588,6 +628,7 @@ async def cleanup_deleted_recipe_in_neo4j(recipe_id: int, title: str, db: AsyncS
         select(Recipe).where(Recipe.title == title, Recipe.id != recipe_id)
     )
     remaining_recipes = concept_recipes_result.scalars().all()
+    old_ingredients = _concept_ingredients(concept_name)
 
     queries = []
 
@@ -630,46 +671,10 @@ async def cleanup_deleted_recipe_in_neo4j(recipe_id: int, title: str, db: AsyncS
             ))
 
             # Re-create correct Ingredient nodes & link CONTAINS to the central DishConcept
-            for ingredient in all_ingredients:
-                queries.append((
-                    """
-                    MERGE (i:Ingredient {name: $name})
-                    WITH i
-                    MATCH (c:DishConcept {name: $concept_name})
-                    MERGE (c)-[:CONTAINS]->(i)
-                    """,
-                    {"name": ingredient, "concept_name": concept_name}
-                ))
+            queries.append(_link_ingredients_query(concept_name, all_ingredients))
 
-        # D. Rebuild co-occurrences for the whole graph
-        queries.append((
-            """
-            MATCH ()-[co:CO_OCCURS]->()
-            DELETE co
-            """,
-            {}
-        ))
-        queries.append((
-            """
-            MATCH (c:DishConcept)-[:CONTAINS]->(i1:Ingredient)
-            MATCH (c)-[:CONTAINS]->(i2:Ingredient)
-            WHERE i1 <> i2
-            MERGE (i1)-[co:CO_OCCURS]->(i2)
-            ON CREATE SET co.frequency = 1
-            ON MATCH SET co.frequency = co.frequency + 1
-            """,
-            {}
-        ))
-
-        # E. Clean up any orphaned Ingredient nodes
-        queries.append((
-            """
-            MATCH (i:Ingredient)
-            WHERE NOT (i)--()
-            DELETE i
-            """,
-            {}
-        ))
+        # D + E. Update co-occurrence pairs and orphans for the affected ingredients only
+        queries.extend(_local_cooccurrence_queries(old_ingredients))
 
     # Execute all Neo4j queries in a single transaction
     run_neo4j_transaction(queries)
@@ -690,12 +695,8 @@ async def create_recipe(
     """
     # 1. Save to PostgreSQL
     normalized_title_val = normalize_title(data.title)
-    ingredient_details_data = None
-    if data.ingredient_details is not None:
-        ingredient_details_data = [
-            item.model_dump() if hasattr(item, "model_dump") else item
-            for item in data.ingredient_details
-        ]
+    clean_ingredients = [normalize_title(ing) for ing in data.ingredients if normalize_title(ing)]
+    ingredient_details_data = _ingredient_details(clean_ingredients, data.ingredient_details)
 
     new_recipe = Recipe(
         title=normalized_title_val,
@@ -705,7 +706,7 @@ async def create_recipe(
         prep_time=data.prep_time,
         cook_time=data.cook_time,
         servings=data.servings,
-        ingredients=[normalize_title(ing) for ing in data.ingredients if normalize_title(ing)],
+        ingredients=clean_ingredients,
         ingredient_details=ingredient_details_data,
         steps=data.steps,
         tags=data.tags,
@@ -766,11 +767,8 @@ async def update_recipe(
     recipe.cook_time = data.cook_time
     recipe.servings = data.servings
     recipe.ingredients = normalized_ingredients
-    if data.ingredient_details is not None:
-        recipe.ingredient_details = [
-            item.model_dump() if hasattr(item, "model_dump") else item
-            for item in data.ingredient_details
-        ]
+    # Re-parse on every edit so the details never drift from the lines
+    recipe.ingredient_details = _ingredient_details(normalized_ingredients, data.ingredient_details)
     recipe.steps = data.steps
     recipe.tags = data.tags
     recipe.image_url = data.image_url

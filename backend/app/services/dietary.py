@@ -43,6 +43,30 @@ _GLUTEN_FREE_OK = _W([
     "rice noodles", "flat rice noodles", "glutinous rice flour", "tepung beras",
     "tepung jagung", "tepung ubi", "bihun", "rice vermicelli", "wheat starch",
 ])
+# Allergens (FR17 "allergen-free"): nuts, dairy and shellfish are among the most
+# common. "nut" on a word boundary does not hit "coconut" or "nutmeg".
+_NUTS = _W([
+    "nut", "nuts", "peanut", "peanuts", "kacang tanah", "groundnut", "almond", "almonds",
+    "badam", "cashew", "cashews", "gajus", "walnut", "walnuts", "pecan", "pecans", "hazelnut",
+    "hazelnuts", "pistachio", "pistachios", "macadamia", "pine nuts", "peanut butter",
+    "kuah kacang", "satay sauce", "almond milk", "praline", "marzipan", "nutella",
+])
+_DAIRY = _W([
+    "milk", "susu", "cheese", "keju", "butter", "mentega", "cream", "yogurt", "yoghurt",
+    "ghee", "minyak sapi", "condensed milk", "evaporated milk", "buttermilk", "sour cream",
+    "whipping cream", "milk powder", "susu tepung", "creamer", "ice cream", "custard",
+    "mascarpone", "ricotta", "mozzarella", "parmesan", "cheddar", "paneer", "whey", "casein",
+])
+_NOT_DAIRY = _W(["coconut milk", "santan", "soy milk", "oat milk", "almond milk", "peanut butter",
+                 "cocoa butter", "coconut cream", "non-dairy creamer"])
+# Crustaceans and molluscs, including the shrimp in belacan and dried shrimp
+_SHELLFISH = _W([
+    "prawn", "prawns", "udang", "shrimp", "shrimps", "dried shrimp", "udang kering", "heh bee",
+    "shrimp paste", "belacan", "cencaluk", "crab", "crabs", "ketam", "crabstick", "crab sticks",
+    "lobster", "squid", "sotong", "cuttlefish", "octopus", "clam", "clams", "kerang", "lala",
+    "cockles", "mussel", "mussels", "oyster", "oysters", "oyster sauce", "scallop", "scallops",
+    "siput", "abalone",
+])
 _HIGH_CARB = _W([
     "rice", "nasi", "beras", "noodles", "noodle", "mee", "pasta", "spaghetti", "macaroni",
     "bread", "flour", "tepung", "potato", "potatoes", "kentang", "sugar", "gula", "honey",
@@ -65,14 +89,22 @@ def _gluten_ok(name: str) -> bool:
     return not _GLUTEN.search(name) or bool(_GLUTEN_FREE_OK.search(name))
 
 
+def _dairy_ok(name: str) -> bool:
+    return not _DAIRY.search(name) or bool(_NOT_DAIRY.search(name))
+
+
 # Diet name (as stored in the profile, case-insensitive) -> ingredient check.
-# Mediterranean is a style, not an exclusion rule, so it filters nothing.
+# Mediterranean is a style, not an exclusion rule, so it filters nothing (and
+# the mobile app no longer offers it). Allergen-free = nut-, dairy-, shellfish-free.
 RULES = {
     "halal": lambda n: not _PORK_ALCOHOL.search(n),
     "vegetarian": _vegetarian_ok,
     "vegan": _vegan_ok,
     "plant-based": _vegan_ok,
     "gluten-free": _gluten_ok,
+    "nut-free": lambda n: not _NUTS.search(n),
+    "dairy-free": _dairy_ok,
+    "shellfish-free": lambda n: not _SHELLFISH.search(n),
     "keto": lambda n: not _HIGH_CARB.search(n),
 }
 

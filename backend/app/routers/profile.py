@@ -10,6 +10,7 @@ from app.models.user import User, Profile
 from app.models.social import Follow
 from app.core.security import get_current_user_dep, hash_password, verify_password
 from app.core.account_rules import clean_username, check_new_password
+from app.core.streak import current_streak
 from app.db.neo4j import sync_user_to_neo4j
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
@@ -52,7 +53,7 @@ async def get_my_profile(
         "avatar_url": profile.avatar_url,
         "dietary_preferences": profile.dietary_preferences or [],
         "frequently_used_ingredients": profile.frequently_used_ingredients or [],
-        "cooking_streak": profile.cooking_streak or 0,
+        "cooking_streak": current_streak(profile.cooking_streak, profile.last_checkin_date),
         "last_checkin_date": profile.last_checkin_date.isoformat() if profile.last_checkin_date else None,
         "followers_count": followers_count,
         "following_count": following_count,
@@ -100,7 +101,7 @@ async def update_my_profile(
         "avatar_url": profile.avatar_url,
         "dietary_preferences": profile.dietary_preferences or [],
         "frequently_used_ingredients": profile.frequently_used_ingredients or [],
-        "cooking_streak": profile.cooking_streak or 0,
+        "cooking_streak": current_streak(profile.cooking_streak, profile.last_checkin_date),
         "last_checkin_date": profile.last_checkin_date.isoformat() if profile.last_checkin_date else None,
         "followers_count": followers_count,
         "following_count": following_count,
@@ -202,7 +203,7 @@ async def get_streak(
     checked_in_today = profile.last_checkin_date == today
 
     return {
-        "cooking_streak": profile.cooking_streak,
+        "cooking_streak": current_streak(profile.cooking_streak, profile.last_checkin_date),
         "last_checkin_date": profile.last_checkin_date.isoformat() if profile.last_checkin_date else None,
         "checked_in_today": checked_in_today,
     }
