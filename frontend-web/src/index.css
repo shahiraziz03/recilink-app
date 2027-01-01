@@ -100,6 +100,11 @@
   animation: fade-in 0.15s ease-out;
 }
 
+/* New cards in the feed */
+.animate-card-in {
+  animation: fade-in 0.35s ease-out;
+}
+
 .animate-progress {
   animation: progress-bar 2.5s ease-out forwards;
 }
@@ -119,6 +124,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in,
+  .animate-card-in,
   .animate-slide-up {
     animation: none;
   }

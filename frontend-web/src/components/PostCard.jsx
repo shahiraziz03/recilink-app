@@ -1,5 +1,5 @@
 import { memo, useState, useRef, useEffect } from 'react'
-import { photoUrl, PHOTO } from '../utils/photo'
+import { cardPhoto, photoRatio } from '../utils/photo'
 import Avatar from './Avatar'
 
 // paused: true while a pop-up covers the feed, so its video does not play behind it
@@ -9,7 +9,9 @@ function PostCard({ post, onClick, onLikeToggle, onAuthorClick, paused = false }
   const videoRef = useRef(null)
 
   const isVideo = Boolean(post?.video_url) && !videoError
-  const photo = post?.cover_photo_url || post?.recipe?.image_url
+  const photo = cardPhoto(post)
+  // Keeps the space free while the photo loads, when its size is known
+  const shape = photoRatio(photo) ? { aspectRatio: photoRatio(photo) } : undefined
   const recipe = post?.recipe
   const totalTime = (recipe?.prep_time || 0) + (recipe?.cook_time || 0)
   const hasMedia = (isVideo || Boolean(photo)) && (!imgError || isVideo)
@@ -74,7 +76,8 @@ function PostCard({ post, onClick, onLikeToggle, onAuthorClick, paused = false }
               <video
                 ref={videoRef}
                 src={post.video_url}
-                poster={photoUrl(post.cover_photo_url, PHOTO.card) || undefined}
+                poster={photo || undefined}
+                style={shape}
                 muted
                 loop
                 playsInline
@@ -92,7 +95,8 @@ function PostCard({ post, onClick, onLikeToggle, onAuthorClick, paused = false }
           ) : (
             <img
               loading="lazy"
-              src={photoUrl(photo, PHOTO.card)}
+              src={photo}
+              style={shape}
               alt={recipe?.title || 'Recipe'}
               className="w-full block object-cover max-h-[480px] rounded-2xl"
               onError={() => setImgError(true)}

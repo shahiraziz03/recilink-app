@@ -18,3 +18,41 @@ export function photoUrl(url, width) {
   const format = type === 'image' ? 'f_auto,' : ''
   return `${start}${format}q_auto,c_limit,w_${width}/${file}`
 }
+
+/** The picture a feed card shows, in the size of the card. */
+export const cardPhoto = (post) =>
+  photoUrl(post?.cover_photo_url || post?.recipe?.image_url, PHOTO.card) || ''
+
+// Width divided by height of the photos seen in this visit. It never changes
+// again, so a card keeps its height.
+const ratios = new Map()
+const loading = new Map()
+
+export const photoRatio = (src) => ratios.get(src)
+
+// For a photo that is too slow or broken: covers of videos are tall, others wide
+const usualRatio = (src) => (src.includes('/video/upload/') ? 0.6 : 4 / 3)
+
+/**
+ * Starts loading a photo and waits until its size is known, which is long
+ * before all of it has arrived. A slow photo does not hold up the page: after
+ * a while it gets the usual shape, and is cropped to fit when it arrives.
+ */
+export function loadPhotoRatio(src, patience = 1500) {
+  if (!src || ratios.has(src)) return Promise.resolve()
+  if (!loading.has(src)) {
+    loading.set(src, new Promise((resolve) => {
+      const img = new Image()
+      const started = Date.now()
+      const timer = setInterval(() => {
+        if (img.naturalWidth || img.complete || Date.now() - started > patience) {
+          ratios.set(src, img.naturalWidth ? img.naturalWidth / img.naturalHeight : usualRatio(src))
+          clearInterval(timer)
+          resolve()
+        }
+      }, 40)
+      img.src = src
+    }))
+  }
+  return loading.get(src)
+}

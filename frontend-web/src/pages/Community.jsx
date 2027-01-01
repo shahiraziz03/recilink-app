@@ -1,7 +1,8 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import PostCard from '../components/PostCard'
+import MasonryGrid from '../components/MasonryGrid'
 import Avatar from '../components/Avatar'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { photoUrl, PHOTO } from '../utils/photo'
@@ -19,53 +20,6 @@ import {
   getTrendingPosts,
   getFollowingPosts
 } from '../api/recipes'
-
-
-
-// ── Stable masonry grid ───────────────────────────────────────────────────────
-// Each post is given a fixed column, so cards do not jump around while images load.
-
-function columnCount() {
-  const width = window.innerWidth
-  if (width >= 1536) return 5
-  if (width >= 1280) return 4
-  if (width >= 768) return 3
-  return 2
-}
-
-function MasonryGrid({ items, renderItem }) {
-  const [count, setCount] = useState(columnCount)
-
-  useEffect(() => {
-    const onResize = () => setCount(columnCount())
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
-  return (
-    <div className="flex items-start gap-4">
-      {Array.from({ length: count }, (_, col) => (
-        <div key={col} className="flex-1 min-w-0">
-          {items.filter((_, i) => i % count === col).map(renderItem)}
-        </div>
-      ))}
-    </div>
-  )
-}
-
-// ── Skeleton card ─────────────────────────────────────────────────────────────
-
-function SkeletonCard({ tall }) {
-  return (
-    <div className="break-inside-avoid mb-5 animate-pulse">
-      <div className={`w-full rounded-2xl bg-[#fde3db] ${tall ? 'h-72' : 'h-48'}`} />
-      <div className="pt-2 px-0.5 space-y-1.5">
-        <div className="h-3.5 bg-[#fde3db] rounded-full w-3/4" />
-        <div className="h-3 bg-[#fde3db] rounded-full w-1/2" />
-      </div>
-    </div>
-  )
-}
 
 
 
@@ -868,7 +822,8 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
 
 // ── Main Community page ───────────────────────────────────────────────────────
 
-const FOR_YOU_PAGE_SIZE = 12
+const FOR_YOU_PAGE_SIZE = 24
+const NO_POSTS = []
 
 // Only cuisines that have posts, most used first ("General" is not a cuisine)
 function cuisinesIn(posts) {
@@ -880,18 +835,38 @@ function cuisinesIn(posts) {
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([cuisine]) => cuisine)
 }
 
+// Back to the feed shows it as you left it: same tab, filters, posts and
+// columns. So useMainScrollMemory lands on the same card. One entry per place
+// in the browser history (location.key).
+const VISITS_MAX = 10
+const visits = new Map()
+
+function rememberVisit(key, changes) {
+  const visit = { ...visits.get(key), ...changes }
+  visits.delete(key) // re-insert so the newest entries are kept
+  visits.set(key, visit)
+  while (visits.size > VISITS_MAX) visits.delete(visits.keys().next().value)
+}
+
 export default function Community() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const navigationType = useNavigationType()
   const [searchParams, setSearchParams] = useSearchParams()
   const { user, token } = useAuth()
-  const [feedTab, setFeedTab] = useState('explore') // 'explore' | 'trending' | 'following'
-  const [posts, setPosts] = useState([])
-  const [loading, setLoading] = useState(true)
+  // Set on Back, until another feed is opened
+  const [restored, setRestored] = useState(() => {
+    const visit = navigationType === 'POP' ? visits.get(location.key) : null
+    return visit?.posts && visit.token === token ? visit : null
+  })
+  const [feedTab, setFeedTab] = useState(restored?.feedTab ?? 'explore') // 'explore' | 'trending' | 'following' | 'foryou'
+  const [posts, setPosts] = useState(restored?.posts ?? [])
+  const [loading, setLoading] = useState(!restored)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0) // goes up on "Try again"
-  const [selectedCuisine, setSelectedCuisine] = useState('All')
-  const [allCuisines, setAllCuisines] = useState([])
-  const [search, setSearch] = useState('')
+  const [selectedCuisine, setSelectedCuisine] = useState(restored?.selectedCuisine ?? 'All')
+  const [allCuisines, setAllCuisines] = useState(restored?.allCuisines ?? [])
+  const [search, setSearch] = useState(restored?.search ?? '')
   // A post opened from a direct link that is not in the loaded feed
   const [linkedPost, setLinkedPost] = useState(null)
   // Just deleted: never re-fetch it while the popup is closing
@@ -899,10 +874,10 @@ export default function Community() {
 
   // For You infinite scroll. offset = how far the server ranking has been
   // read (not posts.length, so skipped duplicates never repeat an offset).
-  const [hasMore, setHasMore] = useState(false)
+  const [hasMore, setHasMore] = useState(restored?.hasMore ?? false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [loadMoreError, setLoadMoreError] = useState(false)
-  const [offset, setOffset] = useState(0)
+  const [offset, setOffset] = useState(restored?.offset ?? 0)
   const feedGenRef = useRef(0)          // bumps on tab / token change: older pages are dropped
   const loadingMoreRef = useRef(false)  // blocks a second request in the same frame
   const loadMoreRef = useRef(null)
@@ -969,6 +944,7 @@ export default function Community() {
   const [shownFeedKey, setShownFeedKey] = useState(feedKey)
   if (feedKey !== shownFeedKey) {
     setShownFeedKey(feedKey)
+    setRestored(null)
     setLoading(true)
     setError(false)
     setLoadingMore(false)
@@ -977,9 +953,29 @@ export default function Community() {
     setOffset(0)
   }
 
+  // Another tab, cuisine or search is a new list, so it starts at the top.
+  // Compared with the last list, so Back to this page keeps its place.
+  const listKey = `${feedKey}|${selectedCuisine}|${search}`
+  const shownListRef = useRef(listKey)
+  useLayoutEffect(() => {
+    if (shownListRef.current === listKey) return
+    shownListRef.current = listKey
+    document.querySelector('main')?.scrollTo(0, 0)
+  }, [listKey])
+
+  useEffect(() => {
+    if (loading || error) return
+    rememberVisit(location.key, { token, feedTab, selectedCuisine, search, posts, allCuisines, hasMore, offset })
+  }, [location.key, loading, error, token, feedTab, selectedCuisine, search, posts, allCuisines, hasMore, offset])
+  const rememberColumns = useCallback(
+    (columns) => rememberVisit(location.key, { listKey, columns }),
+    [location.key, listKey]
+  )
+
   useEffect(() => {
     feedGenRef.current += 1
     loadingMoreRef.current = false
+    if (restored) return // the posts are already there
     let fetcher
     if (feedTab === 'trending') {
       fetcher = getTrendingPosts().then(res => res.data)
@@ -1014,7 +1010,7 @@ export default function Community() {
     return () => {
       cancelled = true
     }
-  }, [feedTab, token, attempt])
+  }, [feedTab, token, attempt, restored])
 
   // Next For You page: append, skip posts already shown, drop the response
   // if the tab or token changed meanwhile
@@ -1050,7 +1046,7 @@ export default function Community() {
     loadMoreRef.current = loadMore
   })
 
-  // Load the next page 600px before the sentinel scrolls into <main>.
+  // Load the next page well before the sentinel scrolls into <main>.
   // Re-created after each page, so it fires again if the sentinel is still
   // in range (e.g. a filter hides most of the new posts).
   useEffect(() => {
@@ -1061,7 +1057,7 @@ export default function Community() {
       (entries) => {
         if (entries[0]?.isIntersecting) loadMoreRef.current?.()
       },
-      { root: document.querySelector('main'), rootMargin: '600px 0px' }
+      { root: document.querySelector('main'), rootMargin: '1500px 0px' }
     )
     observer.observe(el)
     return () => observer.disconnect()
@@ -1308,15 +1304,6 @@ export default function Community() {
           </div>
         )}
 
-        {/* Loading skeleton */}
-        {loading && (
-          <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => (
-              <SkeletonCard key={i} tall={i % 2 === 0} />
-            ))}
-          </div>
-        )}
-
         {/* Empty state */}
         {!loading && !error && !stillLooking && filtered.length === 0 && (
           <div className="text-center py-20 space-y-4">
@@ -1349,10 +1336,15 @@ export default function Community() {
           </div>
         )}
 
-        {/* Masonry grid */}
-        {!loading && !error && filtered.length > 0 && (
+        {/* Cards, and the placeholders while they load */}
+        {!error && (loading || stillLooking || filtered.length > 0) && (
           <MasonryGrid
-            items={filtered}
+            key={listKey}
+            items={loading ? NO_POSTS : filtered}
+            hasMore={loading || stillLooking}
+            isComplete={!loading && !(feedTab === 'foryou' && hasMore)}
+            startColumns={restored?.listKey === listKey ? restored.columns : undefined}
+            onColumns={rememberColumns}
             renderItem={(post) => (
               <PostCard
                 key={post.id}
@@ -1369,14 +1361,6 @@ export default function Community() {
         {/* ── For You: infinite scroll ──────────────────────────── */}
         {feedTab === 'foryou' && !loading && !error && (
           <>
-            {loadingMore && (
-              <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4 mt-1" aria-hidden="true">
-                {[1, 2, 3, 4].map((i) => (
-                  <SkeletonCard key={i} tall={i % 2 === 0} />
-                ))}
-              </div>
-            )}
-
             {loadMoreError && (
               <p className="text-center text-[13px] text-[#8d7168] py-6">
                 Couldn't load more posts.{' '}
@@ -1392,10 +1376,6 @@ export default function Community() {
 
             {/* Sentinel stays even when a filter shows 0 posts, so more pages load */}
             {hasMore && !loadMoreError && <div ref={sentinelRef} className="h-px" aria-hidden="true" />}
-
-            {!hasMore && !loadMoreError && posts.length > 0 && (
-              <p className="text-center text-[13px] text-[#8d7168] py-8">You're all caught up.</p>
-            )}
           </>
         )}
       </div>
