@@ -6,7 +6,7 @@ import Avatar from '../components/Avatar'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { photoUrl, PHOTO } from '../utils/photo'
 import { timeAgo } from '../utils/time'
-import { getCommunityFeed, updateRecipePost, deleteRecipePost, getPostById, getPersonalizedPostFeed } from '../api/posts'
+import { getCommunityFeed, getPostCuisines, updateRecipePost, deleteRecipePost, getPostById, getPersonalizedPostFeed } from '../api/posts'
 import { 
   getComments, 
   createComment, 
@@ -890,6 +890,7 @@ export default function Community() {
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0) // goes up on "Try again"
   const [selectedCuisine, setSelectedCuisine] = useState('All')
+  const [allCuisines, setAllCuisines] = useState([])
   const [search, setSearch] = useState('')
   // A post opened from a direct link that is not in the loaded feed
   const [linkedPost, setLinkedPost] = useState(null)
@@ -1123,12 +1124,22 @@ export default function Community() {
   const likeCard = useCallback((postId) => cardActionsRef.current.like(postId), [])
   const openAuthor = useCallback((author) => cardActionsRef.current.author(author), [])
 
+  // For You loads page by page, so its buttons can't come from the loaded posts
+  useEffect(() => {
+    if (feedTab !== 'foryou') return
+    let cancelled = false
+    getPostCuisines()
+      .then((d) => { if (!cancelled) setAllCuisines(d) })
+      .catch(() => {}) // then the buttons come from the loaded posts
+    return () => { cancelled = true }
+  }, [feedTab])
+
   // The chosen cuisine stays visible when another tab has no posts for it
   const cuisineFilters = useMemo(() => {
-    const cuisines = cuisinesIn(posts)
+    const cuisines = feedTab === 'foryou' && allCuisines.length ? allCuisines : cuisinesIn(posts)
     const missing = selectedCuisine !== 'All' && !cuisines.includes(selectedCuisine)
     return ['All', ...cuisines, ...(missing ? [selectedCuisine] : [])]
-  }, [posts, selectedCuisine])
+  }, [feedTab, allCuisines, posts, selectedCuisine])
 
   // Filter posts
   const filtered = useMemo(() => {
@@ -1141,6 +1152,10 @@ export default function Community() {
       return matchCuisine && matchSearch
     })
   }, [posts, selectedCuisine, search])
+
+  const isFiltering = Boolean(search) || selectedCuisine !== 'All'
+  // For You keeps loading pages until something fits the filter
+  const stillLooking = feedTab === 'foryou' && hasMore && !loadMoreError
 
   // Where the open post sits in the visible feed (-1: opened from a direct
   // link and not in this list, so no arrows)
@@ -1303,30 +1318,30 @@ export default function Community() {
         )}
 
         {/* Empty state */}
-        {!loading && !error && filtered.length === 0 && (
+        {!loading && !error && !stillLooking && filtered.length === 0 && (
           <div className="text-center py-20 space-y-4">
             <div className="w-20 h-20 rounded-full bg-[#ffe9e3] flex items-center justify-center mx-auto text-4xl">
-              {feedTab === 'foryou' ? '✨' : feedTab === 'following' ? '👥' : search || selectedCuisine !== 'All' ? '🔍' : '🍽️'}
+              {isFiltering ? '🔍' : feedTab === 'foryou' ? '✨' : feedTab === 'following' ? '👥' : '🍽️'}
             </div>
             <h3 className="text-lg font-bold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-              {feedTab === 'foryou'
+              {isFiltering
+                ? 'No posts match your filter'
+                : feedTab === 'foryou'
                 ? 'Save or like some recipes to get a personalised feed.'
                 : feedTab === 'following'
                 ? "No posts from chefs you follow yet"
-                : search || selectedCuisine !== 'All'
-                ? 'No posts match your filter'
                 : 'No posts yet'}
             </h3>
             <p className="text-sm text-[#8d7168]">
-              {feedTab === 'foryou'
+              {isFiltering
+                ? 'Try a different cuisine or search term'
+                : feedTab === 'foryou'
                 ? 'Interact with recipes across ReciLink to train your personal recommendations graph.'
                 : feedTab === 'following'
                 ? 'Follow more home cooks in the Explore feed to see their delicious creations here!'
-                : search || selectedCuisine !== 'All'
-                ? 'Try a different cuisine or search term'
                 : 'Be the first to share a recipe with the community!'}
             </p>
-            {!search && selectedCuisine === 'All' && feedTab !== 'foryou' && (
+            {!isFiltering && feedTab !== 'foryou' && (
               <button onClick={() => navigate('/post')} className="btn-primary w-auto px-8 mx-auto">
                 Share Your First Recipe
               </button>

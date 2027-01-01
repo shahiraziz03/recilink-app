@@ -51,6 +51,10 @@ export async function createRecipePost(recipeData, postData) {
 export const getCommunityFeed = () =>
   call('get', '/posts', { fallback: 'Failed to fetch community feed' })
 
+/** Cuisines that have posts, most posts first. */
+export const getPostCuisines = () =>
+  call('get', '/posts/cuisines', { fallback: 'Failed to fetch cuisines' })
+
 /** Fetch a single community post by ID. */
 export const getPostById = (postId) =>
   call('get', `/posts/${postId}`, { fallback: 'Failed to fetch post' })

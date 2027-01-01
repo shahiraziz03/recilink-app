@@ -33,7 +33,8 @@ from app.models.recipe import Recipe
 from app.models.social import Follow, PostLike, SavedRecipe
 from app.models.user import Profile, User
 from app.routers.posts import (
-    FOOD_MATCH_MIN, FOR_YOU_CUISINE_BONUS, FOR_YOU_FOLLOW_WEIGHT, FOR_YOU_FOOD_WEIGHT, POPULAR, build_for_you_ranking,
+    FOOD_MATCH_MIN, FOR_YOU_CUISINE_BONUS, FOR_YOU_FOLLOW_WEIGHT, FOR_YOU_FOOD_WEIGHT, FOR_YOU_TRUST, POPULAR,
+    build_for_you_ranking,
 )
 from app.routers.recipes import IngredientMatchRequest, match_recipes, passes_dietary_filter
 from app.routers.recommendations import IngredientsInput, RecommendInput, recommend_recipes, suggest_groceries
@@ -95,6 +96,8 @@ def for_you_by_hand(me, recipes, has, ids, follows, posted_by, diets, food):
     best = [c for c, _ in sorted(count.items(), key=lambda x: (-x[1], x[0]))[:3]]
     bonus = dict(zip(best, FOR_YOU_CUISINE_BONUS))
 
+    saves = len(ids[me])
+    trust = saves / (saves + FOR_YOU_TRUST) if saves else 0  # few saves: too early to know who is alike
     scores = {}
     for r in allowed:
         t, (names, types) = r.title.lower(), food[r.id]
@@ -105,7 +108,7 @@ def for_you_by_hand(me, recipes, has, ids, follows, posted_by, diets, food):
         people = FOR_YOU_FOLLOW_WEIGHT * followed.get(t, 0) / top_n
         taste = aa.get(t, 0) / top_aa
         extra = bonus.get((r.cuisine or "").strip().lower(), 0)
-        scores[r.id] = dict(total=taste + FOR_YOU_FOOD_WEIGHT * match + people + extra, taste=taste, people=people,
+        scores[r.id] = dict(total=trust * taste + FOR_YOU_FOOD_WEIGHT * match + people + extra, taste=taste, trust=trust, people=people,
                             extra=extra, aa=aa.get(t, 0), top_aa=top_aa, n=followed.get(t, 0), top_n=top_n, match=match,
                             closest={n for n, m in alike.items() if m == match},
                             cooks=sum(r.title in has[o] for o in similar))
@@ -160,7 +163,7 @@ def show_for_you(user, users, social, live):
         who = [f"{names.get(o, o)} {w:.4f}" for o, (_, w) in order if title in has[o]]
         print(f"   {title}: by hand {h['total']:.4f}, app {app_score:.4f}   card says: {label}")
         print(f"      similar users who have it: {', '.join(who) or 'none'}")
-        print(f"      {h['aa']:.4f} / {h['top_aa']:.4f} = {h['taste']:.4f}   + food {FOR_YOU_FOOD_WEIGHT:g} x {h['match']:.4f} ({min(h['closest'], default='nothing')})   + follows 0.3 x {h['n']}/{h['top_n']} = {h['people']:.4f}   + cuisine {h['extra']}")
+        print(f"      {h['aa']:.4f} / {h['top_aa']:.4f} = {h['taste']:.4f} x trust {h['trust']:.4f}   + food {FOR_YOU_FOOD_WEIGHT:g} x {h['match']:.4f} ({min(h['closest'], default='nothing')})   + follows 0.3 x {h['n']}/{h['top_n']} = {h['people']:.4f}   + cuisine {h['extra']}")
 
 
 # ---- Ingredients ------------------------------------------------------------

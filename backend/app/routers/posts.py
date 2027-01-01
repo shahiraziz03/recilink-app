@@ -138,6 +138,22 @@ async def get_community_feed(
     posts = result.scalars().all()
     return await _enrich_posts(posts, db, current_user_id=current_user.id if current_user else None)
 
+# ── GET /api/v1/posts/cuisines  ───────────────────────────────────────────────
+
+@router.get("/cuisines", response_model=List[str])
+async def get_post_cuisines(db: AsyncSession = Depends(get_db)):
+    """Cuisines that have posts, most posts first. For the buttons above the feed."""
+    n = func.count(Post.id)
+    result = await db.execute(
+        select(Recipe.cuisine)
+        .join(Post, Post.recipe_id == Recipe.id)
+        .where(Recipe.cuisine.is_not(None), Recipe.cuisine.not_in(["", "General"]))
+        .group_by(Recipe.cuisine)
+        .order_by(n.desc(), Recipe.cuisine)
+    )
+    return list(result.scalars())
+
+
 # ── GET /api/v1/posts/trending  ───────────────────────────────────────────────
 
 @router.get("/trending", response_model=List[PostResponse])
@@ -242,7 +258,9 @@ async def _popular_posts(db: AsyncSession, user: User, skip_recipe_ids: set, lim
 # ── For You ranking (link prediction + food) ────────────────────────────────
 #
 # Score for a recipe:
-#   Adamic-Adar / user's max Adamic-Adar          (0 to 1, who else has it)
+#   trust x Adamic-Adar / user's max Adamic-Adar  (0 to 1, who else has it)
+#     trust = n / (n + 3), n = recipes the user saved or liked. With 3 saves it
+#     is too early to say who cooks like you (50%), with 30 it is clear (91%).
 #   + food match                                  (0 to 1, what is in it)
 #     the best match with a recipe the user saved or liked, core/food_match.py
 #   + 0.3 x followed users who have it / max      (0 to 0.3)
@@ -250,6 +268,7 @@ async def _popular_posts(db: AsyncSession, user: User, skip_recipe_ids: set, lim
 # Ties: Common Neighbours, then title. One post per recipe, newest post.
 # Then every other post the user can see, most liked first (POPULAR).
 
+FOR_YOU_TRUST = 3          # 0 = always trust link prediction fully
 FOR_YOU_FOLLOW_WEIGHT = 0.3
 FOR_YOU_CUISINE_BONUS = [0.2, 0.1, 0.05]
 FOR_YOU_FOOD_WEIGHT = 1.0  # 0 = without the food part
@@ -375,6 +394,7 @@ async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], us
         titles = [p.recipe.title.lower() for p in newest.values()]
         max_aa = max((lp_by_title.get(t, none)["aa"] for t in titles), default=0.0) or 1.0
         max_f = max((follow_by_title.get(t, 0) for t in titles), default=0) or 1
+        trust = len(mine) / (len(mine) + FOR_YOU_TRUST) if mine else 0.0
 
         cards, signals = [], []
         for p in newest.values():
@@ -388,7 +408,7 @@ async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], us
                 match = 0.0
             if graph["aa"] <= 0 and not followed and match < FOOD_MATCH_MIN:
                 continue
-            score = (graph["aa"] / max_aa
+            score = (trust * graph["aa"] / max_aa
                      + FOR_YOU_FOOD_WEIGHT * match
                      + FOR_YOU_FOLLOW_WEIGHT * followed / max_f
                      + bonus.get((r.cuisine or "").strip().lower(), 0.0))

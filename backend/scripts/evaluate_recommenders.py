@@ -18,6 +18,7 @@ Methods
   AA + cuisine        same, plus the cuisine boost
   AA + food           same, plus the food match (core/food_match.py)
   AA + both boosts    follows and cuisine, the live mix before the food match
+  Without trust       everything, but link prediction always counts fully
   For You (live mix)  everything, as in posts.build_for_you_ranking
 
 For the three link prediction methods, a recipe's score is the sum of the
@@ -60,7 +61,7 @@ from app.models.post import Post
 from app.models.recipe import Recipe
 from app.models.social import SavedRecipe, PostLike, Follow
 from app.routers.posts import (
-    FOOD_MATCH_MIN, FOR_YOU_CUISINE_BONUS, FOR_YOU_FOLLOW_WEIGHT, FOR_YOU_FOOD_WEIGHT,
+    FOOD_MATCH_MIN, FOR_YOU_CUISINE_BONUS, FOR_YOU_FOLLOW_WEIGHT, FOR_YOU_FOOD_WEIGHT, FOR_YOU_TRUST,
 )
 
 
@@ -128,7 +129,8 @@ def random_scores(user, train, degree, items, ingredients):
     return dict.fromkeys(items, 0.0)  # all tied, so the shuffle decides
 
 
-def for_you(follows, cuisines, foods, use_follows=True, use_cuisine=True, use_food=True):
+def for_you(follows, cuisines, foods, use_follows=True, use_cuisine=True, use_food=True,
+            use_trust=True):
     """
     The live For You mix. follows: {user: set(users)}, cuisines: {item: str},
     foods: {item: food_profile}.
@@ -161,10 +163,12 @@ def for_you(follows, cuisines, foods, use_follows=True, use_cuisine=True, use_fo
         max_aa = max((aa[i] for i in candidates), default=0) or 1.0
         max_f = max((followed[i] for i in candidates), default=0) or 1
 
+        trust = len(mine) / (len(mine) + FOR_YOU_TRUST) if use_trust and mine else 1.0
+
         # Personalised recipes (1, ...) always come before popular ones (0, ...)
         keys = {}
         for item in candidates:
-            base = aa[item] / max_aa + FOR_YOU_FOLLOW_WEIGHT * followed[item] / max_f
+            base = trust * aa[item] / max_aa + FOR_YOU_FOLLOW_WEIGHT * followed[item] / max_f
             match = max((food_match(foods[item], foods[j]) for j in mine), default=0.0) if use_food else 0.0
             if base > 0 or match >= FOOD_MATCH_MIN:
                 base += FOR_YOU_FOOD_WEIGHT * match + bonus.get(cuisines.get(item), 0.0)
@@ -190,11 +194,12 @@ METHODS = [
 
 def for_you_methods(follows, cuisines, foods):
     return [
-        ("AA + popular", for_you(follows, cuisines, foods, False, False, False)),
-        ("AA + follows", for_you(follows, cuisines, foods, True, False, False)),
-        ("AA + cuisine", for_you(follows, cuisines, foods, False, True, False)),
-        ("AA + food", for_you(follows, cuisines, foods, False, False, True)),
-        ("AA + both boosts", for_you(follows, cuisines, foods, True, True, False)),
+        ("AA + popular", for_you(follows, cuisines, foods, False, False, False, False)),
+        ("AA + follows", for_you(follows, cuisines, foods, True, False, False, False)),
+        ("AA + cuisine", for_you(follows, cuisines, foods, False, True, False, False)),
+        ("AA + food", for_you(follows, cuisines, foods, False, False, True, False)),
+        ("AA + both boosts", for_you(follows, cuisines, foods, True, True, False, False)),
+        ("Without trust", for_you(follows, cuisines, foods, True, True, True, False)),
         (LIVE, for_you(follows, cuisines, foods)),
     ]
 
@@ -246,14 +251,15 @@ def evaluate(methods, history, ingredients, ks, splits, seed, min_items):
 
 def different_people(methods, history, ingredients, foods, seed, rounds=10, saves=3, cards=12):
     """
-    {method: (cards of the user's own type, cards two users have in common)}.
+    {method: (cards of the user's own type in the first 5, in all cards, cards
+    that two users have in common)}.
     Each round makes one new user per type of dish, who saves a few of them.
     """
     items = sorted(ingredients)
     by_type = {t: [i for i in items if t in foods[i][1]] for t in sorted(FOOD_TYPES)}
     by_type = {t: found for t, found in by_type.items() if len(found) >= saves + 5}
     rng = random.Random(seed)
-    own, common = {name: [] for name, _ in methods}, {name: [] for name, _ in methods}
+    top, own, common = ({name: [] for name, _ in methods} for _ in range(3))
     for _ in range(rounds):
         shown = {name: {} for name, _ in methods}
         for kind, found in by_type.items():
@@ -269,10 +275,11 @@ def different_people(methods, history, ingredients, foods, seed, rounds=10, save
                 first = sorted((i for i in items if i not in train[new]),
                                key=lambda i: (-scores[i], tie[i]))[:cards]
                 shown[name][kind] = set(first)
+                top[name].append(sum(kind in foods[i][1] for i in first[:5]))
                 own[name].append(sum(kind in foods[i][1] for i in first))
         for name in shown:
             common[name] += [len(a & b) for a, b in combinations(shown[name].values(), 2)]
-    return list(by_type), {name: (statistics.fmean(own[name]), statistics.fmean(common[name]))
+    return list(by_type), {name: [statistics.fmean(x[name]) for x in (top, own, common)]
                            for name, _ in methods}
 
 
@@ -346,7 +353,7 @@ async def main():
         # Same hidden recipes in each round, so compare round by round
         print(f"\n  {LIVE} against, by NDCG:")
         live = [r[2] for r in results[LIVE][k]]
-        for name in ("Popular", "Adamic-Adar", "AA + popular", "AA + food", "AA + both boosts"):
+        for name in ("Popular", "Adamic-Adar", "AA + popular", "AA + both boosts", "Without trust"):
             diff = [a - b[2] for a, b in zip(live, results[name][k])]
             better, worse = sum(d > 1e-9 for d in diff), sum(d < -1e-9 for d in diff)
             print(f"  {name:<20}{statistics.fmean(diff):>+10.3f}   better in {better}, "
@@ -354,9 +361,9 @@ async def main():
 
     kinds, people = different_people(methods, history, ingredients, foods, args.seed)
     print(f"\nNew users who save 3 recipes of one type ({', '.join(kinds)}), first 12 cards")
-    print(f"  {'Method':<20}{'Own type':>10}{'In common':>11}")
+    print(f"  {'Method':<20}{'Own type':>10}{'In the first 5':>16}{'In common':>11}")
     for name, _ in methods:
-        print(f"  {name:<20}{people[name][0]:>10.1f}{people[name][1]:>11.1f}")
+        print(f"  {name:<20}{people[name][1]:>10.1f}{people[name][0]:>16.1f}{people[name][2]:>11.1f}")
     print("Own type: higher is better. In common with another type of user: lower is more personal.")
 
     print("\nPrecision, recall and NDCG: higher is better. NDCG sd shows how much NDCG changes between rounds.")
