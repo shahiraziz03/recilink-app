@@ -11,6 +11,7 @@ import { uploadImage } from '../api/upload';
 import * as ImagePicker from 'expo-image-picker';
 import { Text, TextInput, Button, Avatar, Empty, Pressable } from '../ui';
 import { color, space, radius, icon } from '../theme';
+import { DIET_OPTIONS } from '../diets';
 
 const CARD_WIDTH = (Dimensions.get('window').width - space.l * 2 - space.m) / 2;
 
@@ -36,8 +37,6 @@ type Stats = {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const TABS = ['My Recipes', 'Collections', 'Tagged', 'Insights'];
-// Each option has a filter rule in the backend (services/dietary.py). Allergen-free = the last three.
-const DIET_OPTIONS = ['Halal', 'Vegetarian', 'Vegan', 'Plant-Based', 'Gluten-Free', 'Keto', 'Nut-Free', 'Dairy-Free', 'Shellfish-Free'];
 
 export default function ProfileScreen({ navigation }: any) {
   const [user, setUser] = useState<User | null>(null);

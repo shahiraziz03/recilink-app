@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient from '../api/apiClient';
 import { Text, TextInput, Button, Check, Empty, Pressable } from '../ui';
 import { color, space, radius, icon } from '../theme';
+import { DIET_OPTIONS } from '../diets';
 
 type ShoppingItem  = { id: string; name: string; checked: boolean; category: string };
 type PantryItem    = { id: string; name: string };
@@ -113,6 +114,11 @@ export default function ShoppingListScreen({ navigation }: any) {
   const [quickAddChecked, setQuickAddChecked]   = useState<Set<string>>(new Set());
   // "Your usual": frequently used ingredients from the profile (FR18)
   const [usual, setUsual] = useState<string[]>([]);
+  // Diet for the Pantry results (FR40). Starts as the diet saved on the
+  // profile; changing it here applies to these results only, the profile
+  // itself is not changed. A ref, so the fetch functions see the latest value.
+  const [diets, setDiets] = useState<string[]>([]);
+  const dietsRef = useRef<string[] | null>(null);
   const quickGroups = usual.length > 0
     ? [{ label: 'Your usual', items: usual.map(toTitleCase) }, ...QUICK_ADD_CATEGORIES]
     : QUICK_ADD_CATEGORIES;
@@ -126,6 +132,21 @@ export default function ShoppingListScreen({ navigation }: any) {
         AsyncStorage.getItem('user_profile'),
       ]).then(([shopRaw, pantryRaw, profileRaw]) => {
         setUsual(profileRaw ? (JSON.parse(profileRaw).usual ?? []) : []);
+        if (dietsRef.current === null) {
+          if (profileRaw) {
+            const saved: string[] = JSON.parse(profileRaw).dietary ?? [];
+            dietsRef.current = saved;
+            setDiets(saved);
+          } else {
+            // Profile not cached on this phone yet: requests send no diet (the
+            // server then uses the saved one) and the chips show it once loaded
+            apiClient.get('/profile/me').then(r => {
+              const saved: string[] = r.data?.dietary_preferences ?? [];
+              dietsRef.current = saved;
+              setDiets(saved);
+            }).catch(() => {});
+          }
+        }
         const loadedItems:  ShoppingItem[] = shopRaw   ? JSON.parse(shopRaw)   : [];
         const loadedPantry: PantryItem[]   = pantryRaw ? JSON.parse(pantryRaw) : [];
         setItems(loadedItems);
@@ -211,6 +232,7 @@ export default function ShoppingListScreen({ navigation }: any) {
     try {
       const res = await apiClient.post('/recipes/can-cook', {
         ingredients: currentPantry.map(p => p.name),
+        dietary: dietsRef.current ?? undefined,
       });
       setCanCook(res.data);
       return res.data;
@@ -226,6 +248,7 @@ export default function ShoppingListScreen({ navigation }: any) {
     try {
       const res = await apiClient.post('/recipes/match', {
         ingredients: currentPantry.map(p => p.name),
+        dietary: dietsRef.current ?? undefined,
       });
       setSuggestions(res.data);
     } catch { setSuggestions([]); }
@@ -233,7 +256,7 @@ export default function ShoppingListScreen({ navigation }: any) {
   };
 
   // Ranked by how many recipes each ingredient would unlock; respects the
-  // dietary preferences saved on the server.
+  // diet chosen on this screen (the saved profile diet by default).
   const fetchToBuy = async (currentPantry: PantryItem[]) => {
     if (currentPantry.length < 2) { setToBuy([]); return; }
     setToBuyLoading(true);
@@ -241,10 +264,18 @@ export default function ShoppingListScreen({ navigation }: any) {
       const res = await apiClient.post('/recipes/grocery-suggestions', {
         ingredients: currentPantry.map(p => p.name),
         shopping: itemsRef.current.map(i => i.name),
+        dietary: dietsRef.current ?? undefined,
       });
       setToBuy(res.data);
     } catch { setToBuy([]); }
     finally { setToBuyLoading(false); }
+  };
+
+  const toggleDiet = (d: string) => {
+    const next = diets.includes(d) ? diets.filter(x => x !== d) : [...diets, d];
+    dietsRef.current = next;
+    setDiets(next);
+    refreshRecipeSections(pantry);
   };
 
   // ── Quick Add helpers ──────────────────────────────────────
@@ -455,6 +486,36 @@ export default function ShoppingListScreen({ navigation }: any) {
           </ScrollView>
         </View>
       </Panel>
+
+      {/* Diet for these results (FR40) */}
+      {pantry.length >= 2 && (
+        <View style={{ marginHorizontal: space.l, marginBottom: space.m }}>
+          <Text style={{ fontSize: 13, color: color.textMuted, marginBottom: space.s }}>
+            Diet for these results{diets.length === 0 ? ' · none' : ''}
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
+            {DIET_OPTIONS.map(d => {
+              const on = diets.includes(d);
+              return (
+                <Pressable
+                  key={d}
+                  onPress={() => toggleDiet(d)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${d} diet`}
+                  style={{
+                    height: 32, paddingHorizontal: space.m, borderRadius: 8, justifyContent: 'center',
+                    backgroundColor: on ? color.accentTint : color.raised,
+                    borderWidth: 1, borderColor: on ? color.accent : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontSize: 14, color: on ? color.accent : color.textSecondary }}>{d}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
       {/* Can Cook Now */}
       {(canCookLoading || canCook.length > 0) && (

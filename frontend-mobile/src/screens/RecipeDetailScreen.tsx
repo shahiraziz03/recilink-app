@@ -60,7 +60,9 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
 
   const [recipe, setRecipe]         = useState<Recipe | null>(null);
   const [loading, setLoading]       = useState(true);
-  const [error, setError]           = useState(false);
+  // FR25: 'not_found' = the server says the recipe doesn't exist (404);
+  // 'failed' = no connection, timeout or server error, worth retrying
+  const [error, setError]           = useState<null | 'not_found' | 'failed'>(null);
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
 
   // Ingredient cart
@@ -83,11 +85,9 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
   const [postingComment, setPostingComment] = useState(false);
   const commentInputRef = useRef<React.ComponentRef<typeof RNTextInput>>(null);
 
-  useEffect(() => {
-    AsyncStorage.getItem('user').then(raw => {
-      if (raw) setCurrentUserId(JSON.parse(raw).id ?? null);
-    });
-
+  const loadRecipe = useCallback(() => {
+    setLoading(true);
+    setError(null);
     Promise.all([
       apiClient.get(`/recipes/${recipeId}`),
       apiClient.get(`/social/recipes/${recipeId}/is-saved`).catch(() => ({ data: { saved: false } })),
@@ -98,9 +98,16 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
       setSavesCount(r.saves_count ?? 0);
       setSaved(savedRes.data.saved ?? false);
       checkIngredients(r.ingredients, true);
-    }).catch(() => setError(true))
+    }).catch((e: any) => setError(e?.response?.status === 404 ? 'not_found' : 'failed'))
       .finally(() => setLoading(false));
   }, [recipeId]);
+
+  useEffect(() => {
+    AsyncStorage.getItem('user').then(raw => {
+      if (raw) setCurrentUserId(JSON.parse(raw).id ?? null);
+    });
+    loadRecipe();
+  }, [loadRecipe]);
 
   // Coming back from the Pantry tab (e.g. after "Done shopping"): refresh the
   // At home / On list tags, but keep whatever the user has ticked.
@@ -239,10 +246,18 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
   }
 
   if (error || !recipe) {
+    const notFound = error === 'not_found';
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: color.bg, justifyContent: 'center', alignItems: 'center' }}>
-        <Empty icon="alert-circle-outline" title="Recipe not found" body="It may have been removed" />
-        <Button title="Go back" variant="secondary" size="m" onPress={() => navigation.goBack()} />
+        {notFound ? (
+          <Empty icon="alert-circle-outline" title="Recipe not found" body="It may have been removed by its owner" />
+        ) : (
+          <Empty icon="cloud-offline-outline" title="Couldn’t load this recipe" body="Check your connection and try again" />
+        )}
+        <View style={{ flexDirection: 'row', gap: space.m }}>
+          <Button title="Go back" variant="secondary" size="m" onPress={() => navigation.goBack()} />
+          {!notFound && <Button title="Try again" icon="refresh" size="m" onPress={loadRecipe} />}
+        </View>
       </SafeAreaView>
     );
   }

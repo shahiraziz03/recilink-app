@@ -32,6 +32,7 @@ export default function EditRecipeScreen({ route, navigation }: any) {
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>(recipe.tags || []);
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -51,6 +52,33 @@ export default function EditRecipeScreen({ route, navigation }: any) {
   };
 
   const removeTag = (tag: string) => setTags(prev => prev.filter(t => t !== tag));
+
+  // FR34: delete own recipe (this screen is only reachable for your own
+  // recipes, FR35), with a confirmation. Deletes the recipe, its community
+  // post, saves, comments and ratings (backend DELETE /recipes/{id}).
+  const handleDelete = () => {
+    Alert.alert(
+      'Delete this recipe?',
+      'It will be removed from the community, with its comments and ratings. This can’t be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete', style: 'destructive', onPress: async () => {
+            setDeleting(true);
+            try {
+              await apiClient.delete(`/recipes/${recipe.id}`);
+              navigation.goBack();
+            } catch (e: any) {
+              const d = e?.response?.data?.detail;
+              Alert.alert('Couldn’t delete the recipe', typeof d === 'string' ? d : 'Check your connection and try again.');
+            } finally {
+              setDeleting(false);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const handleSave = async () => {
     if (!title.trim()) { Alert.alert('Add a recipe name', 'Every recipe needs a name.'); return; }
@@ -173,7 +201,16 @@ export default function EditRecipeScreen({ route, navigation }: any) {
           )}
           <TextInput value={tagInput} onChangeText={handleTagInput} placeholder="e.g. pedas ayam cepat" style={[inputStyle, { marginBottom: space.xxxl }]} />
 
-          <Button title="Save changes" loading={loading} onPress={handleSave} />
+          <Button title="Save changes" loading={loading} disabled={deleting} onPress={handleSave} />
+          <Button
+            title="Delete recipe"
+            icon="trash-outline"
+            variant="ghost"
+            loading={deleting}
+            disabled={loading}
+            onPress={handleDelete}
+            style={{ marginTop: space.m }}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

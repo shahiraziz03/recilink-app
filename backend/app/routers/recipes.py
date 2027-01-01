@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_, cast, String
+from sqlalchemy import select, func, or_, cast, String, delete as sa_delete
 from typing import List, Optional, Union
 from pydantic import BaseModel
 from datetime import datetime
@@ -10,6 +10,7 @@ import asyncio
 from app.db.session import get_db, SessionLocal
 from app.db.neo4j import get_neo4j, driver, run_neo4j, run_neo4j_transaction, normalize_title
 from app.models.recipe import Recipe
+from app.models.post import Post
 from app.services import canonical_ingredients, dietary, ingredient_parser
 from app.models.user import User
 from app.models.social import SavedRecipe, Comment
@@ -652,6 +653,18 @@ async def cleanup_deleted_recipe_in_neo4j(recipe_id: int, title: str, db: AsyncS
             {"concept_name": concept_name}
         ))
 
+        # B2. The title-keyed Recipe node (used by saves, likes and link
+        # prediction) is shared by recipes with the same title: remove it, with
+        # its SAVED / LIKED / CONTAINS links, only when no such recipe is left.
+        if not remaining_recipes:
+            queries.append((
+                """
+                MATCH (r:Recipe) WHERE r.name IS NOT NULL AND toLower(trim(r.name)) = $concept_name
+                DETACH DELETE r
+                """,
+                {"concept_name": concept_name}
+            ))
+
         # C. If concept still exists (because of remaining recipes), update its ingredients
         if remaining_recipes:
             all_ingredients = set()
@@ -814,7 +827,10 @@ async def delete_recipe(
         # 1. Clean up Neo4j atomically
         await cleanup_deleted_recipe_in_neo4j(recipe.id, recipe.title, db)
         
-        # 2. Delete in PostgreSQL
+        # 2. Delete in PostgreSQL. posts.recipe_id has no ON DELETE CASCADE, so
+        # the recipe's community posts go first (their likes cascade in the DB);
+        # saves, comments and ratings cascade from the recipe itself.
+        await db.execute(sa_delete(Post).where(Post.recipe_id == recipe.id))
         await db.delete(recipe)
         await db.commit()
     except Exception as e:

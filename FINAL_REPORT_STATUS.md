@@ -2,6 +2,8 @@
 
 Audit of the project as it is on **2027-01-01**, against **"ReciLink FYP 1 Report.pdf"** (106 PDF pages, in Downloads).
 
+> **Update (same day, after the audit):** FR25, FR34 and FR40 were fixed on mobile and tested with temporary data that was then removed; two backend bugs found by that test were fixed (recipe delete failed when the recipe had a post; deleted recipes left a node in the graph). Changed rows are marked **(updated)**. Work is committed and pushed on `ktest-merge-shahir`.
+
 **How to read this file**
 - **VERIFIED** = I ran it, or read the current code; the command or file path is given.
 - **NOT VERIFIED** = not checked, with the reason.
@@ -17,12 +19,15 @@ Audit of the project as it is on **2027-01-01**, against **"ReciLink FYP 1 Repor
 |---|---|---|
 | Date | 2027-01-01 | VERIFIED (`date`) |
 | Working copy | `C:\Users\anuar\Documents\recilink-app` | VERIFIED |
-| Branch | `ktest-merge-shahir` (local only, no upstream, **not pushed**) | VERIFIED (`git branch --show-current`, `git rev-parse @{u}`) |
-| Latest commit | `8afc580` 2026-12-31 "Merge shahir into ktest: combine web and mobile backend changes" | VERIFIED (`git log -1`) |
+| Branch | `ktest-merge-shahir`, **pushed** to `origin/ktest-merge-shahir` **(updated)** | VERIFIED (`git push -u origin ktest-merge-shahir`) |
+| Commits since the audit | `ab45255` backend, `8ba1311` mobile, `44b4c3c` evaluation kit + this file, then the FR25/FR34/FR40 commit (see `git log`) **(updated)** | VERIFIED (`git log`) |
+| Audited commit | `8afc580` 2026-12-31 "Merge shahir into ktest: combine web and mobile backend changes" | VERIFIED (`git log -1`) |
 | Uncommitted, tracked | 19 files changed (+9,686 / −8,123 lines; most of that is the regenerated `backend/scripts/ingredient_mapping.json`) | VERIFIED (`git status`, `git diff --stat`) |
 | Uncommitted, new files | `backend/app/core/streak.py`, `backend/app/services/ingredient_parser.py`, `backend/app/services/similarity.py`, `backend/scripts/backfill_ingredient_details.py`, `backend/scripts/parser_eval_sample.py`, `backend/scripts/parser_eval_score.py`, `backend/scripts/ingredient_parse_review.json`, `backend/tests/`, `backend/evaluation/`, `frontend-mobile/src/components/` (ListEditor), `frontend-mobile/src/screens/DashboardScreen.tsx`, `frontend-mobile/src/screens/FollowListScreen.tsx`, plus notes (`HANDOFF.md`, `PRODUCT.md`, `VIVA_NOTES.md`, a screenshot, a slides prompt) | VERIFIED (`git status`) |
 
-**Risk:** all work since `8afc580` (merge fixes, streak, parser, dashboard, follower lists, search, similarity, diet rules, password rule, sync speed-up) exists **only in this working copy**. Commit and push before anything else.
+**(updated)** All work is now committed and pushed. Personal notes (`HANDOFF.md`, `VIVA_NOTES.md`, `PRODUCT.md`, a slides prompt, a screenshot) were **deliberately left uncommitted**; `HANDOFF.md` contains a demo password.
+
+**Secrets already in the public repository history (committed before 2026-12-31, not by this work):** a Neo4j password for the *old, deleted* Aura instance in `notebooks/recilinkdummy_graph.ipynb` (and its checkpoint), and a demo-account password in `backend/scripts/api_smoke_test.py`, `api_fr_test.py` and `jupyter/recilink_dataset.json`. VERIFIED (`git grep`). Removing them needs a history rewrite and a force push (affects Shahir); not done.
 
 ### Who built what (from git; uncommitted work has no author in git)
 
@@ -72,7 +77,7 @@ Uncommitted work in this copy was made in Qamarul's working copy (not yet attrib
 | FR22 | The system shall allow users to search for recipes by entering ingredients or keywords | Met | `GET /recipes/search` searches title, description and ingredients (`routers/recipes.py`, `core/search.py`); smoke TC06 ("ayam", 64 results) and TC07 ("santan", 13) PASS | None |
 | FR23 | The system shall display matching recipes ranked by relevance | Met | `core/search.py` `search_rank`, applied in `search_recipes` | None |
 | FR24 | The system shall display full recipe details including recipe name, cuisine, contributor username, difficulty level, preparation time, cooking time, ingredients list, and cooking steps | Met | `RecipeDetailScreen.tsx` (contributor_username, facts, ingredients, steps); parsed amounts and a servings scaler added | Mention structured amounts and scaling |
-| FR25 | The system shall display an error message and provide a retry option if the recipe fails to load | **Partial** | Mobile `RecipeDetailScreen.tsx:241` shows "Recipe not found" with **Go back only, no retry**, and does not tell a network error from a deleted recipe. Web distinguishes a failed load (`frontend-web/src/pages/RecipeDetail.jsx:309`); web retry button NOT VERIFIED | Add a retry on mobile, or word as "web only" |
+| FR25 | The system shall display an error message and provide a retry option if the recipe fails to load | Met **(updated)** | Mobile `RecipeDetailScreen.tsx`: 404 → "Recipe not found"; no connection, timeout or server error → "Couldn't load this recipe" with **Try again** (`loadRecipe`). Classification tested with the app's axios: 404 → not_found, unreachable → failed, timeout → failed, retry → 200 (test D-03). Web distinguishes failures (`RecipeDetail.jsx:309`). Phone UI NOT RUN | None |
 | FR26 | The system shall allow users to save a recipe to their personal bookmarks | Met | `RecipeDetailScreen.tsx:117` → `POST /social/recipes/{id}/save` | None |
 | FR27 | The system shall allow users to remove a recipe from their bookmarks | Met | Same endpoint toggles (save/unsave) | Describe as a toggle (see UC-10) |
 | FR28 | The system shall allow any authenticated user to post a recipe to the community | Met | `PostScreen.tsx` → `POST /recipes` then `POST /posts` | None |
@@ -81,13 +86,13 @@ Uncommitted work in this copy was made in Qamarul's working copy (not yet attrib
 | FR31 | The system shall save the posted recipe to the recipe database upon successful submission | Met | `routers/recipes.py` `create_recipe` (PostgreSQL + Neo4j sync) | None |
 | FR32 | The system shall display the recipe owner's username on each posted recipe | Met | `CommunityScreen.tsx` author row (`posted_by.username`); recipe page shows contributor | None |
 | FR33 | The system shall allow users to edit their own posted recipes | Met | `EditRecipeScreen.tsx:70` → `PUT /recipes/{id}` | None |
-| FR34 | The system shall allow users to delete their own posted recipes | **Partial** | **Web only**: `frontend-web/src/pages/Community.jsx:345` → `DELETE /posts/{id}` (also deletes the recipe, `routers/posts.py`). **Mobile has no delete** (no `DELETE /recipes` or `/posts` call in `frontend-mobile/src`) | Add delete to mobile, or word as "web" |
+| FR34 | The system shall allow users to delete their own posted recipes | Met **(updated)** | Mobile: "Delete recipe" with a confirmation on `EditRecipeScreen.tsx` (reachable only for own recipes) → `DELETE /recipes/{id}`; the backend now removes the recipe's posts first (`routers/recipes.py` `delete_recipe`) and the graph nodes (`cleanup_deleted_recipe_in_neo4j`). Web: `Community.jsx:345` → `DELETE /posts/{id}`. End-to-end test C-04 PASS | None |
 | FR35 | The system shall only display edit and delete options on recipes owned by the logged-in user | Met | Mobile compares owner with `currentUserId` (`RecipeDetailScreen.tsx`); backend returns 403 for others (smoke TC10 PASS) | None |
 | FR36 | The system shall allow users to comment on a recipe post | Met | `RecipeDetailScreen.tsx:141` `/social/recipes/{id}/comments` | None |
 | FR37 | The system shall allow users to rate a recipe from 1 to 5 stars | Met | `RecipeDetailScreen.tsx:95` `/social/recipes/{id}/rating`; table `recipe_ratings` | Add `recipe_ratings` to 3.3.3 |
 | FR38 | The system shall allow users to update their existing rating on a recipe | Met | `PUT /social/recipes/{id}/rating` upserts (unique user_id + recipe_id) | None |
 | FR39 | The system shall allow users to select ingredients they currently have on hand | Met | Pantry (`ShoppingListScreen.tsx`) → `POST /recipes/match` and `/can-cook` | None |
-| FR40 | The system shall allow users to specify dietary preferences for filtering recommendations | **Partial** | Mobile Pantry applies the diet **saved in the profile** (`ShoppingListScreen.tsx:236` comment; no diet control on the screen). Web Recommendations reads and offers diet filters (`frontend-web/src/pages/Recommendations.jsx:296`; interactive filter NOT VERIFIED in detail) | Say "from the profile (mobile) or on the Recommendations page (web)" |
+| FR40 | The system shall allow users to specify dietary preferences for filtering recommendations | Met **(updated)** | Mobile Pantry: "Diet for these results" chips (`ShoppingListScreen.tsx`, shared list `src/diets.ts`), starting from the saved profile diet; sent as `dietary` to `/recipes/match`, `/can-cook` and `/grocery-suggestions`. Test R-03: Vegetarian swaps 6 of 12 results, 0 of 12 break the diet. Web Recommendations reads and offers diet filters (`Recommendations.jsx:296`) | None |
 | FR41 | The system shall disable the recommendation button until at least one ingredient is selected | **Partial** | There is **no button**: results update as ingredients are picked; with none picked, nothing is shown | Reword to "results appear as soon as one ingredient is selected" |
 | FR42 | The system shall generate a ranked list of personalised recipe recommendations based on the user's ingredient input | Met | `routers/recipes.py` `match_recipes` (fewest missing, then share covered) | See section 7 for the exact method |
 | FR43 | The system shall display each recommendation with recipe name, cuisine type, and match relevance | Met | `match_percent`, `cuisine` in `MatchSuggestion`; shown in `ShoppingListScreen.tsx` | None |
@@ -107,8 +112,8 @@ Uncommitted work in this copy was made in Qamarul's working copy (not yet attrib
 | FR57 | The system shall allow users to filter the dashboard by cuisine or ingredient | Met | `DashboardScreen.tsx:197` `pickCuisine`, ingredient chips `pickIngredient` | None |
 
 ### Totals (VERIFIED against code as above)
-- **Met: 50**
-- **Partial: 6**: FR07, FR13, FR25, FR34, FR40, FR41
+- **Met: 53** **(updated, was 50)**
+- **Partial: 3**: FR07, FR13, FR41 **(updated: FR25, FR34, FR40 now met)**
 - **Not met: 1**: FR15
 
 ### The earlier audit's "6 partial FRs"
@@ -162,12 +167,12 @@ Performance measured in this audit: backend on the audit PC (AMD Ryzen 5 5500, 6
 | UC-6 Dietary Preferences | Matches; options are Halal, Vegetarian, Vegan, Plant-Based, Gluten-Free, Keto, Nut-Free, Dairy-Free, Shellfish-Free | Cancel: matches | — | Update the option list |
 | UC-7 Browse Recipes | Differs: default order is **newest first**, not "number of saves" (`routers/recipes.py` `get_recipes`, `order_by(created_at desc)`) | Select recipe → View details: matches (report says "UC-8: View Recipe Details", should be UC-9) | No filter matches → message: present in search UI (not re-checked in detail) | Fix the default-order wording and the UC number |
 | UC-8 Search Recipes | Matches (title, description, ingredients; ranked by relevance) | Multiple ingredients: differs: **every word must match** (AND), ranked by relevance, not "at least one ingredient, ranked by number matched" (`search_recipes`) | Empty search → "all recipes by popularity": differs (newest first). No match → message: matches on Community (new "No posts match" state); Home NOT VERIFIED | Update, and remove the "//needed or not" note left in the report text (PDF p. 49) |
-| UC-9 View Recipe Details | Matches, plus parsed amounts and a servings scaler | Save → UC-10 (report says "UC-9: Save", should be UC-10; "//needed to state…" note left in text, PDF p. 50) | Fails to load → error + retry: **mobile has no retry** (FR25) | See FR25 |
+| UC-9 View Recipe Details | Matches, plus parsed amounts and a servings scaler | Save → UC-10 (report says "UC-9: Save", should be UC-10; "//needed to state…" note left in text, PDF p. 50) | Fails to load → error + retry: matches **(updated)**: retry on network errors, "not found" on 404 | None |
 | UC-10 Save / Bookmark | Matches | "Already bookmarked → message + offer removal": differs: the icon simply **toggles** (tap again to remove), no message | — | Reword; remove "//needed or not" (PDF p. 51) |
 | UC-11 Post Recipe | Matches (photo, fields, ingredients, steps, tags; knowledge graph updated) | — | Missing fields or photo → error: matches | Graph update is partial: a new recipe joins the raw ingredient graph at once but the canonical ingredient graph only after `normalize_ingredients.py` runs |
-| UC-12 Manage Own Recipe | Edit: matches on mobile. **Delete: web only** | Cancel delete: web only | — | FR34 |
+| UC-12 Manage Own Recipe | Edit and delete with confirmation: matches on mobile and web **(updated)** | Cancel delete: matches (Cancel in the confirmation) | — | On mobile, Edit and Delete are on the Edit screen opened from the profile's recipe grid |
 | UC-13 Comment and Rate | Matches | Update existing rating: matches | — | None |
-| UC-14 Get Recipe Recommendation | Differs: no "submit" step and no button; results update live (mobile Pantry). Diet comes from the saved profile on mobile | No diet → no filter: matches | Submit with no ingredient → error: differs (nothing is shown instead) | FR40, FR41 |
+| UC-14 Get Recipe Recommendation | Differs: no "submit" step and no button; results update live (mobile Pantry). Diet can be chosen on the Pantry screen **(updated)** | No diet → no filter: matches | Submit with no ingredient → error: differs (nothing is shown instead) | FR41 |
 | UC-15 View Recommendation Results | Matches (name, cuisine, match %) | Save → "UC-9" in report, should be UC-10 | No results → message: matches | Fix UC number |
 | UC-16 Get Grocery Suggestion | Matches, but the "current ingredient list" is the **pantry list stored on the phone** (`AsyncStorage`, `ShoppingListScreen.tsx:21`), not the server profile | Add to shopping list: matches | No missing ingredients → message: matches | Say where the ingredient list lives |
 | UC-17 View Grocery List | Matches (name, category, unlock count) | Add → UC-18: matches | — | None |
@@ -199,7 +204,7 @@ Performance measured in this audit: backend on the audit PC (AMD Ryzen 5 5500, 6
 | Ch. 4 Stakeholder (pp. 39–42) | AP1 meetings | — | Add | Add FYP 2 meetings or supervisor feedback, if any (question 3) |
 | 5.1 Use case diagram (p. 43) | Includes Google login | Not implemented | Update | Mark Google as future work or remove |
 | 5.2 UC descriptions (pp. 44–56) | See section 4 | — | Update | Fix UC-3, 7, 8, 10, 12, 14, 16; fix cross-references (UC-7→"UC-8", UC-9→"UC-9", UC-15→"UC-9"); delete leftover "//needed or not" notes (pp. 49–51) |
-| 5.3 FRs (pp. 57–61) | See section 2 | — | Update | FR07, FR13, FR15, FR25, FR34, FR40, FR41 wording; FR20 UC label "UC-6" → UC-7 |
+| 5.3 FRs (pp. 57–61) | See section 2 | — | Update | FR07, FR13, FR15, FR41 wording (FR25, FR34, FR40 now met, **updated**); FR20 UC label "UC-6" → UC-7 |
 | 5.4 NFRs (pp. 61–62) | Targets only; "10The system" typo in NFR-10 | Measured results (section 3) | Add / fix typo | Add a "Result" column in the testing chapter |
 | 5.5 Activity diagrams (pp. 63–83) | AP1 flows | Flows changed (UC-3 code, UC-14 live results, UC-8 search, UC-10 toggle) | Update | Redraw the changed ones |
 | 5.6 HTA (p. 84) | — | NOT VERIFIED (diagram image) | Check | — |
@@ -328,6 +333,15 @@ Run in this audit (read-only scripts, current Supabase data):
 
 **Metrics not computed anywhere:** AUC, MRR, Hits@K for user–recipe links (`evaluate_ingredient_recs.py` has Hit@K for ingredients only).
 
+### Is the evaluated Jaccard ingredient method the one the app uses? **No** (VERIFIED, **updated**)
+| Where | What it does | Evaluated? |
+|---|---|---|
+| Mobile Pantry "Ingredients to buy" (`ShoppingListScreen.tsx` → `POST /recipes/grocery-suggestions`) | Unlock counting: missing canonical ingredients ranked by recipes they alone complete | **Not evaluated** |
+| Web Grocery page (`frontend-web/src/pages/Grocery.jsx:251` → `POST /recommendations/grocery`) | Sum of canonical `CO_OCCURS` frequencies with the input ingredients (top 5); input is lower-cased but **not** mapped to canonical names (e.g. "santan" does not become "coconut milk") | Close to the **"cooccurrence"** row (NDCG@10 0.294), not Jaccard |
+| `scripts/evaluate_ingredient_recs.py` "jaccard" (line 92): Σ co(g,x) / (df(g)+df(x)−co(g,x)) | — | NDCG@10 **0.329**, but **no endpoint uses it** |
+
+So the report must not claim the app's grocery suggestions score 0.329. Options: (1) change `/recommendations/grocery` to the Jaccard formula and map input through `canonical_ingredients.pantry_item` (small change, then the evaluated number applies to the web Grocery page); (2) add an offline evaluation of the unlock-counting method used on mobile (same hold-out: hide ingredients, count recipes unlocked, score the hidden ones).
+
 ### Smallest valid evaluation to add
 Link prediction on the **recipe–ingredient graph**, where there is enough data (516 recipes): hide a random 10–20% of `CONTAINS` edges per recipe, score each candidate ingredient for that recipe with Common Neighbours, Jaccard and Adamic-Adar computed through the other recipes, and report **AUC** (hidden edge vs a random non-edge, averaged over pairs), **Hits@10** and **MRR**, against popularity, with a fixed seed. This is an extension of `evaluate_ingredient_recs.py`. For **user–recipe** links, a valid test needs more interaction data: either real test users (e.g. 10–15 people each saving about 10 recipes), or a clearly labelled synthetic population (`scripts/seed_testusers.py` exists; it writes data, so NOT RUN).
 
@@ -383,7 +397,8 @@ Actual results are only for tests run in this audit; everything else is NOT RUN.
 | TC08 | FR20 | — | Pages 1–4 of the feed | 12 per page | no duplicates | 48/48 unique | PASS |
 | TC09 | FR25 | — | GET /recipes/99999999 | missing id | 404 | 404 | PASS |
 | D-01 | FR19 | — | Browse filter | pork belly + halal; peanuts + Nut-Free | excluded | excluded | PASS |
-| D-02 | FR25 | Backend off | Open a recipe on the phone | — | error + retry | — | NOT RUN (phone; expected to FAIL: no retry) |
+| D-02 | FR25 | Backend off | Open a recipe on the phone | — | error + retry | — | NOT RUN (phone) |
+| D-03 | FR25 | — | Same axios library and classification as `RecipeDetailScreen.tsx` **(updated)** | 404 URL; unreachable port; 1 ms timeout; then a normal request | not_found; failed; failed; 200 | not_found; failed; failed; 200 | PASS |
 | FT14, FT18–19 | FR21–23 | — | filters, relevance, ingredient match | — | — | — | NOT RUN (inside `api_fr_test`) |
 
 **Module 4: Community**
@@ -394,7 +409,8 @@ Actual results are only for tests run in this audit; everything else is NOT RUN.
 | C-02 | FR30 | — | Post with no cover photo | — | "Add a cover photo" alert | — | NOT RUN (phone) |
 | FT01–03 | FR37–38 | — | rate 4, re-rate 5; rate 6; rate without login | — | 200 / 422 / 401 | — | NOT RUN (writes) |
 | FT20–21 | FR29 | — | upload without login; upload a non-image | — | 401 / 400 | — | NOT RUN |
-| C-03 | FR34 | Own recipe on mobile | Look for Delete | — | Delete option | — | NOT RUN (code shows none: expected FAIL) |
+| C-03 | FR34 | Own recipe on mobile | Edit screen → Delete recipe → Cancel, then Delete | — | Confirmation; deleted | — | NOT RUN (phone) |
+| C-04 | FR34, FR35, NFR-07 **(updated)** | Temporary recipe + post by user A; user B saves, comments, rates, likes | B: DELETE /recipes/{id}; A: DELETE; check every table and the graph | temporary data | 403; 204; no rows left; graph equal to a full rebuild; all counts back to the start | 403; 204 in 1.58 s; 0 rows left in recipes, posts, saved_recipes, comments, recipe_ratings, post_likes; no Recipe (both shapes), DishConcept or temp Ingredient left; raw pairs 0 differences; all 10 counts equal to the start | PASS |
 
 **Module 5: Recommendation**
 | Test ID | FR / UC | Precondition | Steps | Test data | Expected | Actual | Result |
@@ -408,6 +424,7 @@ Actual results are only for tests run in this audit; everything else is NOT RUN.
 | R-01 | FR42 | — | Similar to "Nasi Lemak" #1 and #424 | — | other nasi lemak first | #1 → Nasi Lemak, nasi lemak kruk krak, Nasi Lemak Sotong; #424 → Nasi Lemak, nasi lemak kruk krak, Quick Nasi Biryani | PASS |
 | FT11–13 | FR40, 19, 43 | — | vegetarian filter; saved diet; relevance | — | — | — | NOT RUN |
 | R-02 | FR41, FR44 | — | Pantry with no ingredients on phone | empty | nothing shown / message | — | NOT RUN (phone) |
+| R-03 | FR40 **(updated)** | — | POST /recipes/match, /can-cook, /grocery-suggestions with `dietary` none / [] / Vegetarian / Vegetarian + Nut-Free | 8 pantry items incl. chicken | Vegetarian changes results, none break the diet | almost-ready: 6 of 12 recipes swapped, 0 of 12 break the diet; to-buy 3 → 2 | PASS |
 
 **Module 6: Grocery**
 | Test ID | FR / UC | Precondition | Steps | Test data | Expected | Actual | Result |
@@ -477,6 +494,9 @@ Cold-start times (first request after a restart) were not measured in this audit
 | Adding ingredients one by one was slow | Manual "Add" per line | Auto-growing lists, keyboard dictation, paste splitting (`components/ListEditor.tsx`) | Earlier splitting test 8/8 (not this audit); phone NOT RUN |
 | Free-text amounts thrown away | Normaliser strips amounts | `services/ingredient_parser.py`; 534 recipes backfilled | PT tests 32/32 PASS |
 | Supabase paused, Aura instance deleted | Free-tier inactivity | Supabase restored; new Aura instance rebuilt from PostgreSQL | Smoke 16/16 PASS |
+| **(updated)** Deleting a recipe that has a community post failed | `posts.recipe_id` has no ON DELETE CASCADE and the Recipe→posts relationship has none either | `delete_recipe` deletes the recipe's posts first (likes cascade) | C-04 PASS |
+| **(updated)** Deleted recipes left a node and SAVED / LIKED links in the graph | Cleanup removed only the ID-keyed Recipe node, not the title-keyed one used by link prediction | `cleanup_deleted_recipe_in_neo4j` also removes the title-keyed node when no recipe with that title remains | C-04 PASS (found by the first run of C-04; its one leftover node was removed) |
+| **(updated)** No retry when a recipe fails to load; no delete on mobile; no diet choice on Pantry | Missing features (FR25, FR34, FR40) | See section 2 | D-03, C-04, R-03 PASS |
 
 ### 8f. FR → test traceability
 | FR | Tests |
@@ -495,15 +515,15 @@ Cold-start times (first request after a restart) were not measured in this audit
 | FR20 | TC08 |
 | FR21, FR23 | FT14, FT18 (NOT RUN) |
 | FR22 | TC06, TC07, FT19 (NOT RUN) |
-| FR25 | TC09 (API side), D-02 (NOT RUN) |
+| FR25 | TC09 (API side), D-03, D-02 (NOT RUN) |
 | FR29 | FT20–21 (NOT RUN) |
 | FR30 | C-02 (NOT RUN) |
 | FR28, FR31 | C-01 (NOT RUN) |
-| FR34 | C-03 (NOT RUN) |
+| FR34 | C-04, C-03 (NOT RUN) |
 | FR35 | TC10 |
 | FR37, FR38 | FT01–03 (NOT RUN) |
 | FR39 | TC11, TC13, TC14 |
-| FR40 | FT11 (NOT RUN) |
+| FR40 | R-03, FT11 (NOT RUN) |
 | FR41, FR44 | R-02 (NOT RUN) |
 | FR42 | TC11, TC12, TC15, TC16, R-01 |
 | FR43 | TC12, FT13 (NOT RUN) |
@@ -516,7 +536,7 @@ Cold-start times (first request after a restart) were not measured in this audit
 | FR56 | P-03 |
 
 **FRs with no test at all:** FR04, FR08, FR09, FR15 (not implemented), FR16, FR18, FR24, FR26, FR27, FR32, FR33, FR36.
-**FRs with only NOT RUN tests in this audit:** FR02, FR03, FR07, FR11–14, FR21, FR23, FR28–31, FR34, FR37, FR38, FR40, FR41, FR44, FR47–55, FR57.
+**FRs with only NOT RUN tests in this audit:** FR02, FR03, FR07, FR11–14, FR21, FR23, FR28–31, FR37, FR38, FR41, FR44, FR47–55, FR57.
 
 ### 8g. Manual checklist for the phone
 Use the APK or Expo Go. Record pass/fail and a screenshot for each item.
@@ -529,12 +549,12 @@ Use the APK or Expo Go. Record pass/fail and a screenshot for each item.
 - [ ] Usual ingredients: add and remove
 - [ ] Home: browse; each filter (cuisine, difficulty, time, tag); search by dish name and by an ingredient in Malay
 - [ ] Recipe page: details, parsed amounts, servings −/+ scaling, save/unsave, rate and re-rate, comment
-- [ ] Recipe page with the backend stopped (FR25: expect "Recipe not found", no retry)
+- [ ] Recipe page with the backend stopped (FR25: expect "Couldn't load this recipe" + Try again; start the backend, tap Try again, recipe appears)
 - [ ] Post: without photo; without cuisine; full post; voice entry ("next" between items); paste a list
-- [ ] Edit own recipe; confirm no edit option on other people's recipes; look for Delete (FR34: not on mobile)
+- [ ] Edit own recipe; confirm no edit option on other people's recipes; Delete recipe → Cancel, then Delete (FR34)
 - [ ] Community: search by author, by dish, and for nonsense (shows "No posts match"); tap an author
 - [ ] Followers / Following lists on own and others' profiles
-- [ ] Pantry: add items; almost-ready list with match %; can-cook; "no recipes match" state
+- [ ] Pantry: add items; almost-ready list with match %; can-cook; "no recipes match" state; change the Diet chips and see the results change (FR40)
 - [ ] Grocery suggestions: categories and unlock counts; add to list; tick; remove; Clear completed
 - [ ] Dashboard: headline, stat cards, streak, cuisine chips, ingredient graph, Show more, bars tapping
 - [ ] Check in; confirm the streak on Profile and Dashboard
@@ -552,9 +572,10 @@ Use the APK or Expo Go. Record pass/fail and a screenshot for each item.
 3. **For You feed is slow**: 6.4 s average, 8.8 s slowest (NFR-01 target 3 s). GET /posts loads all 484 posts in one request (4.9 s).
 4. **Google sign-in (FR15)** not implemented.
 5. **Password reset e-mail** needs SMTP; without it the code only appears in the server log (FR07).
-6. **Mobile gaps:** no recipe delete (FR34), no retry on recipe load errors (FR25), diet chosen only in the profile (FR40). Web: e-mail read-only (FR13).
+6. **Web gap:** e-mail is read-only on web (FR13). (FR25, FR34 and FR40 gaps on mobile are fixed, **updated**.)
 7. **Canonical ingredient graph** is refreshed only by running `scripts/normalize_ingredients.py`; new posts don't join it automatically.
-8. **Two Recipe node shapes** in Neo4j (ID-keyed and title-keyed), maintained separately.
+8. **Two Recipe node shapes** in Neo4j (ID-keyed and title-keyed), maintained separately (delete now cleans both, **updated**).
+15. **The best evaluated ingredient method (Jaccard) is not the one the apps use** (section 7).
 9. **Pantry and shopping list live only on the phone** (AsyncStorage): no sync between devices or with the web.
 10. **Ingredient parser accuracy not measured yet** (sample prepared, unlabelled). Known hard cases: lines listing two ingredients with separate amounts, and long product names.
 11. **Diet rules are keyword-based** over canonical names: they check ingredient names, not certification (halal) or hidden allergens in processed products.
@@ -591,7 +612,8 @@ Use the APK or Expo Go. Record pass/fail and a screenshot for each item.
 
 ## 11. Questions for you
 1. **Which branch is final?** The uncommitted work is on local `ktest-merge-shahir`. Will Shahir merge it into `main`, and which commit will you submit?
-2. **Web features:** should the FINAL report count the web app's versions of FR13, FR25, FR34 and FR40, or report per app? Shahir's web was only partly checked here.
+2. **Web features:** should the FINAL report report FR13 per app (mobile can change e-mail, web cannot)? Shahir's web was only partly checked here.
+11. **Grocery method (updated):** switch the web Grocery endpoint to the evaluated Jaccard formula, or evaluate the unlock-counting method mobile uses?
 3. **Stakeholder sessions in FYP 2:** were there any supervisor or domain-expert meetings after AP1 to add to Chapter 4?
 4. **Deployment:** will the system be hosted for the assessors? That decides how NFR-02/03/04 are reported.
 5. **Evaluation:** do you want the recipe–ingredient link prediction evaluation (AUC, Hits@10, MRR) added, and can you recruit real users for user–recipe interactions and a SUS test?
