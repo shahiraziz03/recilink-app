@@ -12,6 +12,8 @@ import SimilarRecipesScreen from '../screens/SimilarRecipesScreen';
 import PostScreen from '../screens/PostScreen';
 import ShoppingListScreen from '../screens/ShoppingListScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import DashboardScreen from '../screens/DashboardScreen';
+import FollowListScreen from '../screens/FollowListScreen';
 import EditRecipeScreen from '../screens/EditRecipeScreen';
 import PublicProfileScreen from '../screens/PublicProfileScreen';
 import { color, font } from '../theme';
@@ -30,6 +32,7 @@ function HomeStackScreen() {
       <HomeStack.Screen name="CookMode" component={CookModeScreen} options={{ gestureEnabled: false }} />
       <HomeStack.Screen name="SimilarRecipes" component={SimilarRecipesScreen} />
       <HomeStack.Screen name="PublicProfile" component={PublicProfileScreen} />
+      <HomeStack.Screen name="FollowList" component={FollowListScreen} />
     </HomeStack.Navigator>
   );
 }
@@ -44,6 +47,7 @@ function CommunityStackScreen() {
       <CommunityStack.Screen name="CookMode" component={CookModeScreen} options={{ gestureEnabled: false }} />
       <CommunityStack.Screen name="SimilarRecipes" component={SimilarRecipesScreen} />
       <CommunityStack.Screen name="PublicProfile" component={PublicProfileScreen} />
+      <CommunityStack.Screen name="FollowList" component={FollowListScreen} />
     </CommunityStack.Navigator>
   );
 }
@@ -57,6 +61,7 @@ function PantryStackScreen() {
       <PantryStack.Screen name="CookMode" component={CookModeScreen} options={{ gestureEnabled: false }} />
       <PantryStack.Screen name="SimilarRecipes" component={SimilarRecipesScreen} />
       <PantryStack.Screen name="PublicProfile" component={PublicProfileScreen} />
+      <PantryStack.Screen name="FollowList" component={FollowListScreen} />
     </PantryStack.Navigator>
   );
 }
@@ -65,11 +70,13 @@ function ProfileStackScreen() {
   return (
     <ProfileStack.Navigator screenOptions={{ headerShown: false }}>
       <ProfileStack.Screen name="ProfileMain" component={ProfileScreen} />
+      <ProfileStack.Screen name="Dashboard" component={DashboardScreen} />
       <ProfileStack.Screen name="EditRecipe" component={EditRecipeScreen} />
       <ProfileStack.Screen name="RecipeDetail" component={RecipeDetailScreen} />
       <ProfileStack.Screen name="CookMode" component={CookModeScreen} options={{ gestureEnabled: false }} />
       <ProfileStack.Screen name="SimilarRecipes" component={SimilarRecipesScreen} />
       <ProfileStack.Screen name="PublicProfile" component={PublicProfileScreen} />
+      <ProfileStack.Screen name="FollowList" component={FollowListScreen} />
     </ProfileStack.Navigator>
   );
 }

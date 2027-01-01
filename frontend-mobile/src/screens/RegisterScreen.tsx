@@ -25,6 +25,10 @@ export default function RegisterScreen({ navigation }: any) {
       return;
     }
 
+    if (password.length < 8) {
+      Alert.alert('Password too short', 'Use at least 8 characters.');
+      return;
+    }
     if (password !== confirmPassword) {
       Alert.alert('Passwords don’t match', 'Type the same password twice.');
       return;
@@ -76,7 +80,7 @@ export default function RegisterScreen({ navigation }: any) {
             </Field>
 
             <Field label="Password">
-              <PasswordInput value={password} onChangeText={setPassword} placeholder="Create a password" />
+              <PasswordInput value={password} onChangeText={setPassword} placeholder="At least 8 characters" />
             </Field>
 
             <Field label="Confirm password" style={{ marginBottom: space.xxl }}>

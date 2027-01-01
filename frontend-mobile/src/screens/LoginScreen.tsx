@@ -68,8 +68,8 @@ export default function LoginScreen({ navigation }: any) {
   };
 
   const resetPassword = async () => {
-    if (resetCode.trim().length !== 6 || resetPw.length < 6) {
-      Alert.alert('Check the form', 'Enter the 6-digit code and a new password of at least 6 characters.');
+    if (resetCode.trim().length !== 6 || resetPw.length < 8) {
+      Alert.alert('Check the form', 'Enter the 6-digit code and a new password of at least 8 characters.');
       return;
     }
     setResetBusy(true);
@@ -183,7 +183,7 @@ export default function LoginScreen({ navigation }: any) {
                     value={resetCode} onChangeText={setResetCode} />
                 </Field>
                 <Field label="New password" style={{ marginBottom: space.xxl }}>
-                  <PasswordInput value={resetPw} onChangeText={setResetPw} placeholder="At least 6 characters" />
+                  <PasswordInput value={resetPw} onChangeText={setResetPw} placeholder="At least 8 characters" />
                 </Field>
                 <Button title="Reset password" loading={resetBusy} onPress={resetPassword} />
                 <Pressable onPress={sendCode} hitSlop={8} style={{ alignSelf: 'center', marginTop: space.xl }}>

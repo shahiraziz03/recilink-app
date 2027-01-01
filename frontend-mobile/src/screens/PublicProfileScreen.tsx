@@ -140,12 +140,24 @@ export default function PublicProfileScreen({ route, navigation }: any) {
             </View>
 
             <View style={{ flexDirection: 'row', marginTop: space.xxl }}>
-              {stats.map(st => (
-                <View key={st.label} style={{ flex: 1 }}>
-                  <Text mono style={{ fontSize: 20, fontWeight: '500' }}>{st.value}</Text>
-                  <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2 }}>{st.label}</Text>
-                </View>
-              ))}
+              {stats.map(st => {
+                const mode = st.label === 'Followers' ? 'followers' : st.label === 'Following' ? 'following' : null;
+                const body = (
+                  <>
+                    <Text mono style={{ fontSize: 20, fontWeight: '500' }}>{st.value}</Text>
+                    <Text style={{ fontSize: 13, color: mode ? color.accent : color.textMuted, marginTop: 2 }}>{st.label}</Text>
+                  </>
+                );
+                return mode ? (
+                  <Pressable
+                    key={st.label}
+                    onPress={() => navigation.navigate('FollowList', { userId: userId, username: profile.username, mode })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${st.value} ${st.label.toLowerCase()}, show list`}
+                    style={{ flex: 1 }}
+                  >{body}</Pressable>
+                ) : <View key={st.label} style={{ flex: 1 }}>{body}</View>;
+              })}
             </View>
 
             <Button

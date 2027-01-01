@@ -51,7 +51,8 @@ type FeedItem =
   | { type: 'community_post'; post: CommunityPost; key: string }
   | { type: 'section_header'; title: string; key: string }
   | { type: 'dataset_row'; left: DatasetRecipe; right?: DatasetRecipe; key: string }
-  | { type: 'no_community'; key: string };
+  | { type: 'no_community'; key: string }
+  | { type: 'no_results'; key: string };
 
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -69,6 +70,9 @@ export default function CommunityScreen({ navigation }: any) {
   const [datasetLoading, setDatasetLoading]     = useState(true);
   const [datasetLoadingMore, setDatasetLoadingMore] = useState(false);
   const [search, setSearch]     = useState('');
+  const listRef = useRef<FlatList<FeedItem>>(null);
+  // New results start at the top, not at the old scroll position
+  useEffect(() => { listRef.current?.scrollToOffset({ offset: 0, animated: false }); }, [search]);
   const [refreshing, setRefreshing] = useState(false);
   const [saved, setSaved]       = useState<Set<number>>(new Set());
 
@@ -149,23 +153,30 @@ export default function CommunityScreen({ navigation }: any) {
     } catch { /* silent */ }
   };
 
+  // Search by recipe name, caption, author (with or without @) and cuisine.
+  // Every word must match somewhere, so "ayam khairulaming" narrows to his ayam posts.
+  const query = search.trim().toLowerCase().replace(/^@/, '');
   const filteredCommunity = useMemo(() => {
-    if (!search) return communityPosts;
-    const q = search.toLowerCase();
-    return communityPosts.filter(p => p.recipe.title.toLowerCase().includes(q));
-  }, [communityPosts, search]);
+    if (!query) return communityPosts;
+    const words = query.split(/\s+/);
+    return communityPosts.filter(p => {
+      const text = [p.recipe?.title, p.caption, p.posted_by?.username, p.recipe?.cuisine]
+        .filter(Boolean).join(' ').toLowerCase();
+      return words.every(w => text.includes(w.replace(/^@/, '')));
+    });
+  }, [communityPosts, query]);
 
   const filteredDataset = useMemo(() => {
-    if (!search) return datasetRecipes;
-    const q = search.toLowerCase();
+    if (!query) return datasetRecipes;
+    const q = query;
     return datasetRecipes.filter(r => r.title.toLowerCase().includes(q));
-  }, [datasetRecipes, search]);
+  }, [datasetRecipes, query]);
 
   const feedData: FeedItem[] = useMemo(() => {
     const items: FeedItem[] = [];
 
     if (filteredCommunity.length === 0 && !communityLoading) {
-      items.push({ type: 'no_community', key: 'no_community' });
+      items.push(query ? { type: 'no_results', key: 'no_results' } : { type: 'no_community', key: 'no_community' });
     } else {
       filteredCommunity.forEach(p =>
         items.push({ type: 'community_post', post: p, key: `cp_${p.id}` })
@@ -185,7 +196,7 @@ export default function CommunityScreen({ navigation }: any) {
     // }
 
     return items;
-  }, [filteredCommunity, filteredDataset, communityLoading]);
+  }, [filteredCommunity, filteredDataset, communityLoading, query]);
 
   const renderCommunityPost = (post: CommunityPost) => {
     const { recipe, posted_by, caption, created_at } = post;
@@ -196,7 +207,8 @@ export default function CommunityScreen({ navigation }: any) {
       <View style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.l, borderTopWidth: 1, borderTopColor: color.hairline }}>
         {/* Author */}
         <Pressable
-          onPress={() => recipe.contributor_id && navigation.navigate('PublicProfile', { userId: recipe.contributor_id })}
+          onPress={() => navigation.navigate('PublicProfile', { userId: posted_by.id })}
+          accessibilityLabel={`Open ${posted_by.username}'s profile`}
           style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, marginBottom: space.m }}
         >
           <Avatar name={posted_by.username} size={32} />
@@ -294,6 +306,13 @@ export default function CommunityScreen({ navigation }: any) {
             <Button title="Share a recipe" size="m" onPress={() => navigation.navigate('Post')} />
           </View>
         );
+      case 'no_results':
+        return (
+          <View style={{ alignItems: 'center', paddingBottom: space.xxl }}>
+            <Empty icon="search-outline" title={`No posts match “${search.trim()}”`} body="Try a recipe name, an ingredient in the title, or a username" />
+            <Button title="Clear search" variant="secondary" size="m" onPress={() => setSearch('')} />
+          </View>
+        );
       case 'section_header':
         return (
           <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600', paddingHorizontal: space.l, paddingTop: space.xxl, paddingBottom: space.m }}>
@@ -339,7 +358,7 @@ export default function CommunityScreen({ navigation }: any) {
           <Ionicons name="search-outline" size={18} color={color.textMuted} />
           <TextInput
             style={{ flex: 1, fontSize: 15, height: 44 }}
-            placeholder="Search community"
+            placeholder="Search recipes or people"
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
@@ -354,12 +373,14 @@ export default function CommunityScreen({ navigation }: any) {
       </View>
 
       <FlatList
+        ref={listRef}
         data={feedData}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={item => item.key}
         renderItem={renderItem}
         ListHeaderComponent={listHeader}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.textMuted} />}
-        onEndReached={() => !search && loadDataset()}
+        onEndReached={() => !query && loadDataset()}
         onEndReachedThreshold={0.4}
         contentContainerStyle={{ paddingBottom: space.xxl }}
         ListFooterComponent={

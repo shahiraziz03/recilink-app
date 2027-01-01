@@ -9,6 +9,7 @@ import apiClient from '../api/apiClient';
 import { uploadImage } from '../api/upload';
 import { Text, TextInput, Button, Field, Dropdown, inputStyle, multilineStyle, Pressable } from '../ui';
 import { color, space, radius, icon } from '../theme';
+import ListEditor from '../components/ListEditor';
 
 const CUISINES = ['Malaysian', 'Western', 'Thai', 'Chinese', 'Japanese & Korean', 'Indian', 'Indonesian', 'Middle Eastern', 'Vietnamese'];
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
@@ -38,14 +39,6 @@ export default function EditRecipeScreen({ route, navigation }: any) {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [4, 3], quality: 0.8 });
     if (!result.canceled) setImageUri(result.assets[0].uri);
   };
-
-  const addIngredient = () => setIngredients(prev => [...prev, '']);
-  const updateIngredient = (i: number, val: string) => setIngredients(prev => prev.map((x, idx) => idx === i ? val : x));
-  const removeIngredient = (i: number) => setIngredients(prev => prev.filter((_, idx) => idx !== i));
-
-  const addStep = () => setSteps(prev => [...prev, '']);
-  const updateStep = (i: number, val: string) => setSteps(prev => prev.map((x, idx) => idx === i ? val : x));
-  const removeStep = (i: number) => setSteps(prev => prev.filter((_, idx) => idx !== i));
 
   const handleTagInput = (text: string) => {
     if (text.endsWith(' ') || text.endsWith(',')) {
@@ -94,16 +87,6 @@ export default function EditRecipeScreen({ route, navigation }: any) {
       setLoading(false);
     }
   };
-
-  const SectionHead = ({ title, onAction }: { title: string; onAction: () => void }) => (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: space.l, marginBottom: space.m }}>
-      <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600' }}>{title}</Text>
-      <Pressable onPress={onAction} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        <Ionicons name="add" size={icon.s} color={color.accent} />
-        <Text style={{ fontSize: 14, color: color.accent }}>Add</Text>
-      </Pressable>
-    </View>
-  );
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
@@ -159,26 +142,23 @@ export default function EditRecipeScreen({ route, navigation }: any) {
             </Field>
           </View>
 
-          <SectionHead title="Ingredients" onAction={addIngredient} />
-          {ingredients.map((ing, i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginBottom: space.s }}>
-              <TextInput value={ing} onChangeText={val => updateIngredient(i, val)} placeholder={i === 0 ? 'e.g. 4 ulas bawang putih' : 'Ingredient and amount'} style={[inputStyle, { flex: 1 }]} />
-              <Pressable onPress={() => removeIngredient(i)} accessibilityLabel="Remove ingredient" style={{ width: 44, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="trash-outline" size={18} color={color.textMuted} />
-              </Pressable>
-            </View>
-          ))}
+          <ListEditor
+            title="Ingredients"
+            kind="ingredient"
+            items={ingredients}
+            onChange={setIngredients}
+            firstPlaceholder="e.g. 4 ulas bawang putih"
+            placeholder="Ingredient and amount"
+          />
 
-          <SectionHead title="Steps" onAction={addStep} />
-          {steps.map((step, i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s, marginBottom: space.s }}>
-              <Text mono style={{ width: 24, fontSize: 14, lineHeight: 48, color: color.textMuted }}>{String(i + 1).padStart(2, '0')}</Text>
-              <TextInput value={step} onChangeText={val => updateStep(i, val)} placeholder="What happens in this step" multiline style={[multilineStyle, { flex: 1 }]} />
-              <Pressable onPress={() => removeStep(i)} accessibilityLabel="Remove step" style={{ width: 44, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="trash-outline" size={18} color={color.textMuted} />
-              </Pressable>
-            </View>
-          ))}
+          <ListEditor
+            title="Steps"
+            kind="step"
+            items={steps}
+            onChange={setSteps}
+            firstPlaceholder="What happens in this step"
+            placeholder="What happens in this step"
+          />
 
           <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600', marginTop: space.l, marginBottom: space.m }}>Tags</Text>
           {tags.length > 0 && (

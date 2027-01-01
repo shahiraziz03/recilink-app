@@ -2,7 +2,6 @@ import React, { useState, useCallback, useEffect } from 'react';
 import {
   View, Image, ScrollView, ActivityIndicator, Modal, Alert, Dimensions,
 } from 'react-native';
-import Svg, { Circle, Line, Text as SvgText } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
@@ -11,21 +10,12 @@ import apiClient from '../api/apiClient';
 import { uploadImage } from '../api/upload';
 import * as ImagePicker from 'expo-image-picker';
 import { Text, TextInput, Button, Avatar, Empty, Pressable } from '../ui';
-import { color, space, radius, icon, font } from '../theme';
+import { color, space, radius, icon } from '../theme';
 
 const CARD_WIDTH = (Dimensions.get('window').width - space.l * 2 - space.m) / 2;
 
 const PROFILE_KEY = 'user_profile';
 const SHOPPING_KEY = 'shopping_list';
-
-// Graph constants (for Insights tab)
-const GRAPH_RADIUS = 100;
-const GRAPH_CENTER = { x: 160, y: 160 };
-const SATELLITE_ANGLES = [300, 0, 60, 140, 210];
-function getPos(angleDeg: number) {
-  const rad = (angleDeg * Math.PI) / 180;
-  return { x: GRAPH_CENTER.x + GRAPH_RADIUS * Math.cos(rad), y: GRAPH_CENTER.y + GRAPH_RADIUS * Math.sin(rad) };
-}
 
 const decodeToken = (token: string): Partial<User> | null => {
   try {
@@ -46,7 +36,8 @@ type Stats = {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const TABS = ['My Recipes', 'Collections', 'Tagged', 'Insights'];
-const DIET_OPTIONS = ['Plant-Based', 'Gluten-Free', 'Vegan', 'Halal', 'Mediterranean', 'Keto', 'Vegetarian'];
+// Each option has a filter rule in the backend (services/dietary.py). Allergen-free = the last three.
+const DIET_OPTIONS = ['Halal', 'Vegetarian', 'Vegan', 'Plant-Based', 'Gluten-Free', 'Keto', 'Nut-Free', 'Dairy-Free', 'Shellfish-Free'];
 
 export default function ProfileScreen({ navigation }: any) {
   const [user, setUser] = useState<User | null>(null);
@@ -68,10 +59,6 @@ export default function ProfileScreen({ navigation }: any) {
   // Insights tab
   const [shoppingCount, setShoppingCount] = useState(0);
   const [topIngredient, setTopIngredient] = useState('');
-  const [popularIngredients, setPopularIngredients] = useState<string[]>([]);
-  const [selectedIngredient, setSelectedIngredient] = useState('');
-  const [cooccurrences, setCooccurrences] = useState<{ ingredient: string; frequency: number }[]>([]);
-  const [graphLoading, setGraphLoading] = useState(false);
   const [insightsLoaded, setInsightsLoaded] = useState(false);
   // Personal statistics (FR55) with a cuisine filter (FR57)
   const [dash, setDash]                 = useState<Stats | null>(null);
@@ -104,16 +91,6 @@ export default function ProfileScreen({ navigation }: any) {
 
     loadStats(null);
 
-    // Popular ingredients for graph
-    try {
-      const res = await apiClient.get('/recommendations/popular-ingredients');
-      const ingredients: string[] = res.data.popular_ingredients.slice(0, 6);
-      setPopularIngredients(ingredients);
-      if (ingredients.length > 0) {
-        setSelectedIngredient(ingredients[0]);
-        loadCooccurrences(ingredients[0]);
-      }
-    } catch { /* silent */ }
     setInsightsLoaded(true);
   };
 
@@ -126,23 +103,6 @@ export default function ProfileScreen({ navigation }: any) {
       if (!cuisine) setAllCuisines(res.data.cuisines);
     } catch { /* keep previous figures */ }
     finally { setStatsLoading(false); }
-  };
-
-  const loadCooccurrences = async (ingredient: string) => {
-    setGraphLoading(true);
-    try {
-      const res = await apiClient.get(`/recommendations/ingredients/${ingredient}/cooccurrences`);
-      setCooccurrences(res.data.cooccurrences.slice(0, 5));
-    } catch {
-      setCooccurrences([]);
-    } finally {
-      setGraphLoading(false);
-    }
-  };
-
-  const selectIngredient = (ing: string) => {
-    setSelectedIngredient(ing);
-    loadCooccurrences(ing);
   };
 
   useFocusEffect(
@@ -286,8 +246,8 @@ export default function ProfileScreen({ navigation }: any) {
   };
 
   const savePassword = async () => {
-    if (!currentPw || newPw.length < 6) {
-      Alert.alert('Check your password', 'Enter your current password and a new one of at least 6 characters.');
+    if (!currentPw || newPw.length < 8) {
+      Alert.alert('Check your password', 'Enter your current password and a new one of at least 8 characters.');
       return;
     }
     setAccountBusy(true);
@@ -376,7 +336,6 @@ export default function ProfileScreen({ navigation }: any) {
     { label: 'Following', value: followingCount },
     { label: 'Saved', value: savedRecipes.length },
   ];
-  const maxFreq = Math.max(1, ...cooccurrences.map(c => c.frequency));
 
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
@@ -409,12 +368,24 @@ export default function ProfileScreen({ navigation }: any) {
 
           {/* Stats — figures in the timer face */}
           <View style={{ flexDirection: 'row', marginTop: space.xxl }}>
-            {stats.map(st => (
-              <View key={st.label} style={{ flex: 1 }}>
-                <Text mono style={{ fontSize: 20, fontWeight: '500' }}>{st.value}</Text>
-                <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2 }}>{st.label}</Text>
-              </View>
-            ))}
+            {stats.map(st => {
+              const mode = st.label === 'Followers' ? 'followers' : st.label === 'Following' ? 'following' : null;
+              const body = (
+                <>
+                  <Text mono style={{ fontSize: 20, fontWeight: '500' }}>{st.value}</Text>
+                  <Text style={{ fontSize: 13, color: mode ? color.accent : color.textMuted, marginTop: 2 }}>{st.label}</Text>
+                </>
+              );
+              return mode ? (
+                <Pressable
+                  key={st.label}
+                  onPress={() => navigation.navigate('FollowList', { userId: user?.id, username: user?.username ?? '', mode })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${st.value} ${st.label.toLowerCase()}, show list`}
+                  style={{ flex: 1 }}
+                >{body}</Pressable>
+              ) : <View key={st.label} style={{ flex: 1 }}>{body}</View>;
+            })}
           </View>
 
           {(profile.usual ?? []).length > 0 && (
@@ -463,6 +434,25 @@ export default function ProfileScreen({ navigation }: any) {
               <Ionicons name="log-out-outline" size={icon.m} color={color.textSecondary} />
             </Pressable>
           </View>
+
+          {/* Dashboard: visible on every tab, so it is easy to find */}
+          <Pressable
+            onPress={() => navigation.navigate('Dashboard')}
+            accessibilityRole="button"
+            accessibilityLabel="Open your dashboard"
+            style={({ pressed }) => ({
+              flexDirection: 'row', alignItems: 'center', gap: space.m, marginTop: space.m,
+              padding: space.l, borderRadius: radius.card, borderWidth: 1, borderColor: color.hairline,
+              backgroundColor: pressed ? color.raised : color.card,
+            })}
+          >
+            <Ionicons name="stats-chart-outline" size={icon.l} color={color.accent} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 15, fontWeight: '500' }}>Your dashboard</Text>
+              <Text style={{ fontSize: 13, color: color.textMuted }}>Your taste, signature ingredient and ingredient graph</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={icon.m} color={color.textMuted} />
+          </Pressable>
         </View>
 
         {/* Tabs */}
@@ -509,83 +499,20 @@ export default function ProfileScreen({ navigation }: any) {
 
         {activeTab === 'Insights' && (
           <View style={{ padding: space.l, paddingTop: space.xl, gap: space.m }}>
-            {/* Ingredient graph — the moment of this tab */}
-            <View style={{ backgroundColor: color.card, borderRadius: radius.card, padding: space.l, borderWidth: 1, borderColor: color.hairline }}>
-              <Text style={{ fontSize: 17, fontWeight: '600' }}>Ingredient pairings</Text>
-              <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2, marginBottom: space.l }}>
-                What each ingredient is cooked with most, across all recipes
-              </Text>
-
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.s }}>
-                {popularIngredients.map(ing => {
-                  const on = selectedIngredient === ing;
-                  return (
-                    <Pressable
-                      key={ing}
-                      onPress={() => selectIngredient(ing)}
-                      style={{
-                        height: 32, paddingHorizontal: space.m, borderRadius: 8, justifyContent: 'center',
-                        backgroundColor: on ? color.accentTint : color.raised,
-                        borderWidth: 1, borderColor: on ? color.accent : 'transparent',
-                      }}
-                    >
-                      <Text style={{ fontSize: 14, color: on ? color.accent : color.textSecondary }}>
-                        {ing.charAt(0).toUpperCase() + ing.slice(1)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-
-              <View style={{ alignItems: 'center', marginTop: space.s }}>
-                {graphLoading ? (
-                  <View style={{ height: 320, justifyContent: 'center' }}>
-                    <ActivityIndicator color={color.textMuted} />
-                  </View>
-                ) : popularIngredients.length === 0 ? (
-                  <View style={{ height: 120, justifyContent: 'center', alignItems: 'center' }}>
-                    <Text style={{ color: color.textMuted, fontSize: 13 }}>No ingredient data yet</Text>
-                  </View>
-                ) : (
-                  <Svg width={320} height={320} viewBox="0 0 320 320">
-                    {cooccurrences.map((node, i) => {
-                      const pos = getPos(SATELLITE_ANGLES[i] ?? i * 72);
-                      return (
-                        <Line key={`line-${i}`} x1={GRAPH_CENTER.x} y1={GRAPH_CENTER.y} x2={pos.x} y2={pos.y}
-                          stroke={color.textDisabled} strokeWidth={1 + (node.frequency / maxFreq) * 3} strokeLinecap="round" />
-                      );
-                    })}
-                    {cooccurrences.map((node, i) => {
-                      const pos = getPos(SATELLITE_ANGLES[i] ?? i * 72);
-                      const nodeR = Math.max(26, Math.min(40, 18 + node.frequency / 8));
-                      return (
-                        <React.Fragment key={`node-${i}`}>
-                          <Circle cx={pos.x} cy={pos.y} r={nodeR} fill={color.raised} stroke={color.hairlineStrong} strokeWidth={1} />
-                          <SvgText x={pos.x} y={pos.y - 2} textAnchor="middle" fontSize={11} fontFamily={font.medium} fill={color.text}>
-                            {node.ingredient.length > 9 ? node.ingredient.slice(0, 8) + '…' : node.ingredient}
-                          </SvgText>
-                          <SvgText x={pos.x} y={pos.y + 12} textAnchor="middle" fontSize={10} fontFamily={font.mono} fill={color.textMuted}>
-                            {node.frequency}
-                          </SvgText>
-                        </React.Fragment>
-                      );
-                    })}
-                    <Circle cx={GRAPH_CENTER.x} cy={GRAPH_CENTER.y} r={48} fill={color.accent} />
-                    <SvgText x={GRAPH_CENTER.x} y={GRAPH_CENTER.y - 2} textAnchor="middle" fontSize={13} fontFamily={font.semibold} fill={color.onAccent}>
-                      {selectedIngredient.length > 10 ? selectedIngredient.slice(0, 9) + '…' : selectedIngredient}
-                    </SvgText>
-                    <SvgText x={GRAPH_CENTER.x} y={GRAPH_CENTER.y + 14} textAnchor="middle" fontSize={10} fontFamily={font.mono} fill="rgba(255,255,255,0.85)">
-                      {cooccurrences.length} pairings
-                    </SvgText>
-                  </Svg>
-                )}
-                <Text style={{ fontSize: 12, color: color.textMuted }}>Figures count recipes that use both</Text>
-              </View>
-            </View>
-
             {/* Your cooking: statistics from saved and posted recipes */}
-            <View style={{ marginTop: space.l }}>
-              <Text style={{ fontSize: 17, fontWeight: '600' }}>Your cooking</Text>
+            <View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={{ fontSize: 17, fontWeight: '600' }}>Your cooking</Text>
+                <Pressable
+                  onPress={() => navigation.navigate('Dashboard')}
+                  hitSlop={8}
+                  accessibilityLabel="Open your dashboard"
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
+                >
+                  <Text style={{ fontSize: 14, fontWeight: '500', color: color.accent }}>Open dashboard</Text>
+                  <Ionicons name="chevron-forward" size={icon.s} color={color.accent} />
+                </Pressable>
+              </View>
               <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2, marginBottom: space.m }}>
                 From the recipes you saved and posted
               </Text>
@@ -779,7 +706,7 @@ export default function ProfileScreen({ navigation }: any) {
 
             <Text style={[fieldLabel, { marginTop: space.xxl }]}>Change password</Text>
             <TextInput value={currentPw} onChangeText={setCurrentPw} placeholder="Current password" secureTextEntry style={accountInput} />
-            <TextInput value={newPw} onChangeText={setNewPw} placeholder="New password, 6+ characters" secureTextEntry style={[accountInput, { marginTop: space.s }]} />
+            <TextInput value={newPw} onChangeText={setNewPw} placeholder="New password, 8+ characters" secureTextEntry style={[accountInput, { marginTop: space.s }]} />
             <Button
               title="Change password"
               variant="secondary"

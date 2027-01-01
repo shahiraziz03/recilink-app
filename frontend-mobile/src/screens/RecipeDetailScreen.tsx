@@ -16,11 +16,36 @@ type PantryItem = { id: string; name: string };
 // Per ingredient line: do they already have it at home, or on their list?
 type LineStatus = { canonical: string | null; at_home: boolean; on_list: boolean };
 
+// One parsed ingredient line (backend services/ingredient_parser.py)
+type IngredientDetail = {
+  raw?: string | null; name: string; quantity: number | null; quantity_max?: number | null;
+  unit: string | null; note: string | null; group?: string | null;
+};
+
+const FRACTIONS: [number, string][] = [[0.125, '⅛'], [0.25, '¼'], [0.333, '⅓'], [0.5, '½'], [0.667, '⅔'], [0.75, '¾']];
+// 1.5 -> "1½", 0.333 -> "⅓", 2.25 -> "2¼"; other values to one decimal
+function niceNumber(x: number): string {
+  const whole = Math.floor(x + 1e-9);
+  const rest = x - whole;
+  if (rest < 0.04) return String(whole);
+  const frac = FRACTIONS.find(([v]) => Math.abs(v - rest) < 0.04);
+  if (frac) return whole ? `${whole}${frac[1]}` : frac[1];
+  return (Math.round(x * 10) / 10).toString();
+}
+// "2 cup", "5–6 clove", "½ tsp"; factor scales by servings
+function formatAmount(d: IngredientDetail, factor: number): string {
+  if (d.quantity == null) return '';
+  const q = niceNumber(d.quantity * factor);
+  const range = d.quantity_max != null ? `–${niceNumber(d.quantity_max * factor)}` : '';
+  return `${q}${range}${d.unit ? ` ${d.unit}` : ''}`;
+}
+
 type Recipe = {
   id: number; title: string; description: string | null;
   cuisine: string | null; difficulty: string | null;
   prep_time: number | null; cook_time: number | null; servings: number | null;
   ingredients: string[]; steps: string[]; tags: string[] | null;
+  ingredient_details?: IngredientDetail[] | null;
   image_url: string | null; contributor_id: number | null;
   contributor_username: string | null;
   saves_count: number; comments_count: number;
@@ -41,6 +66,8 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
   // Ingredient cart
   const [selected, setSelected]       = useState<Set<number>>(new Set());
   const [status, setStatus]           = useState<LineStatus[] | null>(null);
+  // Servings shown; amounts scale with it (null = recipe's own servings)
+  const [serves, setServes]           = useState<number | null>(null);
 
   // Save / like
   const [saved, setSaved]           = useState(false);
@@ -226,6 +253,13 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
     recipe.cook_time ? { label: 'Cook', value: `${recipe.cook_time} min` } : null,
     recipe.servings ? { label: 'Serves', value: `${recipe.servings}` } : null,
   ].filter(Boolean) as { label: string; value: string }[];
+  // Parsed parts of each line, matched on the original text (staples are
+  // hidden from the list, so match by line, not by position)
+  const details = recipe.ingredient_details || [];
+  const detailFor = (line: string) => details.find(d => d.raw != null && d.raw.toLowerCase() === line.toLowerCase());
+  const canScale = !!recipe.servings && details.some(d => d.quantity != null);
+  const servesNow = serves ?? recipe.servings ?? 1;
+  const factor = recipe.servings ? servesNow / recipe.servings : 1;
   const allSelected = selected.size === recipe.ingredients.length;
   const haveCount = status ? status.filter(st => st.at_home).length : 0;
   const onlyMissingSelected = !!status && [...selected].every(i => !status[i]?.at_home);
@@ -375,9 +409,38 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
                 <Text mono style={{ fontSize: 13, color: color.textMuted }}>{recipe.ingredients.length}</Text> at home · salt, sugar, oil and water not listed
               </Text>
             )}
+            {canScale && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.m }}>
+                <Text style={{ fontSize: 14, color: color.textSecondary }}>
+                  Servings{servesNow !== recipe.servings ? ` · amounts for ${servesNow}, recipe is for ${recipe.servings}` : ''}
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+                  <Pressable
+                    onPress={() => setServes(Math.max(1, servesNow - 1))}
+                    disabled={servesNow <= 1}
+                    accessibilityLabel="Fewer servings"
+                    style={{ width: 36, height: 36, borderRadius: radius.control, borderWidth: 1, borderColor: color.hairlineStrong, alignItems: 'center', justifyContent: 'center', opacity: servesNow <= 1 ? 0.4 : 1 }}
+                  >
+                    <Ionicons name="remove" size={icon.s} color={color.text} />
+                  </Pressable>
+                  <Text mono style={{ fontSize: 17, minWidth: 28, textAlign: 'center' }}>{servesNow}</Text>
+                  <Pressable
+                    onPress={() => setServes(Math.min(50, servesNow + 1))}
+                    accessibilityLabel="More servings"
+                    style={{ width: 36, height: 36, borderRadius: radius.control, borderWidth: 1, borderColor: color.hairlineStrong, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Ionicons name="add" size={icon.s} color={color.text} />
+                  </Pressable>
+                </View>
+              </View>
+            )}
             <View style={{ backgroundColor: color.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.hairline, overflow: 'hidden' }}>
               {recipe.ingredients.map((ing, i) => {
                 const isSelected = selected.has(i);
+                const d = detailFor(ing);
+                const amount = d ? formatAmount(d, factor) : '';
+                const label = d?.name ? d.name : ing;
+                const note = d ? [d.note, d.group ? `for the ${d.group}` : null].filter(Boolean).join(' · ') : '';
                 const st = status?.[i];
                 const atHome = !!st?.at_home;
                 const onList = !!st?.on_list;
@@ -393,9 +456,13 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
                     })}
                   >
                     <Check on={isSelected} />
-                    <Text style={{ flex: 1, fontSize: 15, lineHeight: 20, color: atHome && !isSelected ? color.textMuted : color.text }}>
-                      {ing.charAt(0).toUpperCase() + ing.slice(1)}
-                    </Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 15, lineHeight: 20, color: atHome && !isSelected ? color.textMuted : color.text }}>
+                        {amount ? <Text mono style={{ fontSize: 15, fontWeight: '500' }}>{amount}  </Text> : null}
+                        {label.charAt(0).toUpperCase() + label.slice(1)}
+                      </Text>
+                      {note ? <Text style={{ fontSize: 12, lineHeight: 16, color: color.textMuted, marginTop: 2 }}>{note}</Text> : null}
+                    </View>
                     {atHome ? (
                       <Text style={{ fontSize: 12, color: color.positive }}>At home</Text>
                     ) : onList ? (
