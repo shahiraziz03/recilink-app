@@ -487,6 +487,17 @@ export default function ShoppingListScreen({ navigation }: any) {
         </View>
       </Panel>
 
+      {/* FR41 / UC-14: recipes appear automatically from 2 ingredients (no
+          button to press); with only 1, say so instead of showing nothing */}
+      {pantry.length === 1 && (
+        <View style={{ marginHorizontal: space.l, marginBottom: space.m, padding: space.l, borderRadius: radius.card, backgroundColor: color.card, borderWidth: 1, borderColor: color.hairline, flexDirection: 'row', gap: space.m, alignItems: 'center' }}>
+          <Ionicons name="add-circle-outline" size={icon.l} color={color.accent} />
+          <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, color: color.textSecondary }}>
+            Add one more ingredient to see recipes you can cook and what to buy.
+          </Text>
+        </View>
+      )}
+
       {/* Diet for these results (FR40) */}
       {pantry.length >= 2 && (
         <View style={{ marginHorizontal: space.l, marginBottom: space.m }}>

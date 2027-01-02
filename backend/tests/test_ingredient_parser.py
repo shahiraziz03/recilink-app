@@ -66,7 +66,7 @@ GROUP_CASES = [
     ("For the topping: 1/3 cup sugar", ("sugar", 0.333, None, "cup", None, "topping")),
     ("About 500 g squid", ("squid", 500, None, "g", "about", None)),
     ("Juice of 3 limes", ("limes", 3, None, None, "juice", None)),
-    ("Juice of 1/2 lime or calamansi", ("lime or calamansi", 0.5, None, None, "juice", None)),
+    ("Juice of 1/2 lime or calamansi", ("lime", 0.5, None, None, "juice", None)),
 ]
 
 
@@ -99,6 +99,24 @@ if __name__ == "__main__":
     print(f"{ok}/{len(rows)} passed")
     test_review_flag()
     print("review flag: PASS")
+
+
+# "X or Y": only the first option is kept (one exact ingredient)
+OR_CASES = [
+    ("1 shallot or red onion", "shallot"),
+    ("2 large shallots or red onions", "large shallots"),
+    ("2 tbsp salted butter or margarine", "salted butter"),
+    ("6 onions or shallots (3 blended, 3 sliced)", "onions"),
+    ("Parsley or coriander leaves", "Parsley"),
+    ("1 biji bawang merah atau bawang besar", "bawang merah"),
+    ("1 orange", "orange"),                 # "or" inside a word is not an alternative
+    ("2 tbsp oyster sauce", "oyster sauce"),
+]
+
+
+def test_or_cases():
+    bad = [(raw, parse_line(raw)["name"], want) for raw, want in OR_CASES if parse_line(raw)["name"] != want]
+    assert not bad, bad
 
 
 def test_edge_cases():

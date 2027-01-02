@@ -7,6 +7,7 @@ English and Malay. This parser separates them once, when a recipe is saved:
 
     "3 stalks lemongrass, cut"   -> quantity 3,   unit "stalk", name "lemongrass", note "cut"
     "1 1/2 cawan santan"         -> quantity 1.5, unit "cup",   name "santan"
+    "1 shallot or red onion"     -> quantity 1,   unit None,    name "shallot" (first option only)
     "garam secukup rasa"         -> quantity None, unit None,   name "garam", note "to taste"
     "5-6 ulas bawang putih"      -> quantity 5, quantity_max 6, unit "clove", name "bawang putih"
 
@@ -191,6 +192,9 @@ def parse_line(raw: str) -> dict:
             if meaning not in notes:
                 notes.append(meaning)
 
+    # "shallot or red onion" -> "shallot": one exact ingredient, the first option
+    # (decided by Qam, 2027-01-02); matching already uses the first option too
+    text = re.split(r"\s+(?:or|atau)\s+", text, maxsplit=1, flags=re.IGNORECASE)[0]
     name = re.sub(r"\s+", " ", text).strip(" .;:-+").strip()
     # "3 cloves" with nothing after it: the unit word is the ingredient (the spice)
     if not name and unit:

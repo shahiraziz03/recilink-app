@@ -185,7 +185,7 @@ Performance measured in this audit: backend on the audit PC (AMD Ryzen 5 5500, 6
 
 | Section (PDF page) | What it says now | What is true now | Action | Suggested wording |
 |---|---|---|---|---|
-| Abstract (p. 2) | Recommendation engine "applies Jaccard Similarity"; "In AP1…"; "For AP2, development will focus on…" | Four recommendation paths (section 7): canonical-ingredient matching for pantry input, Adamic-Adar link prediction for For You, Jaccard plus dish-name similarity for similar recipes, unlock counting for groceries; real data integrated; evaluation run (NDCG@10 0.329 for ingredient recommendation) | Update | "…ReciLink normalises bilingual ingredient text into a canonical ingredient graph and combines link prediction (Adamic-Adar on user–recipe interactions) with ingredient-based similarity… Offline evaluation on 516 recipes gave NDCG@10 of 0.329 against 0.230 for a popularity baseline." Remove every AP1/AP2 sentence |
+| Abstract (p. 2) | Recommendation engine "applies Jaccard Similarity"; "In AP1…"; "For AP2, development will focus on…" | Four recommendation paths (section 7): canonical-ingredient matching for pantry input, Adamic-Adar link prediction for For You, Jaccard plus dish-name similarity for similar recipes, unlock counting for groceries; real data integrated; evaluation run (NDCG@10 0.347 for ingredient recommendation) | Update | "…ReciLink normalises bilingual ingredient text into a canonical ingredient graph and combines link prediction (Adamic-Adar on user–recipe interactions) with ingredient-based similarity… Offline evaluation on 516 recipes gave NDCG@10 of 0.347 against 0.236 for a popularity baseline." Remove every AP1/AP2 sentence |
 | 1.3 Objectives (p. 4) | Objective 3: evaluate effectiveness | Ingredient recommendation evaluated; user-based link prediction **not validly evaluated** (only 1 user with enough data) | Update | Keep the objectives; in Results, state which parts of objective 3 were met |
 | 1.4.2 Scope a (p. 5) | "halal, vegetarian, and allergen-free" | Nine diet options with rules | Update | "…halal, vegetarian, vegan, plant-based, gluten-free, keto and allergen-free (nut-, dairy- and shellfish-free)…" |
 | 1.4.2 Scope c (p. 5) | Link prediction predicts user–recipe connections from ingredients plus diet | Link prediction (Adamic-Adar, Common Neighbours) runs on user–recipe **saves and likes** (For You); ingredient input uses canonical matching | Update | Describe both mechanisms separately |
@@ -286,7 +286,7 @@ Data facts: all 534 recipes have `ingredient_details`; 0 posts have `video_url`;
 | Recipe | 1,058 | `id`, `title`, `cuisine`, `difficulty` (534 "version" nodes, keyed `recipe_<id>`) **and** `name`, `cuisine`, `difficulty` (524 title-keyed nodes used by saves and link prediction) |
 | DishConcept | 524 | name, cuisine, difficulty |
 | Ingredient | 3,255 | name (raw ingredient line, lower-cased) |
-| CanonicalIngredient | 608 | name, aliases, recipe_count |
+| CanonicalIngredient | 588 **(updated: chilli family 23 → 9)** | name, aliases, recipe_count |
 | User | 14 | id, username |
 
 | Relationship | Pattern and count | Properties |
@@ -325,9 +325,9 @@ Run in this audit (read-only scripts, current Supabase data):
 
 | Method | P@5 | R@5 | NDCG@5 | Hit@5 | P@10 | R@10 | NDCG@10 | Hit@10 |
 |---|---|---|---|---|---|---|---|---|
-| Popularity | 0.117 | 0.182 | 0.184 | 0.471 | 0.091 | 0.284 | 0.230 | 0.618 |
-| Co-occurrence | 0.160 | 0.256 | 0.247 | 0.572 | 0.113 | 0.363 | 0.294 | 0.711 |
-| **Jaccard** | **0.179** | **0.281** | **0.270** | **0.618** | **0.131** | **0.416** | **0.329** | **0.764** |
+| Popularity | 0.124 | 0.196 | 0.191 | 0.490 | 0.095 | 0.296 | 0.236 | 0.634 |
+| Co-occurrence | 0.169 | 0.274 | 0.259 | 0.622 | 0.118 | 0.376 | 0.304 | 0.721 |
+| **Jaccard** | **0.185** | **0.290** | **0.282** | **0.630** | **0.138** | **0.434** | **0.347** | **0.764** |
 
 **(b) User–recipe link prediction** (`python -m scripts.evaluate_recommenders`, 50 rounds, seed 42, 20% hidden): **only 1 user had enough data** (32 saves, 0 likes across all users). At K=10, NDCG: Popular 0.231, Jaccard 0.185, CN 0.125, **Adamic-Adar 0.103**, For You live mix 0.157. VERIFIED that it ran; **NOT a valid evaluation** (n = 1 user). The script itself says "Preliminary".
 
@@ -337,10 +337,10 @@ Run in this audit (read-only scripts, current Supabase data):
 | Where | What it does | Evaluated? |
 |---|---|---|
 | Mobile Pantry "Ingredients to buy" (`ShoppingListScreen.tsx` → `POST /recipes/grocery-suggestions`) | Unlock counting: missing canonical ingredients ranked by recipes they alone complete | **Not evaluated** |
-| Web Grocery page (`frontend-web/src/pages/Grocery.jsx:251` → `POST /recommendations/grocery`) | Sum of canonical `CO_OCCURS` frequencies with the input ingredients (top 5); input is lower-cased but **not** mapped to canonical names (e.g. "santan" does not become "coconut milk") | Close to the **"cooccurrence"** row (NDCG@10 0.294), not Jaccard |
-| `scripts/evaluate_ingredient_recs.py` "jaccard" (line 92): Σ co(g,x) / (df(g)+df(x)−co(g,x)) | — | NDCG@10 **0.329**, but **no endpoint uses it** |
+| Web Grocery page (`frontend-web/src/pages/Grocery.jsx:251` → `POST /recommendations/grocery`) | Sum of canonical `CO_OCCURS` frequencies with the input ingredients (top 5); input is lower-cased but **not** mapped to canonical names (e.g. "santan" does not become "coconut milk") | Close to the **"cooccurrence"** row (NDCG@10 0.304), not Jaccard |
+| `scripts/evaluate_ingredient_recs.py` "jaccard" (line 92): Σ co(g,x) / (df(g)+df(x)−co(g,x)) | — | NDCG@10 **0.347**, but **no endpoint uses it** |
 
-So the report must not claim the app's grocery suggestions score 0.329. Options: (1) change `/recommendations/grocery` to the Jaccard formula and map input through `canonical_ingredients.pantry_item` (small change, then the evaluated number applies to the web Grocery page); (2) add an offline evaluation of the unlock-counting method used on mobile (same hold-out: hide ingredients, count recipes unlocked, score the hidden ones).
+So the report must not claim the app's grocery suggestions score 0.347. Options: (1) change `/recommendations/grocery` to the Jaccard formula and map input through `canonical_ingredients.pantry_item` (small change, then the evaluated number applies to the web Grocery page); (2) add an offline evaluation of the unlock-counting method used on mobile (same hold-out: hide ingredients, count recipes unlocked, score the hidden ones).
 
 ### Smallest valid evaluation to add
 Link prediction on the **recipe–ingredient graph**, where there is enough data (516 recipes): hide a random 10–20% of `CONTAINS` edges per recipe, score each candidate ingredient for that recipe with Common Neighbours, Jaccard and Adamic-Adar computed through the other recipes, and report **AUC** (hidden edge vs a random non-edge, averaged over pairs), **Hits@10** and **MRR**, against popularity, with a fixed seed. This is an extension of `evaluate_ingredient_recs.py`. For **user–recipe** links, a valid test needs more interaction data: either real test users (e.g. 10–15 people each saving about 10 recipes), or a clearly labelled synthetic population (`scripts/seed_testusers.py` exists; it writes data, so NOT RUN).
@@ -499,6 +499,7 @@ Cold-start times (first request after a restart) were not measured in this audit
 | **(updated)** Deleted recipes left a node and SAVED / LIKED links in the graph | Cleanup removed only the ID-keyed Recipe node, not the title-keyed one used by link prediction | `cleanup_deleted_recipe_in_neo4j` also removes the title-keyed node when no recipe with that title remains | C-04 PASS (found by the first run of C-04; its one leftover node was removed) |
 | **(updated)** No retry when a recipe fails to load; no delete on mobile; no diet choice on Pantry | Missing features (FR25, FR34, FR40) | See section 2 | D-03, C-04, R-03 PASS |
 | **(updated 2027-01-02)** Pantry missed recipes written with plurals or more specific names (e.g. pantry "kentang" → potato missed 25 recipes with "potatoes"; "ayam" missed 22 with "chicken breast") | Matching compared canonical names exactly; 31 groups of names differed only by plural, size or preparation, plus cuts such as breast/thigh/fillet | `canonical_ingredients.match_key`: singular, drop size/preparation words and cuts; words that make a different product (stock, sauce, paste, powder, flour, coconut, spring, dried) kept. Used by match, can-cook, grocery suggestions and at-home check | `tests/test_match_key.py` 48/48 (26 same, 22 different); live comparison on the same pantry: average match 26% → 49%; at-home T,T,T,F as expected; smoke 16/16 |
+| **(updated 2027-01-02)** 23 chilli names; "cili api" read as ordinary chilli; "X or Y" lines showed both options; "For the sambal:" taken as an ingredient; "heaped taucu" | Missing rules in the normaliser and parser | `ingredient_normalizer.simplify` (chilli family → 9 names, decided by Qam); "cili api" → bird's eye chilli; headings skipped; "heaped" = amount; parser keeps the first option of "X or Y" (Qam: one exact ingredient) | Canonical 608 → 588; review lines 92 → 74; parser tests incl. 8 "or" cases pass; onion / cili api / cili → F, T, T, T, F as intended; NDCG@10 0.329 → 0.347; smoke 16/16 |
 
 ### 8f. FR → test traceability
 | FR | Tests |
@@ -570,7 +571,7 @@ Use the APK or Expo Go. Record pass/fail and a screenshot for each item.
 
 ## 9. Limitations and future work
 1. **Not deployed.** The backend runs on a PC through a temporary tunnel; free-tier Supabase and Aura pause when idle (both had to be restored on 2026-12-31). NFR-02 and NFR-03 cannot be shown.
-2. **Link prediction is not validly evaluated.** Only one user has enough interactions (32 saves, 0 likes in total). On that one user, popularity beats Adamic-Adar (NDCG@10 0.231 vs 0.103). Ingredient recommendation is evaluated (516 recipes, Jaccard NDCG@10 0.329).
+2. **Link prediction is not validly evaluated.** Only one user has enough interactions (32 saves, 0 likes in total). On that one user, popularity beats Adamic-Adar (NDCG@10 0.231 vs 0.103). Ingredient recommendation is evaluated (516 recipes, Jaccard NDCG@10 0.347).
 3. **For You feed is slow**: 6.4 s average, 8.8 s slowest (NFR-01 target 3 s). GET /posts loads all 484 posts in one request (4.9 s).
 4. **Google sign-in (FR15)** not implemented.
 5. **Password reset e-mail** works through a Gmail account (FR07, **updated**); a dedicated mail service would be better for a real deployment.
