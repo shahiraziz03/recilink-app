@@ -329,7 +329,7 @@ export default function Grocery() {
                   type="button"
                   onClick={() => setCategory(label)}
                   aria-pressed={category === label}
-                  className={`text-[13px] pb-0.5 whitespace-nowrap border-b-2 transition-colors rounded-sm ${FOCUS_RING} ${
+                  className={`text-[13px] py-2 md:pt-0 md:pb-0.5 whitespace-nowrap border-b-2 transition-colors rounded-sm ${FOCUS_RING} ${
                     category === label
                       ? 'border-[#261814] text-[#261814] font-semibold'
                       : 'border-transparent text-[#8d7168] font-medium hover:text-[#261814]'

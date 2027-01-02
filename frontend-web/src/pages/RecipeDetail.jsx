@@ -350,7 +350,7 @@ export default function RecipeDetail() {
   const commentCount = commentsLoaded ? comments.length : (recipe.comments_count || 0)
 
   return (
-    <div className="bg-white min-h-screen">
+    <div className="bg-white min-h-page">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
 
         {/* ── Top bar ────────────────────────────────────────────────── */}

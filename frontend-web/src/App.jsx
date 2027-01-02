@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import Sidebar from './components/Sidebar'
+import { MobileTabBar, MobileTopBar } from './components/MobileNav'
 import WakingUp from './components/WakingUp'
 import ErrorBoundary from './components/ErrorBoundary'
 import Home from './pages/Home'
@@ -35,7 +36,7 @@ const Privacy = page(() => import('./pages/Privacy'))
 const PREPARE_PAGES_MS = 2000
 
 function PageLoading() {
-  return <div className="min-h-screen" role="status" aria-label="Loading page" />
+  return <div className="min-h-page" role="status" aria-label="Loading page" />
 }
 
 function Layout() {
@@ -69,15 +70,16 @@ function Layout() {
   }
 
   return (
-    <div className="flex min-h-screen bg-white">
-      {/* Fixed sidebar */}
+    <div className="h-dvh flex flex-col bg-white">
+      {/* Fixed sidebar. Phones have a top bar and a bottom bar instead. */}
       <Sidebar />
 
-      {/* Main content — offset by sidebar width */}
+      {/* Main content, beside the sidebar or above the bottom bar */}
       {/* relative: makes main the containing block for absolute children
           (e.g. sr-only inputs), so they can't stretch the window and add a
           second scrollbar. Only main scrolls. */}
-      <main ref={mainRef} className="relative flex-1 ml-[72px] lg:ml-56 h-screen overflow-y-auto overflow-x-hidden min-w-0">
+      <main ref={mainRef} className="relative flex-1 min-h-0 md:ml-[72px] lg:ml-56 overflow-y-auto overflow-x-hidden min-w-0">
+        <MobileTopBar />
         {/* A crash in one page keeps the sidebar working */}
         <ErrorBoundary resetKey={location.key}>
           <Suspense fallback={<PageLoading />}>
@@ -101,6 +103,7 @@ function Layout() {
           </Suspense>
         </ErrorBoundary>
       </main>
+      <MobileTabBar onTop={() => mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' })} />
     </div>
   )
 }

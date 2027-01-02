@@ -18,7 +18,7 @@ import Avatar from '../components/Avatar'
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 
 // Shared look for the header action buttons (Edit profile, Share profile)
-const ACTION_BTN = 'bg-white ring-1 ring-inset ring-[#f7ddd5] hover:bg-[#fff1ed] text-[#261814] text-xs px-5 py-2 rounded-full font-bold transition-colors flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+const ACTION_BTN = 'bg-white ring-1 ring-inset ring-[#f7ddd5] hover:bg-[#fff1ed] text-[#261814] text-xs px-4 sm:px-5 py-2.5 sm:py-2 rounded-full font-bold transition-colors flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
 
@@ -186,7 +186,7 @@ export default function Profile() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="min-h-page bg-white flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <svg className="animate-spin w-6 h-6 text-[#FF6B35]" viewBox="0 0 24 24" fill="none">
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
@@ -208,7 +208,7 @@ export default function Profile() {
   }
 
   return (
-    <div className="min-h-screen bg-white py-6 sm:py-8 max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-10">
+    <div className="min-h-page bg-white py-6 sm:py-8 max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8 space-y-8 sm:space-y-10">
       
       {/* ── Center Pinterest Header ───────────────────────────────── */}
       <div className="flex flex-col items-center text-center space-y-4 max-w-lg mx-auto">
@@ -272,7 +272,7 @@ export default function Profile() {
         <div className="flex items-center gap-4 text-sm text-gray-500 font-medium">
           <button
             onClick={() => setListType('followers')}
-            className="hover:text-[#FF6B35] transition-colors cursor-pointer"
+            className="py-3 -my-3 hover:text-[#FF6B35] transition-colors cursor-pointer"
             title="View your followers"
           >
             <span className="font-bold text-[#261814]">{profile?.followers_count || 0}</span> {profile?.followers_count === 1 ? 'follower' : 'followers'}
@@ -280,7 +280,7 @@ export default function Profile() {
           <span>•</span>
           <button
             onClick={() => setListType('following')}
-            className="hover:text-[#FF6B35] transition-colors cursor-pointer"
+            className="py-3 -my-3 hover:text-[#FF6B35] transition-colors cursor-pointer"
             title="View chefs you follow"
           >
             <span className="font-bold text-[#261814]">{profile?.following_count || 0}</span> following
@@ -313,7 +313,7 @@ export default function Profile() {
         )}
 
         {/* Edit profile + Share profile */}
-        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
           <button
             onClick={() => navigate('/settings?tab=profile')}
             className={ACTION_BTN}

@@ -44,7 +44,7 @@ export default function Register() {
   }
 
   return (
-    <div className="h-screen w-full flex overflow-hidden bg-[#fff8f6]">
+    <div className="h-dvh w-full flex overflow-hidden bg-[#fff8f6]">
       {/* Left side: Image and Text overlay */}
       <div className="hidden md:flex md:w-[55%] relative bg-gray-900 overflow-hidden group">
         <img
@@ -73,15 +73,13 @@ export default function Register() {
       </div>
 
       {/* Right side: Register Form */}
-      <div className="w-full md:w-[45%] flex flex-col items-center justify-center bg-[#fff8f6] px-6 sm:px-12 lg:px-16 overflow-y-auto">
-        <div className="w-full max-w-md py-8">
-
-          {/* Logo icon for mobile only */}
-          <div className="flex md:hidden justify-center mb-6">
-            <div className="w-12 h-12 bg-[#FE6B36] rounded-xl flex items-center justify-center transform rotate-3 shadow-lg hover:rotate-6 transition-transform">
-              <span className="text-white font-bold text-2xl transform -rotate-3">R</span>
-            </div>
-          </div>
+      <div className="w-full md:w-[45%] flex flex-col items-center bg-[#fff8f6] px-6 sm:px-12 lg:px-16 overflow-y-auto">
+        <div className="w-full max-w-md my-auto py-8">
+          {/* Phones: the picture with the logo is not shown */}
+          <Link to="/" className="md:hidden h-11 inline-flex items-center gap-2 mb-6">
+            <span className="w-8 h-8 rounded-lg bg-[#FF6B35] flex items-center justify-center text-white font-bold text-sm" aria-hidden="true">R</span>
+            <span className="font-bold text-base text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>ReciLink</span>
+          </Link>
 
           <div className="text-left mb-6">
             <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">Create an account</h2>

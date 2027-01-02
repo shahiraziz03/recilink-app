@@ -122,7 +122,7 @@ function PostCard({ post, onClick, onLikeToggle, onAuthorClick, paused = false }
 
             {/* Cuisine badge (top-right) */}
             {recipe?.cuisine && (
-              <div className="absolute top-2.5 right-2.5">
+              <div className="absolute top-2.5 right-2.5 hidden sm:block">
                 <span className="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-white/90 text-[#594139] shadow-sm">
                   {recipe.cuisine}
                 </span>

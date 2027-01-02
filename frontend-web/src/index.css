@@ -7,6 +7,12 @@
     box-sizing: border-box;
   }
 
+  :root {
+    color-scheme: light; /* there is no dark version */
+    --phone-top: 3.25rem;
+    --phone-tabs: 3.75rem;
+  }
+
   html {
     -webkit-text-size-adjust: 100%;
   }
@@ -64,6 +70,24 @@
 
   .filter-chip.inactive {
     @apply bg-white text-[#594139] border-[#e1bfb5] hover:border-[#FF6B35] hover:text-[#FF6B35];
+  }
+}
+
+/* At least as high as the space for a page, without a small useless scroll */
+.min-h-page {
+  min-height: 100dvh;
+}
+
+@media (max-width: 767px) {
+  .min-h-page {
+    min-height: calc(100dvh - var(--phone-top) - var(--phone-tabs));
+  }
+
+  /* iPhone zooms into a field when its text is smaller than 16px */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
   }
 }
 

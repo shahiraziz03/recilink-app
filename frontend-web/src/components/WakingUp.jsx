@@ -21,7 +21,7 @@ export default function WakingUp() {
 
   if (!waiting) return null
   return (
-    <div role="status" className="fixed inset-x-4 bottom-4 z-50 flex justify-center pointer-events-none">
+    <div role="status" className="fixed inset-x-4 bottom-20 md:bottom-4 z-50 flex justify-center pointer-events-none">
       <p className="rounded-2xl bg-[#261814] px-5 py-3 text-sm text-white shadow-lg text-center">
         ReciLink was asleep and is starting. This can take about a minute.
       </p>

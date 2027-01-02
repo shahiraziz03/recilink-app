@@ -715,6 +715,8 @@ export default function Community() {
   const [selectedCuisine, setSelectedCuisine] = useState(restored?.selectedCuisine ?? 'All')
   const [allCuisines, setAllCuisines] = useState(restored?.allCuisines ?? [])
   const [search, setSearch] = useState(restored?.search ?? '')
+  const [searchOpen, setSearchOpen] = useState(false) // phones only
+  const searchShown = searchOpen || search !== ''
   // A post opened from a direct link that is not in the loaded feed
   const [linkedPost, setLinkedPost] = useState(null)
   // Just deleted: never re-fetch it while the popup is closing
@@ -1007,18 +1009,18 @@ export default function Community() {
     : -1
 
   return (
-    <div className="min-h-screen bg-[#fff8f6]">
+    <div className="min-h-page bg-[#fff8f6]">
       {/* ── Slim 2-row sticky header ───────────────────────────── */}
       <div className="sticky top-0 z-30 bg-[#fff8f6] border-b border-[#f7ddd5] py-2 px-4 sm:px-6 lg:px-8">
         <div className="max-w-[1600px] mx-auto w-full flex flex-col gap-1.5 sm:gap-2">
           {/* Row 1: Left tabs, Center search, Right post */}
-          <div className="flex items-center justify-between gap-3 sm:gap-6">
+          <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5 sm:gap-x-6">
             {/* Social Feed Switcher Tabs */}
-            <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto scrollbar-none flex-shrink-0">
+            <div className="flex items-center gap-4 sm:gap-6 overflow-x-auto scrollbar-none flex-1 min-w-0 md:flex-none">
               <button
                 type="button"
                 onClick={() => setFeedTab('explore')}
-                className={`pb-1 sm:pb-1.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`py-2 md:pt-0 md:pb-1.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   feedTab === 'explore'
                     ? 'text-[#261814] border-b-2 border-[#FF6B35]'
                     : 'text-[#8d7168] hover:text-[#261814] border-b-2 border-transparent'
@@ -1029,7 +1031,7 @@ export default function Community() {
               <button
                 type="button"
                 onClick={() => setFeedTab('trending')}
-                className={`pb-1 sm:pb-1.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`py-2 md:pt-0 md:pb-1.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   feedTab === 'trending'
                     ? 'text-[#261814] border-b-2 border-[#FF6B35]'
                     : 'text-[#8d7168] hover:text-[#261814] border-b-2 border-transparent'
@@ -1046,7 +1048,7 @@ export default function Community() {
                   }
                   setFeedTab('following')
                 }}
-                className={`pb-1 sm:pb-1.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`py-2 md:pt-0 md:pb-1.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   feedTab === 'following'
                     ? 'text-[#261814] border-b-2 border-[#FF6B35]'
                     : 'text-[#8d7168] hover:text-[#261814] border-b-2 border-transparent'
@@ -1058,7 +1060,7 @@ export default function Community() {
                 <button
                   type="button"
                   onClick={() => setFeedTab('foryou')}
-                  className={`pb-1 sm:pb-1.5 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`py-2 md:pt-0 md:pb-1.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     feedTab === 'foryou'
                       ? 'text-[#261814] border-b-2 border-[#FF6B35]'
                       : 'text-[#8d7168] hover:text-[#261814] border-b-2 border-transparent'
@@ -1069,8 +1071,24 @@ export default function Community() {
               )}
             </div>
 
+            {/* Phones: the search box opens under the tabs */}
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('')
+                setSearchOpen(!searchShown)
+              }}
+              aria-label={searchShown ? 'Close search' : 'Search'}
+              aria-expanded={searchShown}
+              className={`md:hidden w-10 h-10 -mr-2 flex-shrink-0 rounded-full flex items-center justify-center text-[#261814] ${FOCUS_RING}`}
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d={searchShown ? 'M6 18L18 6M6 6l12 12' : 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'} />
+              </svg>
+            </button>
+
             {/* Search bar — flexibly centered */}
-            <div className="flex-1 max-w-xl mx-2 sm:mx-4">
+            <div className={`${searchShown ? 'block' : 'hidden'} md:block basis-full md:basis-0 flex-1 md:max-w-xl md:mx-4`}>
               <div className="relative w-full">
                 <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#8d7168] pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -1103,7 +1121,7 @@ export default function Community() {
               id="community-post-btn"
               type="button"
               onClick={() => navigate('/post')}
-              className="flex items-center gap-1.5 bg-[#FF6B35] hover:bg-[#e55928] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-full shadow-xs hover:shadow active:scale-95 transition-all duration-150 cursor-pointer whitespace-nowrap flex-shrink-0"
+              className="hidden md:flex items-center gap-1.5 bg-[#FF6B35] hover:bg-[#e55928] text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-full shadow-xs hover:shadow active:scale-95 transition-all duration-150 cursor-pointer whitespace-nowrap flex-shrink-0"
             >
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
@@ -1123,7 +1141,7 @@ export default function Community() {
                   type="button"
                   onClick={() => setSelectedCuisine(cuisine)}
                   aria-pressed={isSelected}
-                  className={`px-3 py-1 rounded-full text-xs font-medium transition-all duration-150 cursor-pointer whitespace-nowrap flex-shrink-0 ${
+                  className={`px-3.5 py-1.5 md:px-3 md:py-1 rounded-full text-[13px] md:text-xs font-medium transition-all duration-150 cursor-pointer whitespace-nowrap flex-shrink-0 ${
                     isSelected
                       ? 'bg-[#261814] text-white border border-[#261814]'
                       : 'bg-white text-[#594139] border border-[#e1bfb5] hover:border-[#261814]'

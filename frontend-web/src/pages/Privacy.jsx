@@ -30,7 +30,7 @@ export default function Privacy() {
   }, [hash])
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-page bg-white">
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-8">
         <h1 className="text-2xl font-extrabold text-[#261814]" style={{ fontFamily: 'Plus Jakarta Sans' }}>Privacy and terms</h1>
         <p className="text-sm text-[#8d7168] mt-2">Last change: 3 January 2027</p>
