@@ -467,7 +467,7 @@ export default function RecipeDetail() {
                   rel="noopener noreferrer"
                   className={`inline-flex items-center gap-1 text-sm font-medium text-[#594139] underline underline-offset-4 decoration-[#f7ddd5] hover:text-[#FF6B35] hover:decoration-[#FF6B35] transition-colors rounded ${FOCUS_RING}`}
                 >
-                  Original video
+                  {recipe.source_url.includes('themealdb.com') ? 'Recipe from TheMealDB' : 'Original video'}
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H18v4.5M18 6l-7.5 7.5M16.5 13.5V18a1.5 1.5 0 01-1.5 1.5H6A1.5 1.5 0 014.5 18V9A1.5 1.5 0 016 7.5h4.5" />
                   </svg>

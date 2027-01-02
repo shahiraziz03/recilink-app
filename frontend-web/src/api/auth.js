@@ -10,4 +10,8 @@ const API = axios.create({
 export const register = (data) => API.post('/auth/register', data)
 export const login = (data) => API.post('/auth/login', data)
 
+// Sign in with Google. password: only to connect an account that is already there
+export const getGoogleClient = () => API.get('/auth/google')
+export const googleLogin = (credential, password) => API.post('/auth/google', { credential, password })
+
 export default API

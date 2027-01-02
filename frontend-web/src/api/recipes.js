@@ -135,6 +135,16 @@ export const updateAccount = (data) =>
 export const changePassword = (data) =>
   API.put('/profile/password', data)
 
+// Google on my account: { connected, email, has_password }
+export const getGoogleStatus = () =>
+  API.get('/auth/google/link')
+
+export const connectGoogle = (credential) =>
+  API.post('/auth/google/link', { credential })
+
+export const disconnectGoogle = () =>
+  API.delete('/auth/google/link')
+
 // Dashboard: my statistics, all cuisines or one
 export const getDashboardStats = (cuisine) =>
   API.get('/profile/stats', { params: cuisine ? { cuisine } : {} })

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from app.db.session import get_db
-from app.models.user import User, Profile
+from app.models.user import GoogleAccount, Profile, User
 from app.models.social import Follow
 from app.core.security import get_current_user_dep, hash_password, verify_password
 from app.db.graph_sync import add_job, wake_worker
@@ -120,7 +120,7 @@ class AccountUpdate(BaseModel):
 
 
 class PasswordChange(BaseModel):
-    current_password: str
+    current_password: str = ""  # not needed for an account made with Google that has none yet
     new_password: str
 
 
@@ -177,12 +177,16 @@ async def change_password(
     db: AsyncSession = Depends(get_db),
 ):
     """Change the password after checking the current one."""
-    if not _password_ok(data.current_password, current_user):
+    google = await db.get(GoogleAccount, current_user.id)
+    no_password_yet = google is not None and not google.has_password
+    if not no_password_yet and not _password_ok(data.current_password, current_user):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     check_new_password(data.new_password)
     if data.new_password == data.current_password:
         raise HTTPException(status_code=400, detail="New password must be different from the current one")
     current_user.hashed_password = hash_password(data.new_password)
+    if google:
+        google.has_password = True
     await db.commit()
     return {"message": "Password changed"}
 

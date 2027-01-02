@@ -35,6 +35,17 @@ class Profile(Base):
 
     user = relationship("User", back_populates="profile")
 
+class GoogleAccount(Base):
+    """A Google account that is connected to a user. No row: username and password only."""
+    __tablename__ = "google_accounts"
+
+    user_id      = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    google_id    = Column(String(255), unique=True, nullable=False)  # never changes, an email can
+    email        = Column(String(255), nullable=False)
+    # False: made with Google and no password set yet
+    has_password = Column(Boolean, nullable=False, default=True)
+    created_at   = Column(DateTime(timezone=True), server_default=func.now())
+
 class PasswordReset(Base):
     """One-time 6-digit code for resetting a forgotten password (FR07)."""
     __tablename__ = "password_resets"

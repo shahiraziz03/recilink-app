@@ -17,7 +17,7 @@ from sqlalchemy import select, func
 from app.core.config import settings
 from app.core.ingredient_names import ingredient_names
 from app.db.session import engine, Base, SessionLocal
-from app.routers import auth, dashboard, recommendations, recipes, posts, profile, social, uploads
+from app.routers import auth, dashboard, google_auth, recommendations, recipes, posts, profile, social, uploads
 from app.db.neo4j import close_driver, normalize_title
 from app.db.graph import GraphUnavailable, graph_is_up
 from app.db.graph_sync import worker as graph_worker
@@ -152,6 +152,7 @@ async def health_check():
     }
 
 app.include_router(auth.router,            prefix="/api/v1")
+app.include_router(google_auth.router,     prefix="/api/v1")
 app.include_router(recipes.router,         prefix="/api/v1")
 app.include_router(posts.router,           prefix="/api/v1")
 app.include_router(recommendations.router, prefix="/api/v1")

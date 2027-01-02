@@ -10,7 +10,7 @@ import { suggestTags } from '../utils/foodTags'
 import { fromRows, toForm } from '../utils/editRecipe'
 
 const CUISINES = [
-  'Malaysian', 'Chinese', 'Indian', 'Indonesian', 'Thai', 'Japanese', 'Korean',
+  'Malaysian', 'Chinese', 'Indian', 'Indonesian', 'Thai', 'Japanese', 'Korean', 'Vietnamese',
   'Western', 'Italian', 'American', 'Middle Eastern', 'Fusion', 'Other'
 ]
 
