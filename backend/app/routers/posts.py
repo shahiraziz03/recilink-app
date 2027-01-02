@@ -24,7 +24,8 @@ from app.core.food_match import food_match, food_profile, food_reason
 from app.core.ingredient_names import ingredient_names
 from app.db.graph import GraphUnavailable, run_graph
 from app.db.graph_sync import add_job, wake_worker
-from app.routers.recipes import passes_dietary_filter
+from app.routers.recipes import details_after_edit, passes_dietary_filter, recipes_changed
+from app.services.canonical_ingredients import recipe_ingredients
 from app.models.user import Profile
 
 import re
@@ -374,7 +375,7 @@ async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], us
     mine = (await db.execute(
         select(Recipe).where(Recipe.id.in_(saved) | Recipe.id.in_(liked)).order_by(Recipe.id)
     )).scalars().all()
-    my_food = [(r.title, food_profile(r.title, r.ingredients, r.tags)) for r in mine]
+    my_food = [(r.title, food_profile(r.title, recipe_ingredients(r.ingredients, staples=()), r.tags)) for r in mine]
     my_types = Counter(t for _, (_, types) in my_food for t in types)
 
     ranked = []
@@ -403,7 +404,7 @@ async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], us
             r = p.recipe
             graph = lp_by_title.get(r.title.lower(), none)
             followed = follow_by_title.get(r.title.lower(), 0)
-            food = food_profile(r.title, r.ingredients, r.tags)
+            food = food_profile(r.title, recipe_ingredients(r.ingredients, staples=()), r.tags)
             match, similar_to, closest = max(((food_match(food, f), title, f) for title, f in my_food),
                                              key=lambda x: x[0], default=(0.0, None, None))
             if not FOR_YOU_FOOD_WEIGHT:
@@ -696,6 +697,7 @@ async def update_post(
             recipe.servings = data.servings
         if data.ingredients is not None:
             recipe.ingredients = ingredient_names(data.ingredients)
+            recipe.ingredient_details = details_after_edit(recipe.ingredients, recipe.ingredient_details)
             recipe_updated = True
         if data.steps is not None:
             recipe.steps = data.steps
@@ -712,6 +714,7 @@ async def update_post(
             await db.rollback()
             raise e
         wake_worker()
+        recipes_changed()
 
     else:
         # Commit post updates even if no recipe changes occurred
@@ -762,5 +765,6 @@ async def delete_post(
         await db.rollback()
         raise e
     wake_worker()
+    recipes_changed()
 
     return None

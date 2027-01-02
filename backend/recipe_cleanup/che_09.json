@@ -1,0 +1,97 @@
+{
+  "deletes": [244, 245],
+  "updates": {
+    "239": {
+      "title": "Spicy Korean Fried Chicken with White Sauce",
+      "ingredients": ["1/2 kg chicken wings", "Seasoned black pepper (with salt)", "Seasoned pepper (with salt)", "2–3 tbsp cornflour", "Oil, for frying", "4 cloves garlic, minced", "3 tbsp instant Korean sauce", "1 tbsp honey", "A little sesame oil", "A little water", "3 tbsp yoghurt", "3 tbsp mayonnaise", "A squeeze of lemon", "Spring onion", "Sesame seeds"],
+      "steps": [
+        "Mix the wings with the seasoned black pepper and seasoned pepper (no extra salt needed) and marinate for 20 minutes.",
+        "For the Korean sauce, fry the garlic until fragrant, add the Korean sauce, honey, sesame oil and a little water, and bring to a boil.",
+        "Mix 2–3 tbsp cornflour into the chicken and fry in hot oil. Fry twice for extra crispiness.",
+        "For the white sauce, mix the yoghurt, mayonnaise, lemon juice, spring onion and a little seasoned pepper.",
+        "Toss the chicken in the Korean sauce, sprinkle with sesame seeds and spring onion, and serve with the white sauce."
+      ]
+    },
+    "240": {
+      "title": "Spicy Chicken with Green Beans",
+      "ingredients": ["1/2 chicken, cut small", "5 red bird's eye chillies", "4–5 cloves garlic", "1/4 onion, plus extra sliced", "1 large red chilli, plus extra sliced", "2 tbsp oyster sauce", "A little water", "A little Thai fish sauce (or salt)", "A little black pepper", "A little sweet soy sauce", "Green beans, cut short"],
+      "steps": [
+        "Pound or blend the bird's eye chillies, garlic, onion and red chilli.",
+        "Fry the paste until slightly golden.",
+        "Add the chicken and cook until it shrinks a little.",
+        "Add the oyster sauce, a little water, fish sauce, black pepper and a little sweet soy sauce for colour.",
+        "When the chicken is nearly cooked, add the green beans, sliced red chilli and onion, and toss."
+      ]
+    },
+    "241": {
+      "title": "Frying Pan Pizza",
+      "ingredients": ["500 g plain flour, plus extra for dusting", "2 tbsp margarine or butter, plus a little extra", "1 tbsp yeast", "1 egg", "1 tbsp sugar", "A pinch of salt", "1 cup water", "1/2 onion", "Minced beef", "1 tbsp meat curry powder", "1 tbsp chilli powder", "Salt and seasoning powder", "Cooking oil", "Tomato sauce", "Chilli sauce", "Mayonnaise", "Pizza cheese or mozzarella", "Capsicum and pineapple"],
+      "steps": [
+        "Rub 2 tbsp margarine into the flour, then add the yeast, egg, sugar and salt.",
+        "Add the water a little at a time, mix and knead, then knead in a little more margarine.",
+        "Leave the dough to double in size, 15–30 minutes.",
+        "Fry the onion until fragrant, add the minced beef, curry powder and chilli powder, and season with salt and seasoning powder.",
+        "Press the dough into an oiled frying pan and prick it with a fork.",
+        "Spread with tomato sauce, sprinkle with cheese, then add the beef, onion, capsicum and pineapple.",
+        "Drizzle with mayonnaise and chilli sauce and top with more cheese.",
+        "Cover and cook on the lowest heat for about 15 minutes."
+      ]
+    },
+    "242": {
+      "title": "Popcorn Chicken",
+      "ingredients": ["Chicken thigh or breast, cut into small cubes", "2 tbsp oyster sauce", "1 tbsp chilli powder", "Seasoned fried chicken flour", "3–4 tbsp cornflour", "Water", "Oil, for frying", "Thai chilli sauce, to serve"],
+      "steps": [
+        "Marinate the chicken with the oyster sauce and chilli powder for 15 minutes.",
+        "Mix the frying flour with 3–4 tbsp cornflour.",
+        "Coat the chicken in the flour, shake it in a sieve, dip briefly in water, then coat again in the flour.",
+        "Shake again in the sieve so the coating gets crinkly, which makes it crispy.",
+        "Fry in hot oil until golden. Serve with Thai chilli sauce."
+      ]
+    },
+    "243": {
+      "title": "Mini Corn Dogs with Rose Lychee Drink",
+      "ingredients": ["1/2 cup plain flour, plus more if needed", "1 egg", "A pinch of salt", "1 tbsp sugar", "1 tsp baking soda", "1/2 cup water", "Sausages", "Small skewers", "Crisps (e.g. cheese chilli flavour), crushed", "Oil, for frying", "Mayonnaise and chilli sauce, to serve", "Rose syrup", "Canned lychees", "Ice"],
+      "steps": [
+        "Mix the flour, egg, salt, sugar, baking soda and water into a thick batter, adding more flour if it is too runny.",
+        "Put each sausage on a small skewer, coat it in the batter, then sprinkle with crushed crisps.",
+        "Fry in hot oil until golden.",
+        "Serve with mayonnaise and chilli sauce.",
+        "For the drink, mix rose syrup with water over ice and top with lychees."
+      ]
+    },
+    "246": {
+      "title": "Tom Yam Mac and Cheese",
+      "ingredients": ["1 small bowl macaroni", "Salt", "Three-cheese baking mix", "1/2 cup whipping cream or cooking cream", "1/2 cup full cream milk", "1 tbsp pasta sauce", "1/2 tbsp tom yam paste", "Parsley", "Mozzarella"],
+      "steps": [
+        "Boil the macaroni in salted water until soft.",
+        "In a baking dish, mix the cheese, cream, milk, pasta sauce, tom yam paste and a little parsley.",
+        "Air-fry at 180°C for 8 minutes until the cheese melts.",
+        "Stir in the macaroni, top generously with mozzarella and a little parsley.",
+        "Air-fry at 190°C for 5 minutes."
+      ]
+    },
+    "247": {
+      "title": "Sambal Sardin (Sardines in Sambal)",
+      "ingredients": ["1 can sardines, fish and sauce separated", "Potatoes, cut into wedges", "Oil, for frying", "A little rice flour", "2 handfuls dried chillies", "1 1/2 shallots or red onions", "4 cloves garlic", "2 inch ginger", "1/2 onion", "1 small bowl petai, peeled (optional)", "Salt and seasoning powder", "A squeeze of lime or calamansi"],
+      "steps": [
+        "Fry the potato wedges until cooked.",
+        "Sprinkle a little rice flour into the oil to stop splattering, then fry the sardines until slightly crisp.",
+        "Blend the dried chillies, shallots, garlic and ginger with a little water.",
+        "In some of the frying oil, fry the onion until soft, then add the paste and fry until the oil separates.",
+        "Add the sardine sauce and the petai and cook briefly. Season with salt and seasoning powder.",
+        "Gently fold in the fried sardines so they don't break, then the potatoes, and finish with a squeeze of lime."
+      ]
+    },
+    "248": {
+      "title": "Tauhu Lada Garam (Salt and Pepper Tofu)",
+      "ingredients": ["Tofu, cut into cubes", "4 tbsp plain flour", "2 tbsp rice flour", "2 tbsp cornflour", "A little baking powder", "White pepper", "Salt and seasoning powder", "Water", "Oil, for frying", "8–9 cloves garlic, chopped", "8–9 bird's eye chillies, sliced", "Spring onion, sliced"],
+      "steps": [
+        "Mix the plain flour, rice flour, cornflour, baking powder, white pepper, salt and seasoning powder.",
+        "Add water a little at a time until you have a batter thick enough to coat the tofu.",
+        "Coat the tofu and fry until golden and crispy. Set aside.",
+        "Fry the garlic until light golden, then add the chillies and spring onion briefly so the garlic doesn't burn.",
+        "Turn off the heat, add the fried tofu and toss with a little salt and seasoning powder."
+      ]
+    }
+  }
+}

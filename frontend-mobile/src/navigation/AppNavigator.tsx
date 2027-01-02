@@ -6,6 +6,7 @@ import { View, ActivityIndicator } from 'react-native';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import TabNavigator from './TabNavigator';
+import { color } from '../theme';
 
 const Stack = createNativeStackNavigator();
 
@@ -22,8 +23,8 @@ export default function AppNavigator() {
 
   if (initialRoute === null) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' }}>
-        <ActivityIndicator size="large" color="#FE6B36" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: color.bg }}>
+        <ActivityIndicator size="large" color={color.accent} />
       </View>
     );
   }

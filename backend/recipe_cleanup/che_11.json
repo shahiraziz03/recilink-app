@@ -1,0 +1,149 @@
+{
+  "deletes": [],
+  "updates": {
+    "261": {
+      "title": "Cireng (Crispy Chewy Tapioca Fritters)",
+      "ingredients": ["Spring onion, sliced", "3–4 cloves garlic, chopped", "1 cup tapioca flour, divided", "1/2 tbsp MSG", "1/2 tbsp salt", "1 cup water", "Oil, for frying", "Sweet chilli sauce, to serve"],
+      "steps": [
+        "In a pan, mix the spring onion, garlic, 1/2 cup tapioca flour, MSG, salt and 1 cup water.",
+        "Cook on low heat, stirring, until it thickens into a sticky paste.",
+        "Knead the paste into the remaining 1/2 cup tapioca flour.",
+        "Pinch off small pieces and shape them. Extra dry flour on the outside makes them crispier.",
+        "Fry in hot oil until pale for a soft finish, or longer for golden and crispy. Serve with sweet chilli sauce."
+      ]
+    },
+    "262": {
+      "title": "Mee Goreng Pattaya (Instant Fried Noodles in an Omelette)",
+      "ingredients": ["2 packs instant fried noodles with seasoning", "Shallots, sliced", "1–2 cloves garlic, sliced", "3 bird's eye chillies", "Prawns (or chicken or sausages)", "2 eggs", "Chilli sauce and fried shallots, to garnish"],
+      "steps": [
+        "Boil the noodles until soft and mix them with the seasoning oil, soy sauce and powder from the packs.",
+        "Fry the shallots, garlic and chillies until fragrant, then add the prawns and cook briefly.",
+        "Add the noodles and toss well.",
+        "Beat the eggs and spread them thinly in a non-stick pan to make an omelette.",
+        "Place the noodles in the middle, fold the omelette over on all sides and turn it out onto a plate.",
+        "Drizzle with chilli sauce and sprinkle with fried shallots."
+      ]
+    },
+    "263": {
+      "title": "Air Fryer Potato Salad and Mini Bread Pizzas",
+      "ingredients": ["Frozen curly fries", "3–4 tbsp mayonnaise", "1 cup yoghurt", "Cucumber, diced", "Shallots, chopped", "Italian herbs", "Salt", "A squeeze of lemon or lime", "White bread, cut into quarters", "Cheddar cheese", "Sausages, cut", "Bolognese sauce", "Mozzarella"],
+      "steps": [
+        "Mix the mayonnaise, yoghurt, cucumber, shallots, Italian herbs, salt and lemon juice.",
+        "Top the bread squares with cheddar, sausage, a little bolognese sauce, mozzarella and Italian herbs.",
+        "Air-fry the mini pizzas at 180°C for 7 minutes.",
+        "Air-fry the curly fries at 180°C for 24 minutes.",
+        "Toss the fries in the mayonnaise dressing and serve with the mini pizzas."
+      ]
+    },
+    "264": {
+      "title": "Korean Dakgalbi (Spicy Stir-Fried Chicken with Cheese)",
+      "ingredients": ["2 tbsp sugar", "2 tbsp chilli powder", "2 tbsp minced garlic", "2 tbsp light soy sauce", "2 tbsp cooking oil", "2 tbsp halal gochujang", "1–2 boneless chicken thighs", "1/2 onion", "4–5 cloves garlic", "1 handful spring onion", "A little cabbage", "Bird's eye chillies (optional)", "1/2 cup water", "Black pepper", "A little sesame oil", "Melting cheese mix (mozzarella, cheddar, romano)"],
+      "steps": [
+        "Mix the sugar, chilli powder, minced garlic, soy sauce, oil and gochujang into a sauce.",
+        "Toss the chicken, onion, garlic, spring onion, cabbage and chillies in the sauce.",
+        "Cook in a pan with 1/2 cup water, black pepper and a little sesame oil until the chicken is cooked.",
+        "Top with the cheese and cook for 2–3 minutes until melted. Serve on its own or with rice."
+      ]
+    },
+    "265": {
+      "title": "Hainanese Chicken Rice",
+      "ingredients": ["1 whole chicken", "7 inch ginger, sliced, divided", "5 cloves garlic", "Spring onion (white part)", "White pepper", "Salt and seasoning powder", "A little turmeric powder", "Ice water", "3 cups fragrant rice", "2 tbsp margarine or butter", "3 1/2 cups chicken stock (from boiling the chicken)", "For the chilli sauce: 3–4 dried chillies", "3 large red chillies", "3–5 cloves garlic", "A little vinegar", "1/2 tbsp sugar", "For the ginger sauce: 3 inch ginger", "Spring onion, cut", "Hot oil", "Light soy sauce", "Sesame oil"],
+      "steps": [
+        "Boil the chicken with 4 inch ginger, the garlic and spring onion. When it boils, add salt, white pepper, seasoning powder and a little turmeric for colour.",
+        "Wash the rice, fry it in the butter with 3 inch ginger and salt, then cook it in a rice cooker with 3 1/2 cups chicken stock.",
+        "For the chilli sauce, coarsely blend the chillies and garlic, then cook with a little chicken stock, vinegar, salt, sugar and seasoning powder.",
+        "For the ginger sauce, pound the ginger, add spring onion, salt and seasoning powder, pour hot oil over it, then add soy sauce and sesame oil.",
+        "When the chicken is cooked, soak it in ice water for 10–15 minutes for smooth skin.",
+        "Serve the rice with the chicken, both sauces and the stock as soup."
+      ]
+    },
+    "266": {
+      "title": "Korean Hot Chicken with Truffle Fries",
+      "ingredients": ["Chicken breast, cut into strips", "Spicy Korean grilling sauce", "1 cup cornflour", "2 cups crispy fried chicken flour", "Water", "Oil, for frying", "2 tbsp butter", "1 tbsp honey", "2 tbsp mayonnaise", "1 tbsp yoghurt", "Chilli flakes", "Fries", "Black pepper and truffle seasoning"],
+      "steps": [
+        "Marinate the chicken in some of the Korean sauce for 10–15 minutes.",
+        "Mix the cornflour and frying flour, coat the chicken, dip it in water and coat again.",
+        "Fry until golden brown.",
+        "Melt the butter with the honey and 3–4 tbsp Korean sauce and cook until glossy, then brush over the chicken.",
+        "Mix the mayonnaise, yoghurt and chilli flakes for the white sauce.",
+        "Fry the fries and toss with the black pepper truffle seasoning."
+      ]
+    },
+    "267": {
+      "title": "Ayam Goreng Berempah (Spiced Fried Chicken)",
+      "ingredients": ["Chicken", "1/2 shallot or red onion", "1 inch ginger", "1 inch galangal", "3 cloves garlic", "1 inch fresh turmeric", "1 tbsp coriander seeds", "A little water", "Salt and seasoning powder", "4–5 tbsp cornflour", "White pepper", "Oil, for frying"],
+      "steps": [
+        "Blend the shallot, ginger, galangal, garlic, turmeric and coriander seeds with a little water.",
+        "Mix the paste into the chicken with salt and seasoning powder, and marinate for 15–30 minutes.",
+        "Drain off excess liquid, then mix in 4–5 tbsp cornflour and white pepper so the coating sticks.",
+        "Fry over medium heat for 7–15 minutes until golden and cooked through."
+      ]
+    },
+    "268": {
+      "title": "Telur Balado (Eggs in Spicy Chilli Sambal)",
+      "ingredients": ["3–4 eggs", "Oil, for frying", "3–4 large red chillies", "10–12 red and green bird's eye chillies", "5 cloves garlic", "1 large shallot or red onion", "1 stalk lemongrass, bruised", "Salt and seasoning powder", "1 tbsp oyster sauce"],
+      "steps": [
+        "Blend the chillies, garlic and shallot.",
+        "Fry the eggs and set aside.",
+        "Pour off some oil, then fry the lemongrass and blended chillies until slightly golden.",
+        "Add salt, seasoning powder and 1 tbsp oyster sauce.",
+        "Spoon the sambal over the fried eggs. Serve with rice."
+      ]
+    },
+    "269": {
+      "title": "Air Fryer Cheese Rolls",
+      "ingredients": ["1 sheet puff pastry (or instant paratha)", "2 tbsp tomato sauce", "2 tbsp chilli sauce", "4 slices chicken salami", "Mozzarella", "2 tbsp butter", "Parsley or coriander leaves"],
+      "steps": [
+        "Mix the tomato sauce and chilli sauce and spread over the puff pastry.",
+        "Lay the salami on top and sprinkle with mozzarella.",
+        "Roll up and slice thinly.",
+        "Arrange on air fryer paper and cook at 180°C for 8 minutes.",
+        "Melt the butter with parsley and brush over the rolls."
+      ]
+    },
+    "270": {
+      "title": "Creamy Fettuccine with Spicy Chicken",
+      "ingredients": ["Chicken breast, cubed", "1 tbsp chilli powder", "Italian herbs", "Chilli flakes", "White pepper", "Salt", "Fettuccine", "2 tbsp butter", "1/2 onion, sliced", "2 cloves garlic, chopped", "1 box cooking cream", "Pasta cooking water", "Parsley or coriander leaves"],
+      "steps": [
+        "Marinate the chicken with the chilli powder, Italian herbs, chilli flakes, white pepper and salt for 15 minutes.",
+        "Boil the fettuccine in salted water until soft.",
+        "Melt the butter and fry the chicken until cooked. Set aside.",
+        "In the remaining butter, fry the onion and garlic, then add the cooking cream and some pasta water and simmer until slightly thick.",
+        "Toss in the pasta, top with the spicy chicken and sprinkle with parsley."
+      ]
+    },
+    "271": {
+      "title": "Crispy Cheesy Beef Wraps",
+      "ingredients": ["Minced beef", "3–4 cloves garlic, chopped", "Italian herbs", "White pepper", "Salt and seasoning powder", "Chilli flakes", "Mini tortilla wraps", "Mozzarella", "Tomato and lettuce", "Thousand Island dressing"],
+      "steps": [
+        "Fry the minced beef, pressing it apart, with the garlic, Italian herbs, white pepper, salt and seasoning powder.",
+        "Add chilli flakes for heat and set aside.",
+        "Heat a little oil and crisp a wrap on one side.",
+        "Add beef and mozzarella, fold it over and press until the cheese melts and both sides are crisp.",
+        "Fill with tomato and lettuce and drizzle with Thousand Island dressing."
+      ]
+    },
+    "272": {
+      "title": "Cheesy Beef Wontons",
+      "ingredients": ["1/2 pack minced beef", "3–4 cloves garlic, chopped", "Italian herbs", "White pepper", "Salt and seasoning powder", "Chilli flakes", "Wonton wrappers", "Mozzarella", "Oil, for frying", "Thousand Island dressing, to serve"],
+      "steps": [
+        "Fry the minced beef with the garlic, Italian herbs, white pepper, salt and seasoning powder until cooked. Add chilli flakes for heat.",
+        "Place a little beef and mozzarella in the middle of each wrapper.",
+        "Brush the edges with water and fold into triangles.",
+        "Fry over low heat and watch closely because the wrappers burn quickly.",
+        "Serve with Thousand Island dressing."
+      ]
+    },
+    "273": {
+      "title": "Spicy Beef Aglio Olio",
+      "ingredients": ["Spaghetti", "Salt", "1 tbsp butter", "3–4 cloves garlic, chopped", "1/4 onion", "Mushrooms, sliced", "Streaky beef", "Chilli flakes", "Italian herbs", "Coriander leaves"],
+      "steps": [
+        "Boil the spaghetti in salted water until soft, keeping some of the cooking water.",
+        "Melt the butter and fry the garlic and onion until fragrant.",
+        "Add the mushrooms, then the streaky beef.",
+        "Add a little pasta water, chilli flakes and Italian herbs.",
+        "Toss in the spaghetti. Streaky beef is already salty, so add salt only if needed. Finish with coriander."
+      ]
+    }
+  }
+}

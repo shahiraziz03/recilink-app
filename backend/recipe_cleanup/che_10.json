@@ -1,0 +1,107 @@
+{
+  "deletes": [252, 253, 258],
+  "updates": {
+    "249": {
+      "title": "Ayam Goreng with Sambal Bawang",
+      "ingredients": ["Chicken, cleaned", "4 cloves garlic", "1 inch ginger", "1 shallot or red onion", "1 tbsp coriander seeds", "1 tbsp white pepper", "1 tbsp chilli powder", "1 egg", "Salt and seasoning powder", "4–5 tbsp rice flour", "Oil, for frying", "For the sambal: 5–6 cloves garlic", "1 1/2 shallots or red onions", "9 bird's eye chillies", "3 large red chillies"],
+      "steps": [
+        "Blend the garlic, ginger, shallot, coriander seeds, white pepper, chilli powder and egg with a little water.",
+        "Mix the paste into the chicken with salt, seasoning powder and 4–5 tbsp rice flour. Marinate for at least 30 minutes.",
+        "For the sambal, briefly fry the garlic, shallots and chillies until slightly softened.",
+        "Grind them with salt and seasoning powder, then stir in a little hot oil.",
+        "Fry the chicken in hot oil, turning, until evenly golden.",
+        "Smash the chicken lightly into the sambal and serve with rice."
+      ]
+    },
+    "250": {
+      "title": "Thai-Style Air Fryer Grilled Chicken",
+      "ingredients": ["Boneless chicken thighs (chicken chop cut)", "Uncooked rice, for toasting", "1–2 tbsp oyster sauce, plus 1 tbsp for the sauce", "A little sweet soy sauce", "2 tbsp Thai fish sauce, plus a little for the sauce", "A little chilli flakes", "A little black pepper", "A little sugar", "A little tamarind paste", "Shallots, sliced", "A little water", "A squeeze of lime", "A little oil"],
+      "steps": [
+        "Dry-toast the rice in a pan until golden brown, then grind it coarsely.",
+        "Mix the chicken with 1–2 tbsp ground toasted rice, the oyster sauce, sweet soy sauce, fish sauce, chilli flakes, black pepper and sugar. Marinate for 15 minutes.",
+        "For the dipping sauce, mix 1 tbsp ground toasted rice, 1 tbsp oyster sauce, tamarind paste, sugar, fish sauce, sliced shallots, a little water and a squeeze of lime.",
+        "Place the chicken on foil, brush with a little oil and cook in an air fryer at 180°C for 10 minutes.",
+        "Serve with the dipping sauce."
+      ]
+    },
+    "251": {
+      "title": "Steamed Rice Paper Prawn Rolls",
+      "ingredients": ["Rice paper", "Prawns", "Oil", "1 tbsp light soy sauce", "1 tbsp oyster sauce", "A little sugar", "A little sesame oil", "A little black pepper", "A little water", "Spring onion"],
+      "steps": [
+        "Dip each rice paper in water for 2–3 seconds just to soften it.",
+        "Arrange a few prawns on it and fold it up like a spring roll.",
+        "Place the rolls on an oiled plate and steam for 10–15 minutes until the prawns are cooked.",
+        "Mix the soy sauce, oyster sauce, sugar, sesame oil, black pepper and a little water.",
+        "Pour the sauce over the rolls and sprinkle with spring onion."
+      ]
+    },
+    "254": {
+      "title": "Cheesy Sausage Garlic Butter Rolls",
+      "ingredients": ["Sausages", "White bread", "3 tbsp butter", "3–4 cloves garlic, chopped", "Dried parsley", "Mozzarella", "Three-cheese mix (mozzarella, cheddar, parmesan)", "Toothpicks"],
+      "steps": [
+        "Boil the sausages.",
+        "Melt the butter and cook the garlic and a little parsley until fragrant.",
+        "Place a sausage and some mozzarella on each slice of bread, wrap the bread around it and secure with a toothpick.",
+        "Brush with garlic butter and arrange in the air fryer basket.",
+        "Sprinkle with the three-cheese mix and cook at 180°C for 5 minutes."
+      ]
+    },
+    "255": {
+      "title": "Chicken Bhuna Masala",
+      "ingredients": ["1 whole chicken, cut into pieces", "1 cup yoghurt", "1 tbsp chilli powder", "1/2 tbsp turmeric powder", "1/2 tbsp garam masala", "3 inch ginger, minced", "3–4 cloves garlic, chopped", "Curry leaves", "1 handful dried chillies", "Fennel seeds", "Cumin seeds", "Coriander seeds", "Cardamom pods", "1 shallot or red onion", "5 cloves garlic", "A little sugar (optional)", "Salt and seasoning powder", "Coriander leaves, sliced"],
+      "steps": [
+        "Marinate the chicken with the yoghurt, chilli powder, turmeric, garam masala, ginger and garlic for 15–30 minutes.",
+        "Dry-toast the fennel, cumin, coriander seeds, cardamom, dried chillies and curry leaves until fragrant.",
+        "Fry the shallot and 5 cloves garlic until golden brown.",
+        "Grind the toasted spices and fried shallot and garlic into a dry paste.",
+        "Fry the chicken in oil until it shrinks a little, then add the paste bit by bit with a little water.",
+        "Cook the spices through, pouring off excess oil if needed, then add a little sugar, salt and seasoning powder.",
+        "Finish with coriander leaves. Serve with rice, naan or roti canai."
+      ]
+    },
+    "256": {
+      "title": "Sosej Telur Kicap (Sausages and Egg in Soy Sauce)",
+      "ingredients": ["1/2 shallot or red onion", "3–4 bird's eye chillies, pounded", "Sausages, sliced", "2 eggs", "2 tbsp oyster sauce", "1 tbsp chilli sauce or tomato sauce", "Sweet soy sauce"],
+      "steps": [
+        "Fry the shallot and pounded chillies.",
+        "Add the sausages and fry until they puff up and are cooked.",
+        "Add the eggs and scramble lightly.",
+        "Add the oyster sauce, chilli sauce and a little sweet soy sauce, and mix well. Serve with rice."
+      ]
+    },
+    "257": {
+      "title": "Air Fryer Ikan Bakar Sambal Santan",
+      "ingredients": ["Barramundi (siakap), butterflied", "Turmeric powder", "Salt", "Cooking oil", "2 packs instant sambal", "Vietnamese mint (daun kesum), sliced", "Torch ginger flower (bunga kantan), sliced", "Lemongrass, sliced", "2 tbsp coconut milk"],
+      "steps": [
+        "Rub the fish with turmeric powder, salt and a little oil.",
+        "Cook in an air fryer at 180°C for 10 minutes.",
+        "Mix the sambal with the daun kesum, bunga kantan, lemongrass, coconut milk and a little oil.",
+        "Spread the sambal over the fish and cook at 180°C for another 6 minutes."
+      ]
+    },
+    "259": {
+      "title": "Bread Lasagna",
+      "ingredients": ["White bread", "Mozzarella", "1/2 onion, sliced", "3–4 cloves garlic, chopped", "1 pack minced beef", "Salt", "Italian herbs", "4–5 tbsp bolognese pasta sauce", "A little water", "For the béchamel: 2 tbsp butter", "3 tbsp plain flour", "1 1/2 cups full cream milk", "Black pepper"],
+      "steps": [
+        "Fry the onion and garlic until soft, add the minced beef and break it up.",
+        "Add salt, Italian herbs, the bolognese sauce and a little water, and simmer.",
+        "For the béchamel, melt the butter, stir in the flour, then whisk in the milk until smooth. Season with black pepper and salt and cook until thick.",
+        "Flatten the bread slices and cut them in half.",
+        "In a baking dish, layer beef sauce, béchamel and bread, and repeat. Add mozzarella between layers.",
+        "Finish with béchamel and a generous layer of mozzarella so it doesn't burn.",
+        "Bake in a preheated oven at 180°C for 25 minutes. Let it cool a little before cutting."
+      ]
+    },
+    "260": {
+      "title": "Churros Bites",
+      "ingredients": ["2 tbsp butter or margarine", "1 cup water", "A pinch of salt", "1 cup plain flour", "2 eggs", "1 small capful vanilla essence", "Oil, for frying", "Sugar and cinnamon powder, for coating", "Melted chocolate, to serve"],
+      "steps": [
+        "Bring the butter, water and salt to a boil, then turn off the heat.",
+        "Add the flour and stir quickly into a dough. Let it cool.",
+        "Beat in 1 egg and the vanilla, then the second egg. Add them separately.",
+        "Pipe short lengths of dough into hot oil, cutting them with scissors, and fry until golden brown.",
+        "Toss in sugar and cinnamon and serve with melted chocolate."
+      ]
+    }
+  }
+}

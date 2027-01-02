@@ -1,0 +1,79 @@
+[
+ {
+  "recipe_id": 373,
+  "title": "Teriyaki Chicken Tsukune with Instant Noodles",
+  "raw": "2 packs instant fried noodles with seasoning and fried shallots",
+  "name": "instant fried noodles with seasoning and fried shallots",
+  "quantity": 2,
+  "quantity_max": null,
+  "unit": "packet",
+  "note": null,
+  "group": null
+ },
+ {
+  "recipe_id": 146,
+  "title": "Oyster Sauce Chicken with Cheesy Korean Pasta",
+  "raw": "1 pack Korean-style instant pasta with its sauce sachet",
+  "name": "Korean-style instant pasta with its sauce sachet",
+  "quantity": 1,
+  "quantity_max": null,
+  "unit": "packet",
+  "note": null,
+  "group": null
+ },
+ {
+  "recipe_id": 193,
+  "title": "Oden with Grilled Beef (Open House Style)",
+  "raw": "Assorted fish balls and meatballs on skewers",
+  "name": "Assorted fish balls and meatballs on skewers",
+  "quantity": null,
+  "quantity_max": null,
+  "unit": null,
+  "note": null,
+  "group": null
+ },
+ {
+  "recipe_id": 277,
+  "title": "Sizzling Noodles",
+  "raw": "Instant fried noodles with seasoning and fried shallots",
+  "name": "Instant fried noodles with seasoning and fried shallots",
+  "quantity": null,
+  "quantity_max": null,
+  "unit": null,
+  "note": null,
+  "group": null
+ },
+ {
+  "recipe_id": 368,
+  "title": "Mee Kolok-Style Instant Noodles with Chicken and Minced Beef",
+  "raw": "2–3 packs instant fried noodles with seasoning and fried shallots",
+  "name": "instant fried noodles with seasoning and fried shallots",
+  "quantity": 2,
+  "quantity_max": 3,
+  "unit": "packet",
+  "note": null,
+  "group": null
+ },
+ {
+  "recipe_id": 406,
+  "title": "Fried Rice with Daging Masak Merah",
+  "raw": "1 red and 1 green bird's eye chilli",
+  "name": "red and 1 green bird's eye chilli",
+  "quantity": 1,
+  "quantity_max": null,
+  "unit": null,
+  "note": null,
+  "group": null
+ },
+ {
+  "recipe_id": 553,
+  "title": "Hati Lembu Masak Kicap Berempah (Spiced Beef Liver)",
+  "raw": "A little red chilli and green bird's eye chilli",
+  "name": "red chilli and green bird's eye chilli",
+  "quantity": null,
+  "quantity_max": null,
+  "unit": null,
+  "note": "a little",
+  "group": null
+ }
+]

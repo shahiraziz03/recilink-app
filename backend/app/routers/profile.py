@@ -1,16 +1,17 @@
 from datetime import date, timedelta
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from app.db.session import get_db
 from app.models.user import User, Profile
 from app.models.social import Follow
-from app.core.account_rules import clean_username, check_new_password
 from app.core.security import get_current_user_dep, hash_password, verify_password
 from app.db.graph_sync import add_job, wake_worker
+from app.core.account_rules import clean_username, check_new_password
+from app.core.streak import current_streak
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
 
@@ -52,7 +53,7 @@ async def get_my_profile(
         "avatar_url": profile.avatar_url,
         "dietary_preferences": profile.dietary_preferences or [],
         "frequently_used_ingredients": profile.frequently_used_ingredients or [],
-        "cooking_streak": profile.cooking_streak or 0,
+        "cooking_streak": current_streak(profile.cooking_streak, profile.last_checkin_date),
         "last_checkin_date": profile.last_checkin_date.isoformat() if profile.last_checkin_date else None,
         "followers_count": followers_count,
         "following_count": following_count,
@@ -100,7 +101,7 @@ async def update_my_profile(
         "avatar_url": profile.avatar_url,
         "dietary_preferences": profile.dietary_preferences or [],
         "frequently_used_ingredients": profile.frequently_used_ingredients or [],
-        "cooking_streak": profile.cooking_streak or 0,
+        "cooking_streak": current_streak(profile.cooking_streak, profile.last_checkin_date),
         "last_checkin_date": profile.last_checkin_date.isoformat() if profile.last_checkin_date else None,
         "followers_count": followers_count,
         "following_count": following_count,
@@ -109,11 +110,13 @@ async def update_my_profile(
 
 
 # ── Account settings (FR11, FR14) ─────────────────────────────────────────────
-# Email cannot be changed for now. A wrong current password is 400, not 401:
-# the web logs the user out on 401.
+# Shared by web and mobile. The web never sends `email`, so email stays
+# read-only there (FR14); the mobile app may send it to change email (FR13).
+# A wrong current password is 400, not 401: the web logs the user out on 401.
 
 class AccountUpdate(BaseModel):
     username: Optional[str] = None
+    email: Optional[EmailStr] = None
 
 
 class PasswordChange(BaseModel):
@@ -134,7 +137,7 @@ async def update_account(
     current_user: User = Depends(get_current_user_dep),
     db: AsyncSession = Depends(get_db),
 ):
-    """Change the username. It must be unique (case-insensitive)."""
+    """Change the username and/or email. Both must be unique (case-insensitive)."""
     username = None
     if data.username is not None and data.username.strip() != current_user.username:
         username = clean_username(data.username)
@@ -143,14 +146,25 @@ async def update_account(
         if taken:
             raise HTTPException(status_code=400, detail="Username already taken")
 
-    if username:
-        current_user.username = username
-        add_job(db, "user", current_user.id)
+    email = None
+    if data.email and data.email.lower() != current_user.email.lower():
+        taken = (await db.execute(select(User.id).where(
+            func.lower(User.email) == data.email.lower(), User.id != current_user.id).limit(1))).first()
+        if taken:
+            raise HTTPException(status_code=400, detail="Email already registered")
+        email = data.email
+
+    if username or email:
+        if username:
+            current_user.username = username
+            add_job(db, "user", current_user.id)
+        if email:
+            current_user.email = email
         try:
             await db.commit()
         except IntegrityError:  # someone took it at the same moment
             await db.rollback()
-            raise HTTPException(status_code=400, detail="Username already taken")
+            raise HTTPException(status_code=400, detail="Username or email already taken")
         await db.refresh(current_user)
         wake_worker()
     return {"id": current_user.id, "username": current_user.username, "email": current_user.email}
@@ -187,7 +201,7 @@ async def get_streak(
     checked_in_today = profile.last_checkin_date == today
 
     return {
-        "cooking_streak": profile.cooking_streak,
+        "cooking_streak": current_streak(profile.cooking_streak, profile.last_checkin_date),
         "last_checkin_date": profile.last_checkin_date.isoformat() if profile.last_checkin_date else None,
         "checked_in_today": checked_in_today,
     }

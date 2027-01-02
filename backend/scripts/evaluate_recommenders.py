@@ -55,6 +55,7 @@ from sqlalchemy import select
 from app.db.session import SessionLocal, engine
 from app.core.config import settings
 from app.core.food_match import FOOD_TYPES, food_match, food_profile
+from app.services import canonical_ingredients
 from app.db.neo4j import normalize_title
 from app.models.user import User
 from app.models.post import Post
@@ -284,6 +285,7 @@ def different_people(methods, history, ingredients, foods, seed, rounds=10, save
 
 
 async def load_data():
+    await canonical_ingredients.load_names()
     async with SessionLocal() as db:
         recipes = (await db.execute(select(
             Recipe.id, Recipe.title, Recipe.ingredients, Recipe.cuisine, Recipe.tags
@@ -300,12 +302,10 @@ async def load_data():
     key = {rid: normalize_title(title) for rid, title, *_ in recipes}
     ingredients, cuisines, foods = {}, {}, {}
     for rid, title, ings, cuisine, tags in recipes:
-        foods.setdefault(key[rid], food_profile(title, ings, tags))
+        foods.setdefault(key[rid], food_profile(title, canonical_ingredients.recipe_ingredients(ings, staples=()), tags))
         if cuisine and cuisine.strip():
             cuisines.setdefault(key[rid], cuisine.strip().lower())
-        ingredients.setdefault(key[rid], set()).update(
-            str(i).strip().lower() for i in (ings or []) if str(i).strip()
-        )
+        ingredients.setdefault(key[rid], set()).update(canonical_ingredients.recipe_ingredients(ings, staples=()))
     history = {}
     for uid, rid in list(saved) + list(liked):
         history.setdefault(uid, set()).add(key[rid])

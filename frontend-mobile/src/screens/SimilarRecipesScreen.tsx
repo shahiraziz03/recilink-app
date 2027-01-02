@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, FlatList, TouchableOpacity, ActivityIndicator,
+  View, FlatList, ActivityIndicator,
   Image, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import apiClient from '../api/apiClient';
+import { Text, Button, Empty, Pressable } from '../ui';
+import { color, space, radius, icon } from '../theme';
 
 type SimilarRecipe = {
   id: number;
@@ -48,137 +50,88 @@ export default function SimilarRecipesScreen({ route, navigation }: any) {
 
   const totalTime = (r: SimilarRecipe) => (r.prep_time ?? 0) + (r.cook_time ?? 0);
 
+  // Ranked list: each row carries its similarity as a thin bar.
+  // The best match leads in ember; the rest sit in neutral.
   const renderCard = ({ item, index }: { item: SimilarRecipe; index: number }) => {
-    const cardHeight = index % 2 === 0 ? 195 : 160;
     const pct = Math.round(item.jaccard_score * 100);
+    const top = recipes[0] ? Math.max(1, Math.round(recipes[0].jaccard_score * 100)) : 100;
     return (
-      <TouchableOpacity
-        style={{
-          flex: 1, margin: 6, borderRadius: 16, overflow: 'hidden',
-          backgroundColor: '#fff', borderWidth: 1, borderColor: '#e5e7eb',
-          shadowColor: '#000', shadowOffset: { width: 0, height: 1 },
-          shadowOpacity: 0.06, shadowRadius: 4, elevation: 2,
-        }}
+      <Pressable
         onPress={() => navigation.push('RecipeDetail', { recipeId: item.id })}
-        activeOpacity={0.9}
+        style={({ pressed }) => ({
+          flexDirection: 'row', alignItems: 'center', gap: space.m,
+          paddingHorizontal: space.l, paddingVertical: space.m,
+          backgroundColor: pressed ? color.raised : 'transparent',
+        })}
       >
-        <View style={{ position: 'relative' }}>
-          <Image
-            source={{ uri: item.image_url || 'https://placehold.co/300x200/FE6B36/white?text=Recipe' }}
-            style={{ width: '100%', height: cardHeight }}
-            resizeMode="cover"
-          />
-          {/* Similarity badge */}
-          <View style={{
-            position: 'absolute', top: 7, left: 7,
-            backgroundColor: 'rgba(0,0,0,0.65)', borderRadius: 8,
-            paddingHorizontal: 7, paddingVertical: 3,
-            flexDirection: 'row', alignItems: 'center', gap: 3,
-          }}>
-            <Ionicons name="sparkles" size={9} color="#fcd34d" />
-            <Text style={{ color: 'white', fontSize: 9, fontWeight: '800' }}>
-              {pct}% match
-            </Text>
-          </View>
-          {/* Time badge */}
-          {totalTime(item) > 0 && (
-            <View style={{
-              position: 'absolute', bottom: 8, left: 8,
-              backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 20,
-              flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 3,
-            }}>
-              <Ionicons name="time-outline" size={11} color="white" />
-              <Text style={{ color: 'white', fontSize: 11, marginLeft: 3, fontWeight: '600' }}>
-                {totalTime(item)}m
-              </Text>
+        <View style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', backgroundColor: color.raised }}>
+          {item.image_url ? (
+            <Image source={{ uri: item.image_url }} style={{ width: 64, height: 64 }} resizeMode="cover" />
+          ) : (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="restaurant-outline" size={icon.m} color={color.textDisabled} />
             </View>
           )}
         </View>
-        <View style={{ padding: 10, borderTopWidth: 1, borderTopColor: '#f3f4f6' }}>
-          <Text style={{ fontWeight: '700', fontSize: 13, color: '#111827' }} numberOfLines={2}>
-            {item.title}
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 15, lineHeight: 20, fontWeight: '500' }} numberOfLines={2}>{item.title}</Text>
+          <Text mono style={{ fontSize: 12, color: color.textMuted, marginTop: 2 }}>
+            {item.shared_ingredients} shared{totalTime(item) > 0 ? ` · ${totalTime(item)} min` : ''}
           </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
-            {item.cuisine ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: '#FE6B36', marginRight: 4 }} />
-                <Text style={{ fontSize: 10, color: '#9ca3af' }}>{item.cuisine}</Text>
-              </View>
-            ) : <View />}
-            <Text style={{ fontSize: 10, color: '#6b7280', fontWeight: '600' }}>
-              {item.shared_ingredients} shared
-            </Text>
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: color.sunken, marginTop: space.s, overflow: 'hidden' }}>
+            <View style={{ width: `${(pct / top) * 100}%`, height: '100%', backgroundColor: index === 0 ? color.ember : color.textDisabled }} />
           </View>
         </View>
-      </TouchableOpacity>
+        <Text mono style={{ width: 44, textAlign: 'right', fontSize: 14, fontWeight: '500', color: index === 0 ? color.text : color.textSecondary }}>
+          {pct}%
+        </Text>
+      </Pressable>
     );
   };
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: '#fff' }}>
-      {/* Header */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' }}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 12, padding: 4 }}>
-          <Ionicons name="arrow-back" size={22} color="#111827" />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 11, color: '#9ca3af', fontWeight: '600', letterSpacing: 0.5 }}>SIMILAR TO</Text>
-          <Text style={{ fontSize: 15, fontWeight: '800', color: '#111827' }} numberOfLines={1}>
-            {recipeTitle}
-          </Text>
-        </View>
-        <View style={{ backgroundColor: '#FFF0EB', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Ionicons name="sparkles" size={13} color="#FE6B36" />
-          <Text style={{ fontSize: 12, fontWeight: '700', color: '#FE6B36' }}>Neo4j</Text>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', height: 56, paddingHorizontal: space.s, gap: space.xs, borderBottomWidth: 1, borderBottomColor: color.hairline }}>
+        <Pressable onPress={() => navigation.goBack()} accessibilityLabel="Back" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="arrow-back" size={icon.l} color={color.textSecondary} />
+        </Pressable>
+        <View style={{ flex: 1, paddingRight: space.l }}>
+          <Text style={{ fontSize: 12, color: color.textMuted }}>Similar to</Text>
+          <Text style={{ fontSize: 15, fontWeight: '500' }} numberOfLines={1}>{recipeTitle}</Text>
         </View>
       </View>
 
       {loading ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color="#FE6B36" />
-          <Text style={{ color: '#9ca3af', marginTop: 12, fontSize: 14 }}>Analysing ingredient graph...</Text>
+          <ActivityIndicator color={color.textMuted} />
+          <Text style={{ color: color.textMuted, marginTop: space.m, fontSize: 13 }}>Comparing ingredients</Text>
         </View>
       ) : error ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 }}>
-          <Ionicons name="alert-circle-outline" size={48} color="#d1d5db" />
-          <Text style={{ color: '#9ca3af', marginTop: 12, fontSize: 14, textAlign: 'center' }}>
-            Could not load similar recipes. Make sure the server is running.
-          </Text>
-          <TouchableOpacity
-            onPress={() => load()}
-            style={{ marginTop: 16, backgroundColor: '#FE6B36', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12 }}
-          >
-            <Text style={{ color: 'white', fontWeight: '700' }}>Retry</Text>
-          </TouchableOpacity>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Empty icon="cloud-offline-outline" title="Couldn’t load similar recipes" body="Check that the server is running, then try again" />
+          <Button title="Try again" variant="secondary" size="m" onPress={() => load()} />
         </View>
       ) : (
         <FlatList
           data={recipes}
-          numColumns={2}
           keyExtractor={item => item.id.toString()}
           renderItem={renderCard}
-          contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 24, paddingTop: 4 }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor="#FE6B36" />}
+          contentContainerStyle={{ paddingBottom: space.xxl }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} tintColor={color.textMuted} />}
           ListHeaderComponent={
             recipes.length > 0 ? (
-              <View style={{ paddingHorizontal: 6, paddingVertical: 12 }}>
-                <Text style={{ fontSize: 13, color: '#6b7280' }}>
-                  Found <Text style={{ fontWeight: '700', color: '#111827' }}>{recipes.length}</Text> recipes with similar ingredients
+              <View style={{ paddingHorizontal: space.l, paddingTop: space.xl, paddingBottom: space.s }}>
+                <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '600' }}>
+                  <Text mono style={{ fontSize: 20, fontWeight: '500' }}>{recipes.length}</Text> recipes with shared ingredients
                 </Text>
-                <Text style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>
-                  Ranked by Jaccard similarity · powered by ingredient graph
+                <Text style={{ fontSize: 13, color: color.textMuted, marginTop: space.xs }}>
+                  Ranked by Jaccard similarity on the ingredient graph
                 </Text>
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
-            <View style={{ padding: 60, alignItems: 'center' }}>
-              <Ionicons name="restaurant-outline" size={48} color="#d1d5db" />
-              <Text style={{ color: '#374151', fontWeight: '700', marginTop: 12, fontSize: 15 }}>No similar recipes found</Text>
-              <Text style={{ color: '#9ca3af', marginTop: 6, fontSize: 13, textAlign: 'center' }}>
-                This recipe's ingredients don't have enough overlap with others in the graph yet.
-              </Text>
-            </View>
+            <Empty icon="git-network-outline" title="No similar recipes yet" body="Its ingredients don’t overlap enough with other recipes" />
           }
         />
       )}

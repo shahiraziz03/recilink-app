@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from app.db.neo4j import normalize_title, get_personalized_recipe_scores
-from app.core.ingredient_names import BASICS, ingredient_name, ingredient_names, names_also_called
-from app.db.graph import GraphUnavailable, read_graph, run_graph
+from app.core.ingredient_names import BASICS
+from app.db.graph import read_graph, run_graph
 from app.db.session import get_db
 from app.models.recipe import Recipe
 from app.models.social import SavedRecipe, Comment
@@ -11,7 +11,9 @@ from app.models.user import User
 from app.core.security import get_current_user, get_optional_user_dep
 from app.models.user import Profile
 from app.core.ingredient_search import check_names, recipe_names, suggest_names
-from app.routers.recipes import passes_dietary_filter
+from app.routers.recipes import passes_dietary_filter, _match_candidates
+from app.services.canonical_ingredients import exact_name, suggest_names as search_names
+from app.services.similarity import rank_similar
 from pydantic import BaseModel
 from typing import List, Optional
 
@@ -24,6 +26,20 @@ class IngredientsInput(BaseModel):
 
 class RecommendInput(IngredientsInput):
     preferences: List[str] = []  # diets: halal, vegetarian, vegan
+
+
+# The ingredients of every dish as clean names. A recipe from the web already has
+# them; a whole line ("2 cawan santan") is linked to its clean name by
+# scripts/normalize_ingredients.py. Every query below starts with this.
+DISH_INGREDIENTS = """
+        MATCH (c:DishConcept)-[:CONTAINS]->(i:Ingredient)
+        OPTIONAL MATCH (i)-[:NORMALIZES_TO]->(clean:CanonicalIngredient)
+        WITH c, collect(DISTINCT coalesce(clean.name, i.name)) AS names
+"""
+
+
+def _names(ingredients: List[str]) -> List[str]:
+    return [n for n in dict.fromkeys(exact_name(i) for i in ingredients) if n]
 
 
 async def _titles_within_diet(db: AsyncSession, prefs: List[str]) -> set:
@@ -65,10 +81,11 @@ async def get_popular_ingredients():
     ranked by total co-occurrence frequency.
     Dynamically generated — gets smarter as more recipes are added.
     """
-    query = """
-        MATCH (i:Ingredient)-[c:CO_OCCURS]->()
-        RETURN i.name AS ingredient, sum(c.frequency) AS total_frequency
-        ORDER BY total_frequency DESC
+    query = DISH_INGREDIENTS + """
+        UNWIND names AS ingredient
+        WITH ingredient, sum(size(names) - 1) AS total_frequency
+        RETURN ingredient, total_frequency
+        ORDER BY total_frequency DESC, ingredient
         LIMIT 10
     """
     results = await read_graph(query)
@@ -78,23 +95,10 @@ async def get_popular_ingredients():
 @router.get("/ingredients/search")
 async def search_ingredients(q: str = ""):
     """
-    Find ingredients matching a query string (case-insensitive fuzzy match using regex/contains).
-    Helps power the autocomplete dropdown in the frontend.
+    Names for the ingredient search box, the most used first. "shrimp" also
+    finds "prawns", the name the recipes use, and "santan" finds "coconut milk".
     """
-    if not q.strip():
-        return {"ingredients": []}
-    
-    q_norm = normalize_title(q)
-    query = """
-        MATCH (i:Ingredient)
-        WHERE toLower(i.name) CONTAINS toLower($q) OR i.name IN $also
-        RETURN i.name AS ingredient
-        ORDER BY i.name ASC
-        LIMIT 10
-    """
-    # "shrimp" also suggests "prawns", the name the recipes use
-    results = await read_graph(query, q=q_norm, also=names_also_called(q))
-    return {"ingredients": [r["ingredient"] for r in results]}
+    return {"ingredients": search_names(q)}
 
 
 @router.get("/ingredients/suggest")
@@ -137,41 +141,35 @@ async def recommend_recipes(
     """
     prefs = [p.strip().lower() for p in data.preferences if p.strip()]
     # Normalize inputs
-    normalized_inputs = ingredient_names(data.ingredients)
+    normalized_inputs = _names(data.ingredients)
 
     # Step 1 — ingredient matching via central DishConcept
-    match_query = """
-        MATCH (c:DishConcept)-[:CONTAINS]->(i:Ingredient)
-        WHERE i.name IN $ingredients
-        WITH c, count(i) AS matched_ingredients
-        ORDER BY matched_ingredients DESC, c.name
-        LIMIT $limit
-        MATCH (c)-[:CONTAINS]->(all_i:Ingredient)
-        WITH c, matched_ingredients, count(all_i) AS total_ingredients
+    match_query = DISH_INGREDIENTS + """
+        WITH c, size([n IN names WHERE n IN $ingredients]) AS matched_ingredients,
+             size(names) AS total_ingredients
+        WHERE matched_ingredients > 0
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
                c.cuisine AS cuisine,
                matched_ingredients,
                total_ingredients
         ORDER BY matched_ingredients DESC, recipe
+        LIMIT $limit
     """
 
     # Step 2 — Jaccard similarity via central DishConcept
-    jaccard_query = """
-        MATCH (c:DishConcept)-[:CONTAINS]->(i:Ingredient)
-        WHERE i.name IN $ingredients
-        WITH c, count(i) AS intersection
-        MATCH (c)-[:CONTAINS]->(all_i:Ingredient)
-        WITH c, intersection, count(all_i) AS recipe_total
+    jaccard_query = DISH_INGREDIENTS + """
+        WITH c, size(names) AS recipe_total,
+             size([n IN names WHERE n IN $ingredients]) AS intersection
+        WHERE intersection > 0
         WITH c, intersection, recipe_total,
-             (recipe_total + $user_count - intersection) AS union_count
-        WITH c, intersection, recipe_total, toFloat(intersection) / toFloat(union_count) AS jaccard
-        ORDER BY jaccard DESC, c.name
+             toFloat(intersection) / toFloat(recipe_total + $user_count - intersection) AS jaccard
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
                round(jaccard * 100) / 100 AS jaccard_score,
                intersection AS matched_ingredients,
                recipe_total AS total_ingredients
+        ORDER BY jaccard DESC, recipe
         LIMIT $limit
     """
 
@@ -210,17 +208,17 @@ async def suggest_groceries(data: IngredientsInput):
     Suggest groceries based on ingredient co-occurrence in the graph. Basics
     (salt, oil, water...) go with almost everything, so they are left out.
     """
-    normalized_inputs = ingredient_names(data.ingredients)
+    normalized_inputs = _names(data.ingredients)
 
-    grocery_query = """
-        MATCH (i1:Ingredient)-[c:CO_OCCURS]->(i2:Ingredient)
-        WHERE i1.name IN $ingredients
-        AND NOT i2.name IN $ingredients
-        AND NOT i2.name IN $basics
-        WITH i2.name AS suggested_ingredient,
-             sum(c.frequency) AS total_frequency
-        ORDER BY total_frequency DESC
+    grocery_query = DISH_INGREDIENTS + """
+        WITH names, size([n IN names WHERE n IN $ingredients]) AS together
+        WHERE together > 0
+        UNWIND names AS suggested_ingredient
+        WITH suggested_ingredient, together
+        WHERE NOT suggested_ingredient IN $ingredients AND NOT suggested_ingredient IN $basics
+        WITH suggested_ingredient, sum(together) AS total_frequency
         RETURN suggested_ingredient, total_frequency
+        ORDER BY total_frequency DESC, suggested_ingredient
         LIMIT 5
     """
 
@@ -234,15 +232,16 @@ async def get_cooccurrences(name: str):
     """
     Get top co-occurring ingredients for a given ingredient.
     """
-    normalized_ing = ingredient_name(name)
-    query = """
-        MATCH (i1:Ingredient {name: $name})-[c:CO_OCCURS]->(i2:Ingredient)
-        RETURN i2.name AS ingredient, c.frequency AS frequency
-        ORDER BY frequency DESC
+    query = DISH_INGREDIENTS + """
+        WITH names WHERE $name IN names
+        UNWIND names AS ingredient
+        WITH ingredient WHERE ingredient <> $name
+        RETURN ingredient, count(*) AS frequency
+        ORDER BY frequency DESC, ingredient
         LIMIT 5
     """
 
-    results = await read_graph(query, name=normalized_ing)
+    results = await read_graph(query, name=exact_name(name))
     return {"ingredient": name, "cooccurrences": results}
 
 
@@ -254,13 +253,14 @@ async def get_similar_recipes(
     current_user: Optional[User] = Depends(get_optional_user_dep),
 ):
     """
-    Find recipes similar to a given recipe using Neo4j ingredient Jaccard similarity.
+    Find recipes similar to a given recipe: Jaccard on canonical ingredients
+    (staples removed) plus dish-name overlap.
+    See app/services/similarity.py.
 
     Algorithm:
-    1. Fetch the recipe's title from PostgreSQL.
-    2. In Neo4j, compute Jaccard similarity between the target recipe's ingredient set
-       and every other recipe's ingredient set via CO_OCCURS relationships.
-    3. Return the top-N most similar recipes from PostgreSQL, enriched with
+    1. Fetch the recipe from PostgreSQL.
+    2. Score every other recipe on shared ingredients and dish name.
+    3. Drop what does not fit the user's diet and return the top N with
        saves/comments counts.
     """
     # ── 1. Get target recipe ───────────────────────────────────────────────────
@@ -269,46 +269,22 @@ async def get_similar_recipes(
     if not recipe:
         raise HTTPException(status_code=404, detail="Recipe not found")
 
-    # ── 2. Neo4j — Jaccard similarity on ingredient sets ──────────────────────
-    similar_query = """
-        MATCH (target:DishConcept {name: $title})-[:CONTAINS]->(ti:Ingredient)
-        WITH collect(ti.name) AS target_ings
-
-        MATCH (other:DishConcept)-[:CONTAINS]->(si:Ingredient)
-        WHERE si.name IN target_ings AND other.name <> $title
-        WITH other, count(si) AS shared, size(target_ings) AS target_total
-
-        MATCH (other)-[:CONTAINS]->(oi:Ingredient)
-        WITH other, shared, target_total, count(oi) AS other_total
-
-        WITH other,
-             shared,
-             toFloat(shared) / toFloat(other_total + target_total - shared) AS jaccard
-        ORDER BY jaccard DESC
-        LIMIT $limit
-        RETURN other.name AS recipe_name, jaccard, shared AS shared_ingredients
-    """
-    try:
-        neo4j_results = await read_graph(
-            similar_query, title=normalize_title(recipe.title), limit=limit * 5)
-    except GraphUnavailable:
-        return []  # the recipe page just hides "More like this"
+    # ── 2. Similarity on canonical ingredients + dish words (services/similarity.py)
+    # Candidates come from the in-memory recipe cache shared with Pantry matching,
+    # so this needs no extra round trip to the slow cloud database.
+    rows = await _match_candidates(db)
+    candidates = [{"id": r.id, "title": r.title, "ingredients": r.ingredients or []} for r in rows]
+    ranked = rank_similar({"id": recipe.id, "title": recipe.title, "ingredients": recipe.ingredients or []},
+                          candidates)[: limit * 5]
     # limit * 5: extra candidates, because the dietary filter below can remove
     # many of them (e.g. a vegetarian user on a meat dish). Cut to limit later.
-
-    if not neo4j_results:
+    if not ranked:
         return []
 
-    # ── 3. Look up matched titles in PostgreSQL ────────────────────────────────
-    recipe_titles = [r["recipe_name"] for r in neo4j_results]
-    pg_result = await db.execute(
-        select(Recipe).where(
-            func.lower(func.trim(Recipe.title)).in_(recipe_titles),
-            Recipe.id != recipe_id,
-        )
-    )
+    # ── 3. Load the matched recipes from PostgreSQL ────────────────────────────
+    by_id = {x["id"]: x for x in ranked}
+    pg_result = await db.execute(select(Recipe).where(Recipe.id.in_(list(by_id))))
     similar = pg_result.scalars().all()
-
     if not similar:
         return []
 
@@ -324,9 +300,9 @@ async def get_similar_recipes(
     if not similar:
         return []
 
-    # Sort by descending Jaccard score
-    score_map = {r["recipe_name"]: r["jaccard"] for r in neo4j_results}
-    similar.sort(key=lambda r: score_map.get(normalize_title(r.title), 0), reverse=True)
+    # Best match first (the order rank_similar produced)
+    order = {x["id"]: i for i, x in enumerate(ranked)}
+    similar.sort(key=lambda r: order[r.id])
 
     # Return only the requested number (and only enrich those)
     similar = similar[:limit]
@@ -359,10 +335,11 @@ async def get_similar_recipes(
             "image_url": r.image_url,
             "saves_count": saves_map.get(r.id, 0),
             "comments_count": comments_map.get(r.id, 0),
-            "jaccard_score": round(score_map.get(normalize_title(r.title), 0), 3),
-            "shared_ingredients": next(
-                (x["shared_ingredients"] for x in neo4j_results if x["recipe_name"] == normalize_title(r.title)), 0
-            ),
+            # Field names kept for both apps: jaccard_score is the combined score
+            "jaccard_score": round(by_id[r.id]["score"], 3),
+            "shared_ingredients": by_id[r.id]["shared"],
+            "ingredient_jaccard": round(by_id[r.id]["ingredient_jaccard"], 3),
+            "title_similarity": round(by_id[r.id]["title_similarity"], 3),
         }
         for r in similar
     ]

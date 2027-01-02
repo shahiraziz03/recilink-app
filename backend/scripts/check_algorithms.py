@@ -38,8 +38,16 @@ from app.routers.posts import (
 )
 from app.routers.recipes import IngredientMatchRequest, match_recipes, passes_dietary_filter
 from app.routers.recommendations import IngredientsInput, RecommendInput, recommend_recipes, suggest_groceries
+from app.services import canonical_ingredients
 
 engine.echo = False
+
+
+def names_of(recipe):
+    """What the dish has in the graph: one clean name per ingredient, also for a
+    whole line like "2 cawan santan". A line that cannot be read stays as it is."""
+    names = [canonical_ingredients.recipe_ingredient(i) or ingredient_name(i) for i in recipe.ingredients or []]
+    return list(dict.fromkeys(n for n in names if n))
 
 
 def small(title):
@@ -66,7 +74,7 @@ async def load_social(db, recipes):
     for recipe_id, user_id in (await db.execute(select(Post.recipe_id, Post.posted_by_id))).all():
         posted_by[recipe_id].add(user_id)
     diets = {u: d or [] for u, d in (await db.execute(select(Profile.user_id, Profile.dietary_preferences))).all()}
-    food = {r.id: food_profile(r.title, r.ingredients, r.tags) for r in recipes.values()}
+    food = {r.id: food_profile(r.title, canonical_ingredients.recipe_ingredients(r.ingredients, staples=()), r.tags) for r in recipes.values()}
     return recipes, has, ids, follows, posted_by, diets, food
 
 
@@ -196,12 +204,12 @@ async def check_recommendations(db, dishes, names):
 
 async def check_pantry(db, recipes, names):
     print("\n2. GROCERY PAGE, recipes with what you have, random pantries")
-    need = {r.id: {basic_name(i) for i in r.ingredients or [] if ingredient_name(i) not in BASICS} for r in recipes.values()}
+    need = {r.id: {basic_name(i) for i in canonical_ingredients.recipe_ingredients(r.ingredients, staples=BASICS)} for r in recipes.values()}
     wrong = 0
     for _ in range(100):
         picked = random.sample(names, random.randint(1, 15))
         home = {basic_name(i) for i in picked if ingredient_name(i) not in BASICS}
-        app = await match_recipes(IngredientMatchRequest(ingredients=picked), db)
+        app = await match_recipes(IngredientMatchRequest(ingredients=picked, all_matches=True), db, user=None)
         hand = sorted((bool(n - home), -jaccard(n, home)) for n in need.values() if n & home)[:12]
         wrong += hand != [(bool(need[m.id] - home), -jaccard(need[m.id], home)) for m in app]
     print(f"   RESULT: 100 pantries, {wrong} different")
@@ -237,7 +245,7 @@ async def show_examples(db, dishes, recipes):
                   f"{len(d & mine)}/({len(mine)}+{len(d)}-{len(d & mine)}) = {jaccard(d, mine):.4f}, app {r['jaccard_score']}")
     for picked in (["egg", "rice"], ["egg", "potato", "minced beef", "cheddar cheese"]):
         print(f"   Grocery page, {' + '.join(picked)} at home")
-        for m in (await match_recipes(IngredientMatchRequest(ingredients=picked), db))[:5]:
+        for m in (await match_recipes(IngredientMatchRequest(ingredients=picked, all_matches=True), db, user=None))[:5]:
             total = m.have_count + m.missing_count
             print(f"      {m.title}: {total} ingredients without basics, {m.have_count} at home, "
                   f"{m.have_count}/({len(picked)}+{total}-{m.have_count}) = {m.have_count / (len(picked) + total - m.have_count):.4f}")
@@ -250,15 +258,18 @@ async def show_examples(db, dishes, recipes):
 async def main():
     random.seed(2027)
     who = sys.argv[1] if len(sys.argv) > 1 else "shahir03"
+    await canonical_ingredients.load_names()
     async with SessionLocal() as db:
         recipes = {r.id: r for r in (await db.execute(select(Recipe))).scalars()}
         dishes = defaultdict(set)  # recipe title: its ingredients
         for r in recipes.values():
-            dishes[small(r.title)] |= {ingredient_name(i) for i in r.ingredients or []} - {""}
+            dishes[small(r.title)] |= set(names_of(r))
         names = sorted(set().union(*dishes.values()))
         users = (await db.execute(select(User).order_by(User.id))).scalars().all()
         social = await load_social(db, recipes)
         print(f"{len(recipes)} recipes, {len(names)} ingredients, {len(users)} users")
+        lines = [(i, canonical_ingredients.recipe_ingredient(i)) for r in recipes.values() for i in r.ingredients or []]
+        print(f"{len(lines)} ingredient lines, {sum(ingredient_name(i) != n for i, n in lines)} shortened to a clean name")
 
         await check_recommendations(db, dishes, names)
         await check_pantry(db, recipes, names)

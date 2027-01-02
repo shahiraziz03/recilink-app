@@ -11,15 +11,22 @@ from app.core.taste import (
     ingredient_keys, main_group, pick_signature,
 )
 from app.db.session import get_db
+from app.core.streak import current_streak
 from app.models.post import Post
 from app.models.recipe import Recipe
 from app.models.social import SavedRecipe
 from app.models.user import Profile, User
 from app.routers.posts import POPULAR, build_for_you_ranking
+from app.services.canonical_ingredients import recipe_ingredients
 
 router = APIRouter(prefix="/profile/stats", tags=["Dashboard"])
 
 TRY_NEXT_MAX = 40
+
+
+def _clean(ingredients) -> list:
+    """Clean names, also for a whole line like "2 cawan santan"."""
+    return recipe_ingredients(ingredients, staples=())
 
 
 def _counts(counter: Counter, names: dict = None) -> list:
@@ -50,13 +57,16 @@ async def my_stats(
     saved_ids = set((await db.execute(
         select(SavedRecipe.recipe_id).where(SavedRecipe.user_id == current_user.id))).scalars())
     posted_ids = await _posted_ids(db, current_user)
-    streak = (await db.execute(
-        select(Profile.cooking_streak).where(Profile.user_id == current_user.id))).scalar_one_or_none()
+    streak_row = (await db.execute(
+        select(Profile.cooking_streak, Profile.last_checkin_date)
+        .where(Profile.user_id == current_user.id))).first()
+    streak = current_streak(*streak_row) if streak_row else 0
 
     everything = (await db.execute(select(
         Recipe.id, Recipe.title, Recipe.image_url, Recipe.cuisine,
         Recipe.ingredients, Recipe.tags).order_by(Recipe.id))).all()
-    names = display_names(r.ingredients for r in everything)
+    lines = {r.id: _clean(r.ingredients) for r in everything}
+    names = display_names(lines.values())
     mine_all = [r for r in everything if r.id in saved_ids or r.id in posted_ids]
 
     wanted = (cuisine or "").strip().lower()
@@ -65,7 +75,7 @@ async def my_stats(
         return not wanted or (clean_cuisine(r.cuisine) or "").lower() == wanted
 
     pool = [r for r in mine_all if in_filter(r)]
-    keys = {r.id: ingredient_keys(r.ingredients) for r in everything}
+    keys = {i: ingredient_keys(recipe_names) for i, recipe_names in lines.items()}
     mine = Counter(k for r in pool for k in keys[r.id])
     everyone = Counter(k for r in everything for k in keys[r.id])
     signature = pick_signature(mine, len(pool), everyone, len(everything)) if pool else None
@@ -82,7 +92,7 @@ async def my_stats(
         "top_ingredients": top[:TOP_INGREDIENTS],
         "favourite_cuisine": cuisines_pool[0]["name"] if cuisines_pool else None,
         "cuisines": _counts(Counter(c for r in mine_all if (c := clean_cuisine(r.cuisine)))),
-        "main_ingredients": _counts(Counter(main_group(r.ingredients, r.tags) for r in pool)),
+        "main_ingredients": _counts(Counter(main_group(lines[r.id], r.tags) for r in pool)),
         "cooking_streak": streak or 0,
         # Added for the web dashboard
         "total_recipes": len(pool),
@@ -120,7 +130,7 @@ async def my_try_next(
     ranking = await build_for_you_ranking(db, None, current_user)
     personal = [x for x in ranking if x[1] != POPULAR]
     posted = await _posted_ids(db, current_user)
-    names = display_names((await db.execute(select(Recipe.ingredients))).scalars())
+    names = display_names(map(_clean, (await db.execute(select(Recipe.ingredients))).scalars()))
     return {
         "personal": bool(personal),
         "recipes": [{
@@ -129,6 +139,6 @@ async def my_try_next(
             "image_url": p.recipe.image_url or p.cover_photo_url,
             "cuisine": clean_cuisine(p.recipe.cuisine),
             "reason": reason,
-            "ingredients": [names[k] for k in ingredient_keys(p.recipe.ingredients)],
+            "ingredients": [names[k] for k in ingredient_keys(_clean(p.recipe.ingredients))],
         } for p, reason, _ in (personal or ranking) if p.recipe_id not in posted][:TRY_NEXT_MAX],
     }

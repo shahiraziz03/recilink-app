@@ -87,7 +87,7 @@ export const getSimilarRecipes = (recipeId, limit = 10) =>
 
 // Recipe Matching / Pantry
 export const matchRecipes = (ingredients) =>
-  API.post('/recipes/match', { ingredients })
+  API.post('/recipes/match', { ingredients, all_matches: true })
 
 // Social Actions
 export const getComments = (recipeId) =>

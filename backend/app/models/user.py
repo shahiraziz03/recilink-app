@@ -34,3 +34,15 @@ class Profile(Base):
     last_checkin_date = Column(Date, nullable=True)
 
     user = relationship("User", back_populates="profile")
+
+class PasswordReset(Base):
+    """One-time 6-digit code for resetting a forgotten password (FR07)."""
+    __tablename__ = "password_resets"
+
+    id         = Column(Integer, primary_key=True, index=True)
+    user_id    = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    code_hash  = Column(String(255), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    attempts   = Column(Integer, default=0)
+    used       = Column(Boolean, default=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

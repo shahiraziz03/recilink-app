@@ -1,3 +1,13 @@
+import asyncio
+import sys
+# Windows consoles default to cp1252 and crash on the ✅/❌ emojis in our
+# startup prints. Force UTF-8 so the app can boot on Windows.
+try:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+except Exception:
+    pass
+
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,12 +21,12 @@ from app.routers import auth, dashboard, recommendations, recipes, posts, profil
 from app.db.neo4j import close_driver, normalize_title
 from app.db.graph import GraphUnavailable, graph_is_up
 from app.db.graph_sync import worker as graph_worker
+from app.services import canonical_ingredients
 import app.models.user    # noqa: F401
 import app.models.recipe  # noqa: F401
 import app.models.post    # noqa: F401
 import app.models.social  # noqa: F401
 import app.models.graph_job  # noqa: F401
-import asyncio
 import json
 import os
 
@@ -74,9 +84,13 @@ async def lifespan(app: FastAPI):
         else:
             print(f"SQL database already has {count} recipes. Skipping seeding.")
 
-    sync_task = asyncio.create_task(graph_worker())
+    # In the background: the Neo4j sync, the ingredient names and the recipe list
+    # that Pantry matching uses
+    tasks = [asyncio.create_task(job()) for job in (
+        graph_worker, canonical_ingredients.keep_names_fresh, recipes.warm_match_cache)]
     yield
-    sync_task.cancel()
+    for task in tasks:
+        task.cancel()
     await engine.dispose()
     close_driver()
     print("Database connections closed.")

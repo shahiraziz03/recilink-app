@@ -4,7 +4,7 @@ import re
 
 from fastapi import HTTPException
 
-MIN_PASSWORD_LENGTH = 1  # testing only: raise to 8 before any public deploy
+MIN_PASSWORD_LENGTH = 8  # one rule for register, change and reset (UC-1, UC-3, UC-5)
 MAX_PASSWORD_BYTES = 72  # bcrypt limit
 
 

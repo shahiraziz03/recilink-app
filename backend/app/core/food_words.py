@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from app.core.ingredient_names import SAME_INGREDIENT, ingredient_name
+from app.services.ingredient_normalizer import MALAY
 
 WORDS_FILE = Path(__file__).resolve().parent.parent / "data" / "food_words.txt"
 
@@ -42,7 +43,7 @@ def food_words() -> frozenset:
     names = {line.strip() for line in lines if line.strip() and not line.startswith("#")}
     for name, others in SAME_INGREDIENT.items():
         names.update([name, *others])
-    return frozenset(names | LOCAL_FOODS)
+    return frozenset(names | LOCAL_FOODS | set(MALAY) | set(MALAY.values()))
 
 
 @lru_cache(maxsize=1)

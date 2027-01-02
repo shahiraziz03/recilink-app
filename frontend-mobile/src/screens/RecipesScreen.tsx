@@ -50,6 +50,7 @@ export default function RecipesScreen({ navigation }: any) {
         const res = await apiClient.get('/recipes/search', {
           params: {
             q: search || undefined,
+            limit: 60,
             cuisine: cuisine !== 'All' ? cuisine : undefined,
             difficulty: difficulty !== 'All' ? difficulty : undefined,
           },

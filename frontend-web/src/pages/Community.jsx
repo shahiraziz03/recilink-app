@@ -92,7 +92,9 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
   const [prepTime, setPrepTime] = useState(recipe?.prep_time || '')
   const [cookTime, setCookTime] = useState(recipe?.cook_time || '')
   const [servings, setServings] = useState(recipe?.servings || 4)
-  const [ingredients, setIngredients] = useState(recipe?.ingredients?.join(', ') || '')
+  // A recipe from the phone app can have a comma inside one ingredient
+  const separator = recipe?.ingredients?.some((i) => String(i).includes(',')) ? ';' : ','
+  const [ingredients, setIngredients] = useState(recipe?.ingredients?.join(`${separator} `) || '')
   const [steps, setSteps] = useState(recipe?.steps?.join('\n') || '')
 
   const [isSaving, setIsSaving] = useState(false)
@@ -269,7 +271,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
         prep_time: prepTime ? parseInt(prepTime) : null,
         cook_time: cookTime ? parseInt(cookTime) : null,
         servings: parseInt(servings),
-        ingredients: ingredients.split(',').map(i => i.trim()).filter(Boolean),
+        ingredients: ingredients.split(separator).map(i => i.trim()).filter(Boolean),
         steps: steps.split('\n').map(s => s.trim()).filter(Boolean)
       }
 
@@ -513,7 +515,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Ingredients (comma-separated)</label>
+                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Ingredients ({separator === ';' ? 'separated by ;' : 'comma-separated'})</label>
                   <input type="text" value={ingredients} onChange={e => setIngredients(e.target.value)}
                     placeholder="rice, egg, garlic"
                     className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />

@@ -344,7 +344,7 @@ export default function RecipeDetail() {
     totalTime > 0 && { label: 'Total', value: `${totalTime} min` },
     recipe.servings > 0 && { label: 'Serves', value: recipe.servings },
   ].filter(Boolean)
-  const ingredients = recipe.ingredients || []
+  const ingredients = recipe.all_ingredients || recipe.ingredients || [] // also salt, sugar and oil
   const steps = recipe.steps || []
   const hasImage = Boolean(recipe.image_url) && !imgError
   const commentCount = commentsLoaded ? comments.length : (recipe.comments_count || 0)

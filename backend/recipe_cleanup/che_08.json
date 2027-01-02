@@ -1,0 +1,141 @@
+{
+  "deletes": [235],
+  "updates": {
+    "226": {
+      "title": "Creamy Tom Yam Pasta",
+      "ingredients": ["Spaghetti", "Salt", "2–3 cloves garlic, chopped", "2 bird's eye chillies, sliced", "5 prawns (or chicken or sausages)", "Mixed herbs", "1/3 cup evaporated milk", "1 tbsp tom yam powder", "2 kaffir lime leaves, stems removed", "Cherry tomatoes (optional)"],
+      "steps": [
+        "Boil the spaghetti in salted water until soft.",
+        "Fry the garlic and chillies in a little oil until fragrant, then add the prawns and a little mixed herbs and cook briefly.",
+        "Add the evaporated milk, tom yam powder, kaffir lime leaves and a little salt and cook briefly.",
+        "Toss in the spaghetti and cherry tomatoes."
+      ]
+    },
+    "227": {
+      "title": "Sambal Udang Cili Padi (Prawns in Bird's Eye Chilli Sambal)",
+      "ingredients": ["Prawns", "2–3 tbsp oyster sauce", "4 cloves garlic", "1 large shallot or red onion", "1 inch fresh turmeric", "5–6 red and green bird's eye chillies", "2 kaffir lime leaves, stems removed", "Salt and seasoning powder", "A little sugar (optional)", "1/3 cup tamarind juice"],
+      "steps": [
+        "Mix the prawns with 2–3 tbsp oyster sauce and leave briefly.",
+        "Coarsely blend the garlic, shallot, turmeric and chillies.",
+        "Fry the paste until slightly golden, adding more oil if needed.",
+        "Add the kaffir lime leaves and prawns and cook briefly.",
+        "Season with salt, seasoning powder and a little sugar, then add the tamarind juice. Use less for a drier sambal."
+      ]
+    },
+    "228": {
+      "title": "Homemade Hash Browns",
+      "ingredients": ["4–5 potatoes, peeled and diced", "Oil", "3 tbsp cornflour"],
+      "steps": [
+        "Cook the diced potatoes in a little oil for 10–15 minutes.",
+        "Transfer to a bowl and mix with 3 tbsp cornflour until the mixture holds together.",
+        "Press into hash brown shapes, trimming and pinching the edges on parchment paper.",
+        "Fry in moderately hot oil, turning, until golden and cooked through. They can also be frozen and fried later."
+      ]
+    },
+    "229": {
+      "title": "Sambal Gesek Ikan Bilis (Smashed Anchovy Sambal)",
+      "ingredients": ["Dried anchovies (ikan bilis)", "3 large red chillies", "10–15 bird's eye chillies", "4 cloves garlic", "1 large shallot or red onion", "Salt and seasoning powder", "A little sugar", "Oil, for frying", "Fried egg and sweet soy sauce, to serve"],
+      "steps": [
+        "Briefly fry the chillies, garlic and shallot until slightly softened. Set aside.",
+        "Fry the anchovies until crispy.",
+        "Grind the fried chillies and aromatics with salt, seasoning powder and a little sugar, using a pestle or chopper.",
+        "Stir in some of the hot anchovy oil, then add the crispy anchovies and smash lightly.",
+        "Serve with a fried egg and a drizzle of sweet soy sauce."
+      ]
+    },
+    "230": {
+      "title": "Mushroom Soup with Garlic Toast",
+      "ingredients": ["2 tbsp butter", "A little oil", "1/2 onion, diced", "4 cloves garlic, chopped", "2–3 handfuls shiitake mushrooms", "1 tbsp plain flour", "1/3 cup water", "1 cup full cream milk", "Black pepper", "Dried parsley", "Chicken stock powder", "Salt", "For the garlic toast: French bread or white bread", "Butter or margarine", "3 cloves garlic, chopped", "A little sugar"],
+      "steps": [
+        "Melt the butter with a little oil and fry the onion and garlic until fragrant.",
+        "Add the mushrooms and cook briefly, then add 1 tbsp flour and 1/3 cup water and cook until the mushrooms soften.",
+        "Blend the mushrooms coarsely with a little water and return them to the pot.",
+        "Add the milk, black pepper, parsley, stock powder and salt, and cook until slightly thickened. It thickens more as it cools.",
+        "Mix the butter, garlic, a little sugar and parsley, and spread it on the bread.",
+        "Toast in an air fryer at 180°C for 4 minutes. Serve with the soup."
+      ]
+    },
+    "231": {
+      "title": "Cantonese-Style Saucy Fried Noodles",
+      "ingredients": ["2 packs instant noodles (chicken or soto flavour)", "4 cloves garlic, chopped", "2 inch ginger, pounded", "Chicken (or prawns and squid)", "2 tbsp oyster sauce", "Sweet soy sauce", "Dark soy sauce", "Sesame oil", "1/2 cup water", "Carrot", "Mustard greens (sawi)", "Cornflour mixed with water", "2 eggs, beaten"],
+      "steps": [
+        "Fry the garlic and ginger until fragrant, then add the chicken and cook until it shrinks.",
+        "Add the oyster sauce, a little sweet soy sauce, dark soy sauce and sesame oil.",
+        "Add 1/2 cup water, one seasoning sachet and the carrot, and cook until the carrot softens.",
+        "Add the noodles, with a little more water if needed, and cook until they separate.",
+        "Add the mustard greens, then the cornflour slurry to thicken the sauce.",
+        "Pour in the beaten eggs and stir gently until set."
+      ]
+    },
+    "232": {
+      "title": "Cheesekut (Chocolate Biscuit Cheesecake)",
+      "ingredients": ["Chocolate cream sandwich biscuits", "250 g cream cheese", "1/2 box full cream milk (or evaporated milk), plus extra for dipping", "5 tbsp condensed milk", "Chocolate wafer rolls, crushed, for topping"],
+      "steps": [
+        "Blend the cream cheese, condensed milk and milk until smooth.",
+        "Dip the biscuits quickly in milk and layer them in a container.",
+        "Spread a layer of the cream cheese mixture on top.",
+        "Repeat the layers until the container is full.",
+        "Sprinkle crushed wafer rolls on top and chill in the freezer until cold."
+      ]
+    },
+    "233": {
+      "title": "Asam Pedas Ikan Pari (Sour and Spicy Stingray)",
+      "ingredients": ["1/2 kg stingray", "2–3 handfuls dried chillies (large and small)", "5 cloves garlic", "1 large shallot or red onion", "1 inch fresh turmeric", "1 inch ginger", "3 bird's eye chillies", "1 large red chilli", "2 inch belacan (shrimp paste)", "3 stalks lemongrass, bruised", "1/2 tbsp fenugreek seeds", "Vietnamese mint (daun kesum)", "Water", "1 tbsp tamarind paste", "Black pepper", "Okra", "Tomato", "Salt and seasoning powder"],
+      "steps": [
+        "Blend the dried chillies, garlic, shallot, turmeric, ginger, chillies and belacan with a little water.",
+        "Heat oil and fry the paste with the lemongrass, fenugreek and some daun kesum until the oil separates.",
+        "Add the stingray and let it firm up slightly.",
+        "Add water to just below the level of the fish so the sauce isn't too thin.",
+        "Add the tamarind paste (more if not sour enough), black pepper and more daun kesum.",
+        "Add the okra and tomato, cover and simmer for about 5 minutes.",
+        "Season with salt and seasoning powder. Serve with rice and an omelette."
+      ]
+    },
+    "234": {
+      "title": "Three-Ingredient Chocolate Pudding",
+      "ingredients": ["4 cans chocolate malt drink", "10 g agar-agar powder", "1/2 box full cream milk"],
+      "steps": [
+        "Stir the chocolate drink, agar-agar powder and milk together before heating.",
+        "Bring to a boil, stirring.",
+        "Wet a mould so the pudding comes out easily, then pour the mixture in slowly.",
+        "Let it cool at room temperature before putting it in the fridge until set.",
+        "Run a knife around the edge, turn it out and slice."
+      ]
+    },
+    "236": {
+      "title": "Paprik Campur (Mixed Chicken and Seafood Paprik)",
+      "ingredients": ["1 handful dried chillies (large and small)", "4–5 cloves garlic", "1 large shallot or red onion", "1 stalk lemongrass, bruised", "1 tbsp tom yam paste", "2 tbsp oyster sauce", "1 tbsp chilli sauce", "1 tbsp tomato sauce", "Chicken, cut small", "Prawns", "Squid", "3 kaffir lime leaves", "Cauliflower, baby corn and long beans", "Water (optional)", "Salt and seasoning powder"],
+      "steps": [
+        "Blend the dried chillies, garlic and shallot with a little water.",
+        "Fry the lemongrass and paste until the oil separates.",
+        "Add the tom yam paste, oyster sauce, chilli sauce and tomato sauce.",
+        "Add the chicken and cook until it shrinks, then the kaffir lime leaves and vegetables.",
+        "Add the prawns and squid and cook for about 5 minutes. Add a little water if you want more sauce.",
+        "Season with salt and seasoning powder."
+      ]
+    },
+    "237": {
+      "title": "Egg Tart Kaya Toast",
+      "ingredients": ["White bread", "Kaya (coconut jam)", "2 eggs", "1/2 cup whipping cream (or milk or evaporated milk)", "3 tbsp sugar", "A pinch of salt", "A little vanilla essence"],
+      "steps": [
+        "Whisk the eggs, whipping cream, sugar, salt and vanilla.",
+        "Spread kaya on a slice of bread.",
+        "Press a hollow into a second slice with a spoon and place it on top.",
+        "Put the bread in the air fryer, then pour the egg filling into the hollow just before baking.",
+        "Bake in an air fryer at 180°C for 12–15 minutes."
+      ]
+    },
+    "238": {
+      "title": "Fried Cheese Dim Sum",
+      "ingredients": ["400 g minced chicken", "4 cloves garlic, chopped", "1 tbsp oyster sauce", "1 egg", "Black pepper", "Sesame oil", "4 tbsp tapioca flour", "Spring onion, sliced", "Salt and seasoning powder", "Mozzarella", "Spring roll (popia) wrappers", "Oil", "Thai chilli sauce, to serve"],
+      "steps": [
+        "Mix the chicken with the garlic, oyster sauce, egg, black pepper, sesame oil, tapioca flour, spring onion, salt and seasoning powder.",
+        "Spoon some filling onto a popia wrapper, add a piece of mozzarella and a little more filling.",
+        "Fold in the sides and roll up, sealing with water. Use two wrappers so it doesn't burst.",
+        "Steam on an oiled plate for 15 minutes, not touching each other.",
+        "Let them dry briefly, then fry in hot oil until golden brown.",
+        "Serve with Thai chilli sauce."
+      ]
+    }
+  }
+}

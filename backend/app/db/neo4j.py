@@ -13,6 +13,8 @@ driver = GraphDatabase.driver(
     connection_timeout=5,              # seconds to connect
     connection_acquisition_timeout=8,  # seconds to get a ready connection (default 60)
     liveness_check_timeout=30,         # test a connection that was idle this long
+    # No warning for every query when a graph has no CanonicalIngredient nodes yet
+    notifications_disabled_classifications=["UNRECOGNIZED"],
 )
 
 def normalize_title(title: str) -> str:

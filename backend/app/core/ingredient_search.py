@@ -21,6 +21,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.food_words import closest, food_words, is_food_word, single_words, without_plural
 from app.core.ingredient_names import SAME_INGREDIENT, ingredient_name
 from app.models.recipe import Recipe
+from app.services.canonical_ingredients import recipe_ingredients
+from app.services.ingredient_normalizer import MALAY
+
+# Other names people type: "shrimp" for prawns, "santan" for coconut milk
+OTHER_NAMES = {name: list(others) for name, others in SAME_INGREDIENT.items()}
+for _malay, _name in MALAY.items():
+    if ingredient_name(_malay) != ingredient_name(_name):
+        OTHER_NAMES.setdefault(ingredient_name(_name), []).append(_malay)
+_NAME_OF = {other: name for name, others in OTHER_NAMES.items() for other in others}
 
 LIMIT = 6
 PEOPLE_NEEDED = 2
@@ -37,7 +46,7 @@ async def recipe_names(db: AsyncSession) -> dict:
     names = {}
     rows = await db.execute(select(Recipe.ingredients, Recipe.contributor_id, Recipe.source))
     for ingredients, person, source in rows.all():
-        for name in {ingredient_name(i) for i in ingredients or []} - {""}:
+        for name in recipe_ingredients(ingredients, staples=()):
             entry = names.setdefault(name, {"recipes": 0, "people": set(), "dataset": False})
             entry["recipes"] += 1
             entry["people"].add(person)
@@ -82,13 +91,13 @@ def _same_food(name: str, shown: dict):
     return next((f for f in forms if f in shown), None)
 
 
-def _matches(text: str, names: dict, shown: dict) -> list:
+def _matches(text: str, names: dict, shown: dict, in_recipes: bool) -> list:
     found = {}
     for name in shown:
         place = _place(text, name)
         if place is not None:
             found[name] = (place, None)
-    for name, others in SAME_INGREDIENT.items():
+    for name, others in OTHER_NAMES.items():
         places = [(p, o) for o in others if (p := _place(text, o)) is not None]
         if places and name in shown and name not in found:
             place, other = min(places)
@@ -98,7 +107,9 @@ def _matches(text: str, names: dict, shown: dict) -> list:
     same = exact if exact in names else _same_food(exact, shown)
     if same:
         found.setdefault(same, (0, None))  # the whole name was typed
-    ranked = sorted(found, key=lambda n: (found[n][0], -names[n]["recipes"], n))
+    if not in_recipes and _NAME_OF.get(text, text) not in {text, *found}:
+        found[_NAME_OF[text]] = (0, text)  # "kambing" is mutton, also before a recipe uses it
+    ranked = sorted(found, key=lambda n: (found[n][0], -names.get(n, {}).get("recipes", 0), n))
     return [_row(n, names, found[n][1]) for n in ranked[:LIMIT]]
 
 
@@ -106,7 +117,7 @@ def _did_you_mean(text: str, names: dict, shown: dict, in_recipes: bool) -> list
     """The known names that are the fewest letters away, at most two. Names the
     recipes use come first."""
     called = {name: name for name in shown}
-    for name, others in SAME_INGREDIENT.items():
+    for name, others in OTHER_NAMES.items():
         if name in shown:
             called.update({o: name for o in others})
     close = closest(text, called, 1 if len(text) < 6 else 2)
@@ -144,7 +155,7 @@ def suggest_names(text: str, names: dict, me=None, in_recipes: bool = False) -> 
     shown = _shown(names, me)
     name = ingredient_name(typed)
     known = name in shown or name in food_words()
-    answer["suggestions"] = _matches(typed, names, shown)
+    answer["suggestions"] = _matches(typed, names, shown, in_recipes)
     if not answer["suggestions"] and not known:
         answer["did_you_mean"] = _did_you_mean(typed, names, shown, in_recipes)
     answer["known"] = known or (not answer["did_you_mean"] and is_food_word(name))

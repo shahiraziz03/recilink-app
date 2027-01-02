@@ -11,10 +11,11 @@ from app.db.avatars import avatar_urls
 from app.db.session import get_db
 from app.db.graph import GraphUnavailable, read_graph
 from app.db.graph_sync import add_job, wake_worker
+from app.core.streak import current_streak
 from app.models.user import User, Profile
 from app.models.recipe import Recipe
 from app.models.post import Post
-from app.models.social import SavedRecipe, Comment, Follow, PostLike
+from app.models.social import SavedRecipe, Comment, Follow, PostLike, RecipeRating
 from app.core.security import get_current_user_dep, get_optional_user_dep
 
 router = APIRouter(prefix="/social", tags=["Social"])
@@ -283,7 +284,7 @@ async def get_public_profile(
         username=user.username,
         bio=profile.bio if profile else None,
         avatar_url=profile.avatar_url if profile else None,
-        cooking_streak=profile.cooking_streak if (profile and profile.cooking_streak) else 0,
+        cooking_streak=current_streak(profile.cooking_streak, profile.last_checkin_date) if profile else 0,
         recipes_count=recipes_count,
         followers_count=followers_count,
         following_count=following_count,
@@ -296,7 +297,7 @@ async def get_user_recipes(user_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Recipe)
         .where(Recipe.contributor_id == user_id)
-        .order_by(Recipe.created_at.desc())
+        .order_by(Recipe.created_at.desc(), Recipe.id.desc())
     )
     recipes = result.scalars().all()
     if not recipes:
@@ -355,7 +356,7 @@ async def get_feed(
 
     if not saved_titles:
         # Cold start: return latest recipes
-        result = await db.execute(select(Recipe).order_by(Recipe.created_at.desc()).limit(20))
+        result = await db.execute(select(Recipe).order_by(Recipe.created_at.desc(), Recipe.id.desc()).limit(20))
         recipes = result.scalars().all()
     else:
         # Step 2 — find top ingredients from saved recipes in Neo4j
@@ -369,7 +370,7 @@ async def get_feed(
         ing_names = [row["ingredient"] for row in top_ingredients]
 
         if not ing_names:
-            result = await db.execute(select(Recipe).order_by(Recipe.created_at.desc()).limit(20))
+            result = await db.execute(select(Recipe).order_by(Recipe.created_at.desc(), Recipe.id.desc()).limit(20))
             recipes = result.scalars().all()
         else:
             # Step 3 — find new recipes with those ingredients
@@ -383,7 +384,7 @@ async def get_feed(
             rec_titles = [row["recipe"] for row in recommended]
 
             if not rec_titles:
-                result = await db.execute(select(Recipe).order_by(Recipe.created_at.desc()).limit(20))
+                result = await db.execute(select(Recipe).order_by(Recipe.created_at.desc(), Recipe.id.desc()).limit(20))
                 recipes = result.scalars().all()
             else:
                 result = await db.execute(
@@ -575,3 +576,77 @@ async def get_following(user_id: int, db: AsyncSession = Depends(get_db)):
         UserMini(id=u.id, username=u.username, avatar_url=p.avatar_url if p else None, bio=p.bio if p else None)
         for u, p in rows.all()
     ]
+
+
+# ── Ratings (FR37, FR38) ──────────────────────────────────────────────────────
+
+class RatingIn(BaseModel):
+    stars: int
+
+
+class RatingSummary(BaseModel):
+    recipe_id: int
+    average: Optional[float]
+    count: int
+    my_rating: Optional[int]
+
+
+async def _rating_summary(recipe_id: int, user_id: Optional[int], db: AsyncSession) -> RatingSummary:
+    avg, count = (await db.execute(
+        select(func.avg(RecipeRating.stars), func.count(RecipeRating.id))
+        .where(RecipeRating.recipe_id == recipe_id)
+    )).one()
+    mine = None
+    if user_id is not None:
+        mine = (await db.execute(
+            select(RecipeRating.stars).where(RecipeRating.recipe_id == recipe_id, RecipeRating.user_id == user_id)
+        )).scalar_one_or_none()
+    return RatingSummary(recipe_id=recipe_id, average=round(float(avg), 1) if avg is not None else None,
+                         count=count, my_rating=mine)
+
+
+@router.get("/recipes/{recipe_id}/rating", response_model=RatingSummary)
+async def get_rating(
+    recipe_id: int,
+    current_user: Optional[User] = Depends(get_optional_user_dep),
+    db: AsyncSession = Depends(get_db),
+):
+    if not (await db.execute(select(Recipe.id).where(Recipe.id == recipe_id))).scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    return await _rating_summary(recipe_id, current_user.id if current_user else None, db)
+
+
+@router.put("/recipes/{recipe_id}/rating", response_model=RatingSummary)
+async def rate_recipe(
+    recipe_id: int,
+    data: RatingIn,
+    current_user: User = Depends(get_current_user_dep),
+    db: AsyncSession = Depends(get_db),
+):
+    """Rate a recipe 1-5 stars. Rating again replaces your earlier rating."""
+    if not 1 <= data.stars <= 5:
+        raise HTTPException(status_code=422, detail="Rating must be between 1 and 5 stars")
+    if not (await db.execute(select(Recipe.id).where(Recipe.id == recipe_id))).scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Recipe not found")
+    existing = (await db.execute(
+        select(RecipeRating).where(RecipeRating.recipe_id == recipe_id, RecipeRating.user_id == current_user.id)
+    )).scalar_one_or_none()
+    if existing:
+        existing.stars = data.stars
+    else:
+        db.add(RecipeRating(recipe_id=recipe_id, user_id=current_user.id, stars=data.stars))
+    await db.commit()
+    return await _rating_summary(recipe_id, current_user.id, db)
+
+
+@router.delete("/recipes/{recipe_id}/rating", response_model=RatingSummary)
+async def remove_rating(
+    recipe_id: int,
+    current_user: User = Depends(get_current_user_dep),
+    db: AsyncSession = Depends(get_db),
+):
+    """Remove your own rating of a recipe."""
+    await db.execute(delete(RecipeRating).where(
+        RecipeRating.recipe_id == recipe_id, RecipeRating.user_id == current_user.id))
+    await db.commit()
+    return await _rating_summary(recipe_id, current_user.id, db)
