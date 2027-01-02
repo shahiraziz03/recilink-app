@@ -93,6 +93,68 @@ def pantry_item(text: str) -> str | None:
     return normalize(t, c["names"])[0] or cleaned or None
 
 
+# ── Matching key: when do two canonical names mean the same thing to a cook? ──
+# Canonical names still vary in ways that don't change what you buy:
+# "tomato" / "tomatoes", "chicken" / "chicken breast", "rice" / "basmati rice",
+# "chilli" / "red chilli". Pantry matching compares these keys instead of the
+# names, so a pantry "ayam" covers a recipe's "boneless chicken thighs".
+# Words that make a DIFFERENT product are never dropped, so "chicken stock
+# cube", "chilli sauce", "rice flour", "coconut milk", "spring onion" and
+# "dried chilli" keep their own keys.
+
+# Size, preparation and state: the same ingredient either way
+_SAME_THING = {
+    "large", "small", "medium", "big", "fresh", "boneless", "skinless", "whole", "raw",
+    "cooked", "cold", "leftover", "chopped", "sliced", "minced", "diced", "crushed",
+    "grated", "beaten", "peeled", "fried", "ground", "basmati", "jasmine",
+    "handful", "handfuls",  # unit words that leaked into a few canonical names
+}
+# Cuts and parts: having the ingredient covers its parts
+_PARTS = {"breast", "thigh", "drumstick", "wing", "leg", "fillet", "meat", "mince", "yolk",
+          "chunk", "piece"}
+# Colour is only a variety for these (red curry paste and green curry paste differ)
+_COLOUR = {"red", "green", "yellow"}
+_COLOUR_HEADS = {"chilli", "onion", "capsicum", "shallot", "bell pepper"}
+
+
+_IRREGULAR = {"chillies": "chilli", "chilies": "chili", "leaves": "leaf", "knives": "knife"}
+
+
+def _singular_word(w: str) -> str:
+    if w in _IRREGULAR:
+        return _IRREGULAR[w]
+    if len(w) <= 3 or w.endswith("ss"):
+        return w
+    if w.endswith("ies"):
+        return w[:-3] + "y"
+    if w.endswith("ves"):
+        return w[:-3] + "f"
+    if w.endswith("oes"):
+        return w[:-2]
+    if w.endswith("s"):
+        return w[:-1]
+    return w
+
+
+def match_key(name: str | None) -> str | None:
+    """'boneless chicken thighs' -> 'chicken', 'tomatoes' -> 'tomato',
+    'large red chilli' -> 'chilli', 'chicken stock cube' stays itself."""
+    if not name:
+        return None
+    words = [_singular_word(w) for w in name.lower().split()]
+    words = [w for w in words if w not in _SAME_THING]
+    if len(words) > 1:
+        words = [w for w in words if w not in _PARTS] or words
+    if len(words) > 1 and " ".join(w for w in words if w not in _COLOUR) in _COLOUR_HEADS:
+        words = [w for w in words if w not in _COLOUR]
+    return " ".join(words) or name.lower()
+
+
+def pantry_keys(items: list) -> set[str]:
+    """Matching keys for what the user has at home."""
+    return {k for k in (match_key(pantry_item(i)) for i in items or []) if k}
+
+
 def recipe_ingredients(raw_list: list) -> list[str]:
     """Distinct canonical ingredients of a recipe, in original order, staples removed."""
     out = []
