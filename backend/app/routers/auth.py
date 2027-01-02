@@ -89,7 +89,7 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from pydantic import BaseModel, EmailStr
 from app.core.config import settings
-from app.models.user import PasswordReset
+from app.models.user import GoogleAccount, PasswordReset
 
 log = logging.getLogger("recilink.auth")
 RESET_MINUTES = 15
@@ -166,5 +166,8 @@ async def reset_password(data: ResetPasswordIn, db: AsyncSession = Depends(get_d
     check_new_password(data.new_password)
     user.hashed_password = hash_password(data.new_password)
     reset.used = True
+    google = await db.get(GoogleAccount, user.id)
+    if google:  # an account made with Google has a password now
+        google.has_password = True
     await db.commit()
     return {"message": "Password reset. You can log in now."}

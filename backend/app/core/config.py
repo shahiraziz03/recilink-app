@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = ""
 
+    # Sign in with Google: the client ID of Google Cloud (public, not a secret).
+    # Empty: the web app shows no Google button.
+    GOOGLE_CLIENT_ID: str = ""
+
     # Cloudinary media storage (same account as the web app)
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""

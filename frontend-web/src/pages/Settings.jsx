@@ -1,11 +1,15 @@
 import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { getMyProfile, updateMyProfile, updateAccount, changePassword } from '../api/recipes'
+import {
+  getMyProfile, updateMyProfile, updateAccount, changePassword,
+  getGoogleStatus, connectGoogle, disconnectGoogle,
+} from '../api/recipes'
 import { uploadMedia } from '../api/posts'
 import { errorMessage } from '../api/errors'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Avatar from '../components/Avatar'
+import GoogleButton from '../components/GoogleButton'
 import IngredientInput from '../components/IngredientInput'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
@@ -124,6 +128,13 @@ export default function Settings() {
 
   const [confirmLogout, setConfirmLogout] = useState(false)
 
+  // Google: { connected, email, has_password }. null until loaded, or if that fails
+  const [google, setGoogle] = useState(null)
+  const [googleButton, setGoogleButton] = useState('loading')
+  const [googleError, setGoogleError] = useState('')
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false)
+
   useEffect(() => {
     if (!token) {
       navigate('/login')
@@ -151,6 +162,15 @@ export default function Settings() {
     load()
     return () => { cancelled = true }
   }, [token, navigate, attempt])
+
+  useEffect(() => {
+    if (!token) return
+    let current = true
+    getGoogleStatus()
+      .then((res) => { if (current) setGoogle(res.data) })
+      .catch(() => {}) // the rest of Settings works without it
+    return () => { current = false }
+  }, [token])
 
   useEffect(() => {
     const timers = savedTimers.current
@@ -299,9 +319,28 @@ export default function Settings() {
   }
 
   // ── Account ───────────────────────────────────────────────────────────────
+  // An account made with Google has no password until the user sets one
+  const noPassword = google?.has_password === false
+
+  const changeGoogle = async (request) => {
+    if (busy.current.google) return
+    busy.current.google = true
+    setGoogleBusy(true)
+    setGoogleError('')
+    try {
+      const res = await request()
+      setGoogle(res.data)
+    } catch (err) {
+      setGoogleError(errorMessage(err, 'That did not work. Please try again.'))
+    } finally {
+      busy.current.google = false
+      setGoogleBusy(false)
+    }
+  }
+
   const handleChangePassword = async (e) => {
     e.preventDefault()
-    if (!currentPassword || !newPassword || !confirmPassword || busy.current.password) return
+    if ((!currentPassword && !noPassword) || !newPassword || !confirmPassword || busy.current.password) return
     if (newPassword !== confirmPassword) {
       setSection('password', { error: 'Passwords do not match.' })
       return
@@ -313,6 +352,7 @@ export default function Settings() {
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
+      if (noPassword) setGoogle((prev) => ({ ...prev, has_password: true }))
       flashSaved('password')
     } catch (err) {
       setSection('password', { error: apiError(err) })
@@ -543,11 +583,55 @@ export default function Settings() {
         </p>
       </section>
 
+      {/* Google. Hidden when it is not set up and nothing is connected */}
+      {google && (google.connected || googleButton !== 'off') && (
+        <section>
+          <SectionHeading
+            title="Google"
+            helper={google.connected
+              ? `Connected as ${google.email}. You can log in with Google${noPassword ? '.' : ' or with your password.'}`
+              : 'Connect your Google account to log in with one click. Your username and password still work.'}
+          />
+          {google.connected ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setConfirmDisconnect(true)}
+                disabled={noPassword || googleBusy}
+                aria-describedby={noPassword ? 'settings-google-help' : undefined}
+                className={`btn-outline w-auto px-6 text-[#261814] border-[#f7ddd5] disabled:opacity-50 disabled:cursor-not-allowed ${FOCUS_RING}`}
+              >
+                {googleBusy ? 'Disconnecting...' : 'Disconnect'}
+              </button>
+              {noPassword && (
+                <p id="settings-google-help" className="text-xs text-[#8d7168] mt-2">
+                  Set a password first. Without it you can't log in after you disconnect Google.
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="max-w-xs">
+              <GoogleButton
+                text="continue_with"
+                onState={setGoogleButton}
+                onCredential={(credential) => changeGoogle(() => connectGoogle(credential))}
+              />
+            </div>
+          )}
+          {googleError && <p role="alert" className="text-sm text-red-600 mt-3">{googleError}</p>}
+        </section>
+      )}
+
       {/* Password */}
       <form onSubmit={handleChangePassword} noValidate className="space-y-4">
-        <h2 className="text-base font-bold text-[#261814]">Password</h2>
+        <div>
+          <h2 className="text-base font-bold text-[#261814]">{noPassword ? 'Set a password' : 'Password'}</h2>
+          {noPassword && (
+            <p className="text-sm text-[#8d7168] mt-1">Then you can also log in with your username or email.</p>
+          )}
+        </div>
         {[
-          { id: 'settings-current-password', label: 'Current password', value: currentPassword, set: setCurrentPassword, auto: 'current-password' },
+          ...(noPassword ? [] : [{ id: 'settings-current-password', label: 'Current password', value: currentPassword, set: setCurrentPassword, auto: 'current-password' }]),
           { id: 'settings-new-password', label: 'New password', value: newPassword, set: setNewPassword, auto: 'new-password' },
           { id: 'settings-confirm-password', label: 'Confirm new password', value: confirmPassword, set: setConfirmPassword, auto: 'new-password' },
         ].map((f) => (
@@ -576,13 +660,13 @@ export default function Settings() {
         </label>
         <SaveRow
           submit
-          disabled={!currentPassword || !newPassword || !confirmPassword}
+          disabled={(!currentPassword && !noPassword) || !newPassword || !confirmPassword}
           saving={status.password.saving}
           saved={status.password.saved}
           error={status.password.error}
-          buttonText="Change password"
-          savingText="Changing..."
-          successText="Password changed"
+          buttonText={noPassword ? 'Set password' : 'Change password'}
+          savingText="Saving..."
+          successText="Password saved"
         />
       </form>
 
@@ -669,6 +753,15 @@ export default function Settings() {
         danger
         onConfirm={handleRemoveAvatar}
         onCancel={() => setConfirmRemove(false)}
+      />
+      <ConfirmDialog
+        open={confirmDisconnect}
+        title="Disconnect Google?"
+        message="You can still log in with your username or email and your password."
+        confirmLabel="Disconnect"
+        danger
+        onConfirm={() => { setConfirmDisconnect(false); changeGoogle(disconnectGoogle) }}
+        onCancel={() => setConfirmDisconnect(false)}
       />
       <ConfirmDialog
         open={confirmLogout}
