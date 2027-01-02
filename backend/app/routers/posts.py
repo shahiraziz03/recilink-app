@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
+from collections import Counter
 from bisect import bisect_left, bisect_right
 from typing import Annotated, List, Optional
 from pydantic import BaseModel, field_validator
@@ -19,7 +20,7 @@ from app.db.neo4j import (
     get_personalized_recipe_scores, get_link_prediction_scores,
     get_follow_and_cuisine_signals, for_you_signals,
 )
-from app.core.food_match import food_match, food_profile
+from app.core.food_match import food_match, food_profile, food_reason
 from app.core.ingredient_names import ingredient_names
 from app.db.graph import GraphUnavailable, run_graph
 from app.db.graph_sync import add_job, wake_worker
@@ -279,7 +280,7 @@ POPULAR = "Popular on ReciLink"
 
 def card_reasons(signals: list) -> list:
     """
-    One reason per card. signals: [(cooks, aa, follows, match, similar_to)].
+    One reason per card. signals: [(cooks, aa, follows, match, why_food)].
 
     Every reason that is given is true. Most cards have more than one, so the
     card shows the one that is most special about it: the signal that is higher
@@ -293,10 +294,10 @@ def card_reasons(signals: list) -> list:
 
     by_aa, by_follows, by_match = place(1), place(2), place(3)
     reasons = []
-    for cooks, aa, follows, match, similar_to in signals:
+    for cooks, aa, follows, match, why_food in signals:
         options = []
         if match >= FOOD_MATCH_MIN:
-            options.append((by_match(match), 3, f"Similar to {similar_to}"))
+            options.append((by_match(match), 3, why_food))
         if cooks:
             who = "someone" if cooks == 1 else f"{cooks} people"
             options.append((by_aa(aa), 2, f"Loved by {who} with your taste"))
@@ -374,6 +375,7 @@ async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], us
         select(Recipe).where(Recipe.id.in_(saved) | Recipe.id.in_(liked)).order_by(Recipe.id)
     )).scalars().all()
     my_food = [(r.title, food_profile(r.title, r.ingredients, r.tags)) for r in mine]
+    my_types = Counter(t for _, (_, types) in my_food for t in types)
 
     ranked = []
     if my_food or lp_by_title or follow_by_title:
@@ -402,8 +404,8 @@ async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], us
             graph = lp_by_title.get(r.title.lower(), none)
             followed = follow_by_title.get(r.title.lower(), 0)
             food = food_profile(r.title, r.ingredients, r.tags)
-            match, similar_to = max(((food_match(food, f), title) for title, f in my_food),
-                                    key=lambda x: x[0], default=(0.0, None))
+            match, similar_to, closest = max(((food_match(food, f), title, f) for title, f in my_food),
+                                             key=lambda x: x[0], default=(0.0, None, None))
             if not FOR_YOU_FOOD_WEIGHT:
                 match = 0.0
             if graph["aa"] <= 0 and not followed and match < FOOD_MATCH_MIN:
@@ -413,7 +415,8 @@ async def build_for_you_ranking(db: AsyncSession, session: Optional[Session], us
                      + FOR_YOU_FOLLOW_WEIGHT * followed / max_f
                      + bonus.get((r.cuisine or "").strip().lower(), 0.0))
             cards.append((p, round(score, 4), graph["cn"]))
-            signals.append((graph["cooks"], graph["aa"], followed, match, similar_to))
+            why_food = food_reason(food, closest, similar_to, my_types) if closest else None
+            signals.append((graph["cooks"], graph["aa"], followed, match, why_food))
 
         if cards:
             rows = sorted(zip(cards, card_reasons(signals)),

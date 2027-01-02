@@ -25,7 +25,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from sqlalchemy import select
 
-from app.core.food_match import food_profile
+from app.core.food_match import SIMILAR_MIN, TYPE_NAMES, food_profile
 from app.core.ingredient_names import BASICS, basic_name, ingredient_name
 from app.db.session import SessionLocal, engine
 from app.models.post import Post
@@ -103,6 +103,7 @@ def for_you_by_hand(me, recipes, has, ids, follows, posted_by, diets, food):
         t, (names, types) = r.title.lower(), food[r.id]
         alike = {recipes[i].title: (jaccard(names, food[i][0]) + jaccard(types, food[i][1])) / 2 for i in ids[me]}
         match = max(alike.values(), default=0)
+        nearest = [i for i in ids[me] if alike[recipes[i].title] == match]
         if not (aa.get(t, 0) or followed.get(t, 0) or match >= FOOD_MATCH_MIN):
             continue
         people = FOR_YOU_FOLLOW_WEIGHT * followed.get(t, 0) / top_n
@@ -111,14 +112,18 @@ def for_you_by_hand(me, recipes, has, ids, follows, posted_by, diets, food):
         scores[r.id] = dict(total=trust * taste + FOR_YOU_FOOD_WEIGHT * match + people + extra, taste=taste, trust=trust, people=people,
                             extra=extra, aa=aa.get(t, 0), top_aa=top_aa, n=followed.get(t, 0), top_n=top_n, match=match,
                             closest={n for n, m in alike.items() if m == match},
+                            similar={recipes[i].title for i in nearest if jaccard(names, food[i][0]) >= SIMILAR_MIN},
+                            same_type={TYPE_NAMES[t] for i in nearest for t in types & food[i][1]},
                             cooks=sum(r.title in has[o] for o in similar))
     return scores, similar, degree, bonus
 
 
 def label_is_true(label, h):
     """Does the reason on the card fit the data?"""
-    if label.startswith("Similar to "):
-        return label[len("Similar to "):] in h["closest"] and h["match"] >= FOOD_MATCH_MIN
+    if label.startswith("Similar to "):  # really the same ingredients
+        return label[len("Similar to "):] in h["similar"] and h["match"] >= FOOD_MATCH_MIN
+    if label.startswith("Because you like "):  # one of the user's recipes is the same type of dish
+        return label[len("Because you like "):] in h["same_type"] and h["match"] >= FOOD_MATCH_MIN
     number = int((re.search(r"\d+", label) or ["1"])[0])
     return number == (h["n"] if label.endswith("you follow") else h["cooks"])
 
