@@ -6,9 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { userStorage } from '../userStorage';
 import apiClient from '../api/apiClient';
 import { Text, TextInput, Avatar, Empty, Pressable } from '../ui';
 import { color, space, radius, icon } from '../theme';
+import { DIET_OPTIONS } from '../diets';
 
 // Recipe cards never get narrower than this; wider screens fit more columns.
 // A phone gets one full-width card per row, a tablet or landscape phone gets 2-4.
@@ -102,8 +104,8 @@ const CUISINES = ['Malaysian', 'Western', 'Thai', 'Chinese', 'Japanese & Korean'
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
 const TIMES = [15, 30, 60];
 const TAGS = ['quick', 'spicy', 'dessert', 'noodles', 'grilled', 'fried', 'vegetarian', 'raya', 'ramadan'];
-type Filters = { cuisine: string | null; difficulty: string | null; maxTime: number | null; tag: string | null };
-const NO_FILTERS: Filters = { cuisine: null, difficulty: null, maxTime: null, tag: null };
+type Filters = { cuisine: string | null; difficulty: string | null; maxTime: number | null; tag: string | null; diet: string | null };
+const NO_FILTERS: Filters = { cuisine: null, difficulty: null, maxTime: null, tag: null, diet: null };
 const RECENT_MAX  = 5;
 
 type RowItem = { id: number; title: string; image_url: string | null; label: string; good?: boolean };
@@ -207,7 +209,7 @@ export default function HomeScreen({ navigation }: any) {
   // "Because you searched": the most recent search that found something.
   const loadForYou = async () => {
     const [rawPantry, rawRecent] = await Promise.all([
-      AsyncStorage.getItem(PANTRY_KEY), AsyncStorage.getItem(RECENT_KEY),
+      userStorage.getItem(PANTRY_KEY), userStorage.getItem(RECENT_KEY),
     ]);
     const pantry: { name: string }[] = rawPantry ? JSON.parse(rawPantry) : [];
     const recent: string[] = rawRecent ? JSON.parse(rawRecent) : [];
@@ -249,10 +251,10 @@ export default function HomeScreen({ navigation }: any) {
 
   // Remember searches that found something, newest first
   const rememberSearch = async (term: string) => {
-    const raw = await AsyncStorage.getItem(RECENT_KEY);
+    const raw = await userStorage.getItem(RECENT_KEY);
     const recent: string[] = raw ? JSON.parse(raw) : [];
     const next = [term, ...recent.filter(t => t.toLowerCase() !== term.toLowerCase())].slice(0, RECENT_MAX);
-    AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    userStorage.setItem(RECENT_KEY, JSON.stringify(next));
   };
 
   useEffect(() => {
@@ -295,6 +297,7 @@ export default function HomeScreen({ navigation }: any) {
           q: query || undefined, dataset_only: false, limit: 60,
           cuisine: filters.cuisine ?? undefined, difficulty: filters.difficulty ?? undefined,
           max_time: filters.maxTime ?? undefined, tag: filters.tag ?? undefined,
+          preferences: filters.diet ?? undefined,  // diet filter (backend: core/dietary.py)
         } });
         data = res.data;
         hasMoreRef.current = false;
@@ -509,6 +512,7 @@ export default function HomeScreen({ navigation }: any) {
             filters.difficulty && { key: 'difficulty', label: filters.difficulty },
             filters.maxTime && { key: 'maxTime', label: `≤ ${filters.maxTime} min` },
             filters.tag && { key: 'tag', label: filters.tag.charAt(0).toUpperCase() + filters.tag.slice(1) },
+            filters.diet && { key: 'diet', label: filters.diet },
           ].filter(Boolean) as { key: keyof Filters; label: string }[]).map(f => (
             <Pressable
               key={f.key}
@@ -591,6 +595,7 @@ export default function HomeScreen({ navigation }: any) {
               { key: 'difficulty', label: 'Difficulty', options: DIFFICULTIES.map(d => ({ value: d, label: d })) },
               { key: 'maxTime', label: 'Total time', options: TIMES.map(t => ({ value: t, label: `Up to ${t} min` })) },
               { key: 'tag', label: 'Tag', options: TAGS.map(t => ({ value: t, label: t.charAt(0).toUpperCase() + t.slice(1) })) },
+              { key: 'diet', label: 'Diet', options: DIET_OPTIONS.map(d => ({ value: d, label: d })) },
             ] as { key: keyof Filters; label: string; options: { value: string | number; label: string }[] }[]).map(group => (
               <View key={group.key}>
                 <Text style={{ fontSize: 14, fontWeight: '500', color: color.textSecondary, marginBottom: space.s }}>{group.label}</Text>

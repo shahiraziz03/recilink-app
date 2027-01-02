@@ -8,7 +8,7 @@ services:
     plan: free
     region: singapore            # closest Render region to the Supabase / Aura data
     repo: https://github.com/shahiraziz03/recilink-app
-    branch: ktest-merge-shahir
+    branch: merge-ktest
     rootDir: backend
     buildCommand: pip install -r requirements-server.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT

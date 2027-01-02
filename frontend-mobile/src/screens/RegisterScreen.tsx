@@ -43,7 +43,7 @@ export default function RegisterScreen({ navigation }: any) {
       });
 
       Alert.alert('Account created', 'Sign in with your new account.', [
-        { text: 'OK', onPress: () => navigation.navigate('Login') }
+        { text: 'OK', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Login' }] }) }
       ]);
     } catch (error: any) {
       const detail = error.response?.data?.detail;
@@ -92,7 +92,7 @@ export default function RegisterScreen({ navigation }: any) {
 
           <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: space.xs }}>
             <Text style={{ fontSize: 15, color: color.textSecondary }}>Already have an account?</Text>
-            <Pressable onPress={() => navigation.navigate('Login')} hitSlop={8}>
+            <Pressable onPress={() => navigation.reset({ index: 0, routes: [{ name: 'Login' }] })} hitSlop={8}>
               <Text style={{ fontSize: 15, fontWeight: '500', color: color.accent }}>Sign in</Text>
             </Pressable>
           </View>

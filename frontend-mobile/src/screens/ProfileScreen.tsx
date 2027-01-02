@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { userStorage } from '../userStorage';
 import apiClient from '../api/apiClient';
 import { uploadImage } from '../api/upload';
 import * as ImagePicker from 'expo-image-picker';
@@ -82,7 +83,7 @@ export default function ProfileScreen({ navigation }: any) {
   const loadInsights = async () => {
     // Shopping list stats
     try {
-      const shopRaw = await AsyncStorage.getItem(SHOPPING_KEY);
+      const shopRaw = await userStorage.getItem(SHOPPING_KEY);
       const shopItems: { id: string; name: string }[] = shopRaw ? JSON.parse(shopRaw) : [];
       setShoppingCount(shopItems.length);
       if (shopItems.length > 0) setTopIngredient(shopItems[0].name);
@@ -116,7 +117,7 @@ export default function ProfileScreen({ navigation }: any) {
     try {
       const userRaw    = await AsyncStorage.getItem('user');
       const token      = await AsyncStorage.getItem('token');
-      const profileRaw = await AsyncStorage.getItem(PROFILE_KEY);
+      const profileRaw = await userStorage.getItem(PROFILE_KEY);
 
       let u: User | null = userRaw ? JSON.parse(userRaw) : null;
       if (!u && token) u = decodeToken(token) as User;
@@ -140,7 +141,7 @@ export default function ProfileScreen({ navigation }: any) {
       apiClient.get('/profile/me').then(res => {
         const server = { bio: res.data.bio ?? '', dietary: res.data.dietary_preferences ?? [], usual: res.data.frequently_used_ingredients ?? [] };
         setProfile(server);
-        AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(server));
+        userStorage.setItem(PROFILE_KEY, JSON.stringify(server));
         setUser(prev => prev ? { ...prev, email: res.data.email } : prev);
         setAvatarUrl(res.data.avatar_url ?? null);
       }).catch(() => {});
@@ -198,7 +199,7 @@ export default function ProfileScreen({ navigation }: any) {
       return;
     }
     setProfile(updated);
-    await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
+    await userStorage.setItem(PROFILE_KEY, JSON.stringify(updated));
     setEditVisible(false);
   };
 
@@ -276,7 +277,7 @@ export default function ProfileScreen({ navigation }: any) {
       {
         text: 'Log out', style: 'destructive', onPress: async () => {
           await AsyncStorage.multiRemove(['token', 'user']);
-          navigation.getParent()?.replace('Login');
+          navigation.getParent()?.reset({ index: 0, routes: [{ name: 'Login' }] });
         }
       },
     ]);

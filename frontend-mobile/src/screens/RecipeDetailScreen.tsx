@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
-  View, Image, ScrollView, ActivityIndicator, Alert, Modal, TextInput as RNTextInput, FlatList, KeyboardAvoidingView, Platform,
+  View, Image, ScrollView, ActivityIndicator, Alert, Modal, TextInput as RNTextInput, FlatList, Keyboard, Platform,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { userStorage } from '../userStorage';
 import apiClient from '../api/apiClient';
 import { Text, TextInput, Button, Avatar, Check, Empty, Pressable } from '../ui';
 import { color, space, radius, icon, control } from '../theme';
@@ -84,6 +85,17 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
   const [newComment, setNewComment]       = useState('');
   const [postingComment, setPostingComment] = useState(false);
   const commentInputRef = useRef<React.ComponentRef<typeof RNTextInput>>(null);
+  // Keyboard height while the comments sheet is open. On iPhone the sheet
+  // starts below the top of the screen, so KeyboardAvoidingView under-measures
+  // and the comment box ended up behind the keyboard; padding by the real
+  // keyboard height keeps it just above. Android resizes the window itself.
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    if (!commentsModal || Platform.OS !== 'ios') return;
+    const show = Keyboard.addListener('keyboardWillShow', e => setKeyboardHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardWillHide', () => setKeyboardHeight(0));
+    return () => { show.remove(); hide.remove(); setKeyboardHeight(0); };
+  }, [commentsModal]);
 
   const loadRecipe = useCallback(() => {
     setLoading(true);
@@ -169,7 +181,7 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
   // on the phone) using the server's ingredient matching. If that fails, fall
   // back to exact name matches so the page still works offline.
   const readLocal = async () => {
-    const [p, l] = await Promise.all([AsyncStorage.getItem(PANTRY_KEY), AsyncStorage.getItem(SHOPPING_KEY)]);
+    const [p, l] = await Promise.all([userStorage.getItem(PANTRY_KEY), userStorage.getItem(SHOPPING_KEY)]);
     const pantry: PantryItem[] = p ? JSON.parse(p) : [];
     const list: ShoppingItem[] = l ? JSON.parse(l) : [];
     return { pantry, list };
@@ -198,7 +210,7 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
     const name = status[i]?.canonical || recipe.ingredients[i];
     const { pantry } = await readLocal();
     if (!pantry.some(x => x.name.toLowerCase() === name.toLowerCase())) {
-      await AsyncStorage.setItem(PANTRY_KEY, JSON.stringify([...pantry, { id: `${Date.now()}`, name }]));
+      await userStorage.setItem(PANTRY_KEY, JSON.stringify([...pantry, { id: `${Date.now()}`, name }]));
     }
     setStatus(prev => prev && prev.map((st, j) => (j === i ? { ...st, at_home: true } : st)));
     setSelected(prev => { const next = new Set(prev); next.delete(i); return next; });
@@ -217,13 +229,13 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
     const toAdd = recipe.ingredients.filter((_, i) => selected.has(i));
     if (toAdd.length === 0) { Alert.alert('Nothing selected', 'Tick the ingredients you need to buy.'); return; }
     try {
-      const raw = await AsyncStorage.getItem(SHOPPING_KEY);
+      const raw = await userStorage.getItem(SHOPPING_KEY);
       const existing: ShoppingItem[] = raw ? JSON.parse(raw) : [];
       const existingNames = new Set(existing.map(i => i.name.toLowerCase()));
       const newItems: ShoppingItem[] = toAdd
         .filter(ing => !existingNames.has(ing.toLowerCase()))
         .map(ing => ({ id: Date.now().toString() + Math.random(), name: ing.charAt(0).toUpperCase() + ing.slice(1), checked: false, category: 'Produce' }));
-      await AsyncStorage.setItem(SHOPPING_KEY, JSON.stringify([...existing, ...newItems]));
+      await userStorage.setItem(SHOPPING_KEY, JSON.stringify([...existing, ...newItems]));
       setStatus(prev => prev && prev.map((st, i) => (selected.has(i) ? { ...st, on_list: true } : st)));
       setSelected(new Set());
       const skipped = toAdd.length - newItems.length;
@@ -556,7 +568,7 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
       {/* Comments */}
       <Modal visible={commentsModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setCommentsModal(false)}>
         <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: color.bg }}>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
+          <View style={{ flex: 1, paddingBottom: keyboardHeight > 0 ? keyboardHeight : insets.bottom }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 56, paddingHorizontal: space.l, borderBottomWidth: 1, borderBottomColor: color.hairline }}>
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
                 <Text style={{ fontSize: 17, fontWeight: '600' }}>Comments</Text>
@@ -613,7 +625,7 @@ export default function RecipeDetailScreen({ route, navigation }: any) {
                   : <Ionicons name="arrow-up" size={icon.m} color={newComment.trim() ? color.onAccent : color.textDisabled} />}
               </Pressable>
             </View>
-          </KeyboardAvoidingView>
+          </View>
         </SafeAreaView>
       </Modal>
     </View>
