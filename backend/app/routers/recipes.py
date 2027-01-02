@@ -64,6 +64,18 @@ def details_after_edit(lines: list, old) -> Optional[list]:
     return [known.get(line) or ingredient_parser.parse_line(line) for line in lines] or None
 
 
+def details_from_form(given: list) -> Optional[list]:
+    """The details from the web's edit page: one row per ingredient, with the
+    amount in its own box. A row without an amount may have it in the text."""
+    rows = []
+    for item in given:
+        row = item.model_dump()
+        if row["raw"] is None and row["quantity"] is None:
+            row = ingredient_parser.parse_line(row["name"])
+        rows.append({**row, "name": ingredient_name(row["name"]), "raw": ingredient_name(row["raw"] or row["name"])})
+    return rows or None
+
+
 class RecipeResponse(BaseModel):
     id: int
     title: str

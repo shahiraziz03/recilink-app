@@ -17,14 +17,14 @@ from app.schemas.post import PostCreate, PostResponse, RecipeInPost, AuthorInPos
 from app.core.security import get_current_user_dep, get_optional_user_dep
 from neo4j import Session
 from app.db.neo4j import (
-    get_personalized_recipe_scores, get_link_prediction_scores,
+    normalize_title, get_personalized_recipe_scores, get_link_prediction_scores,
     get_follow_and_cuisine_signals, for_you_signals,
 )
 from app.core.food_match import food_match, food_profile, food_reason
 from app.core.ingredient_names import ingredient_names
 from app.db.graph import GraphUnavailable, run_graph
 from app.db.graph_sync import add_job, wake_worker
-from app.routers.recipes import details_after_edit, passes_dietary_filter, recipes_changed
+from app.routers.recipes import IngredientDetail, details_after_edit, details_from_form, passes_dietary_filter, recipes_changed
 from app.services.canonical_ingredients import recipe_ingredients
 from app.models.user import Profile
 
@@ -619,6 +619,9 @@ class PostUpdate(BaseModel):
     cook_time: Optional[int] = None
     servings: Optional[int] = None
     ingredients: Optional[list] = None
+    # Amounts, one per line of ingredients. Without it, lines that did not
+    # change keep their amount.
+    ingredient_details: Optional[List[IngredientDetail]] = None
     steps: Optional[list] = None
     tags: Optional[list] = None
 
@@ -661,14 +664,16 @@ async def update_post(
         raise HTTPException(status_code=403, detail="You do not own this post")
 
     # 3. Update Post details
+    sent = data.model_fields_set
     if data.caption is not None:
-        post.caption = data.caption
+        post.caption = data.caption.strip() or None
     if data.cover_photo_url is not None and data.video_url is not None:
         raise HTTPException(status_code=400, detail="Choose either a photo or a video, not both")
     elif data.video_url is not None:
         post.video_url = data.video_url
         post.cover_photo_url = video_thumbnail_url(data.video_url)
-    elif data.cover_photo_url is not None:
+    elif data.cover_photo_url is not None and data.cover_photo_url != post.cover_photo_url:
+        # The same address again is the picture of the video, not a new photo
         post.cover_photo_url = data.cover_photo_url
         post.video_url = None
 
@@ -678,10 +683,13 @@ async def update_post(
         recipe_updated = False
         old_title = recipe.title
 
+        if data.cover_photo_url or data.video_url:
+            recipe.image_url = post.cover_photo_url
         if data.title is not None:
-            recipe.title = data.title
+            recipe.title = normalize_title(data.title)
             recipe_updated = True
-        if data.description is not None:
+        # These can be made empty, so what counts is that they were sent
+        if "description" in sent:
             recipe.description = data.description
         if data.cuisine is not None:
             recipe.cuisine = data.cuisine
@@ -689,19 +697,21 @@ async def update_post(
         if data.difficulty is not None:
             recipe.difficulty = data.difficulty
             recipe_updated = True
-        if data.prep_time is not None:
+        if "prep_time" in sent:
             recipe.prep_time = data.prep_time
-        if data.cook_time is not None:
+        if "cook_time" in sent:
             recipe.cook_time = data.cook_time
         if data.servings is not None:
             recipe.servings = data.servings
         if data.ingredients is not None:
             recipe.ingredients = ingredient_names(data.ingredients)
-            recipe.ingredient_details = details_after_edit(recipe.ingredients, recipe.ingredient_details)
+            recipe.ingredient_details = (
+                details_from_form(data.ingredient_details) if data.ingredient_details
+                else details_after_edit(recipe.ingredients, recipe.ingredient_details))
             recipe_updated = True
         if data.steps is not None:
             recipe.steps = data.steps
-        if data.tags is not None:
+        if "tags" in sent:
             recipe.tags = data.tags
 
         try:

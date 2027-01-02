@@ -22,7 +22,7 @@ const COMMENT_MAX = 500
 // Ingredient quantities
 const cleanName = (text) => String(text || '').toLowerCase().trim().replace(/\s+/g, ' ')
 const INTERNAL_NOTE = /not stated|vague|flexible|transcript|needs_review|not filmed|not shown/i
-const PLURAL_UNITS = ['cup', 'clove', 'can', 'slice']
+const PLURAL_UNITS = ['cup', 'clove', 'can', 'slice', 'piece']
 
 function formatNote(note) {
   return String(note || '')

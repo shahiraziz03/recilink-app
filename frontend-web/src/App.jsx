@@ -21,6 +21,7 @@ const Community = page(() => import('./pages/Community'))
 const Recommendations = page(() => import('./pages/Recommendations'))
 const Grocery = page(() => import('./pages/Grocery'))
 const PostRecipe = page(() => import('./pages/PostRecipe'))
+const EditRecipe = page(() => import('./pages/EditRecipe'))
 const Profile = page(() => import('./pages/Profile'))
 const Dashboard = page(() => import('./pages/Dashboard'))
 const PublicProfile = page(() => import('./pages/PublicProfile'))
@@ -82,6 +83,7 @@ function Layout() {
               <Route path="/recommendations" element={<Recommendations />} />
               <Route path="/grocery" element={<Grocery />} />
               <Route path="/post" element={<PostRecipe />} />
+              <Route path="/post/:postId/edit" element={<EditRecipe />} />
               <Route path="/community" element={<Community />} />
               <Route path="/profile" element={<Profile />} />
               <Route path="/dashboard" element={<Dashboard />} />

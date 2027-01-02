@@ -7,7 +7,8 @@ import Avatar from '../components/Avatar'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { photoUrl, PHOTO } from '../utils/photo'
 import { timeAgo } from '../utils/time'
-import { getCommunityFeed, getPostCuisines, updateRecipePost, deleteRecipePost, getPostById, getPersonalizedPostFeed } from '../api/posts'
+import { getVisit, rememberVisit } from '../utils/feedVisits'
+import { getCommunityFeed, getPostCuisines, deleteRecipePost, getPostById, getPersonalizedPostFeed } from '../api/posts'
 import { 
   getComments, 
   createComment, 
@@ -82,22 +83,6 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
 
   const isOwner = user && Number(post.posted_by?.id) === Number(user.id)
 
-  // Edit states
-  const [isEditing, setIsEditing] = useState(false)
-  const [caption, setCaption] = useState(post.caption || '')
-  const [coverPhotoUrl, setCoverPhotoUrl] = useState(post.cover_photo_url || '')
-  const [title, setTitle] = useState(recipe?.title || '')
-  const [cuisine, setCuisine] = useState(recipe?.cuisine || 'Malaysian')
-  const [difficulty, setDifficulty] = useState(recipe?.difficulty || 'Medium')
-  const [prepTime, setPrepTime] = useState(recipe?.prep_time || '')
-  const [cookTime, setCookTime] = useState(recipe?.cook_time || '')
-  const [servings, setServings] = useState(recipe?.servings || 4)
-  // A recipe from the phone app can have a comma inside one ingredient
-  const separator = recipe?.ingredients?.some((i) => String(i).includes(',')) ? ';' : ','
-  const [ingredients, setIngredients] = useState(recipe?.ingredients?.join(`${separator} `) || '')
-  const [steps, setSteps] = useState(recipe?.steps?.join('\n') || '')
-
-  const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [error, setError] = useState(null)
 
@@ -228,7 +213,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
 
   // Close on backdrop click
   const handleBackdrop = (e) => {
-    if (e.target === e.currentTarget && !isSaving && !isDeleting) onClose()
+    if (e.target === e.currentTarget && !isDeleting) onClose()
   }
 
   // Escape closes (the confirm dialog and the menu handle their own Escape).
@@ -243,7 +228,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
         return
       }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-      if (isEditing || menuOpen || e.altKey || e.ctrlKey || e.metaKey) return
+      if (menuOpen || e.altKey || e.ctrlKey || e.metaKey) return
       const t = e.target
       if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'VIDEO'].includes(t.tagName))) return
       if (!window.matchMedia('(min-width: 768px)').matches) return
@@ -255,35 +240,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onClose, onPrev, onNext, confirmDelete, menuOpen, isEditing])
-
-  const handleUpdate = async (e) => {
-    e.preventDefault()
-    setIsSaving(true)
-    setError(null)
-    try {
-      const payload = {
-        caption,
-        cover_photo_url: coverPhotoUrl || null,
-        title,
-        cuisine,
-        difficulty,
-        prep_time: prepTime ? parseInt(prepTime) : null,
-        cook_time: cookTime ? parseInt(cookTime) : null,
-        servings: parseInt(servings),
-        ingredients: ingredients.split(separator).map(i => i.trim()).filter(Boolean),
-        steps: steps.split('\n').map(s => s.trim()).filter(Boolean)
-      }
-
-      const updatedPost = await updateRecipePost(post.id, payload)
-      onPostUpdated(updatedPost)
-      setIsEditing(false)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setIsSaving(false)
-    }
-  }
+  }, [onClose, onPrev, onNext, confirmDelete, menuOpen])
 
   const handleDelete = async () => {
     setConfirmDelete(false)
@@ -441,103 +398,6 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
             </div>
           )}
 
-          {isEditing ? (
-            /* Edit Form Layout */
-            <form onSubmit={handleUpdate} className="space-y-4 flex flex-col h-full justify-between md:pt-8">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between border-b border-[#f7ddd5] pb-2">
-                  <h3 className="font-bold text-[#261814] text-base">Edit Post & Recipe</h3>
-                  <button type="button" onClick={() => setIsEditing(false)} className="text-xs text-[#FF6B35] hover:underline font-semibold">
-                    Cancel
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Title</label>
-                    <input type="text" value={title} onChange={e => setTitle(e.target.value)} required
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Cuisine</label>
-                    <select value={cuisine} onChange={e => setCuisine(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]">
-                      {['Malaysian', 'Chinese', 'Indian', 'Western', 'Japanese', 'Korean', 'Thai', 'Italian', 'Mexican', 'Other'].map(c => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Prep (m)</label>
-                    <input type="number" value={prepTime} onChange={e => setPrepTime(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Cook (m)</label>
-                    <input type="number" value={cookTime} onChange={e => setCookTime(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Servings</label>
-                    <input type="number" value={servings} onChange={e => setServings(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-[#594139] mb-1">Difficulty</label>
-                  <div className="flex gap-2">
-                    {['Easy', 'Medium', 'Hard'].map(d => (
-                      <button key={d} type="button" onClick={() => setDifficulty(d)}
-                        className={`flex-1 py-1 rounded-xl text-xs font-semibold border transition-all ${
-                          difficulty === d ? 'bg-[#FF6B35] text-white border-[#FF6B35]' : 'bg-[#fff8f6] text-[#594139] border-[#e1bfb5] hover:bg-[#ffe9e3]'
-                        }`}>
-                        {d}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Image URL</label>
-                  <input type="text" value={coverPhotoUrl} onChange={e => setCoverPhotoUrl(e.target.value)}
-                    placeholder="https://example.com/food.jpg"
-                    className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Caption</label>
-                  <textarea value={caption} onChange={e => setCaption(e.target.value)} rows="2"
-                    className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Ingredients ({separator === ';' ? 'separated by ;' : 'comma-separated'})</label>
-                  <input type="text" value={ingredients} onChange={e => setIngredients(e.target.value)}
-                    placeholder="rice, egg, garlic"
-                    className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-[#594139] mb-0.5">Steps (one per line)</label>
-                  <textarea value={steps} onChange={e => setSteps(e.target.value)} rows="2"
-                    className="w-full px-2.5 py-1.5 bg-[#fff8f6] border border-[#e1bfb5] rounded-xl text-xs focus:outline-none focus:border-[#FF6B35]" />
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-2 border-t border-[#f7ddd5]">
-                <button type="submit" disabled={isSaving} className="btn-primary flex-1 py-2 text-xs">
-                  {isSaving ? 'Saving...' : 'Save Changes'}
-                </button>
-                <button type="button" onClick={() => setIsEditing(false)} className="btn-secondary w-auto px-4 py-2 text-xs">
-                  Cancel
-                </button>
-              </div>
-            </form>
-          ) : (
             <div className="flex flex-col gap-5">
               {/* 1. Creator row */}
               <div className="flex items-center justify-between gap-3">
@@ -659,7 +519,7 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
                         <button
                           type="button"
                           role="menuitem"
-                          onClick={() => { setMenuOpen(false); setIsEditing(true) }}
+                          onClick={() => { setMenuOpen(false); navigate(`/post/${post.id}/edit`, { state: { fromPost: true } }) }}
                           className={`w-full h-10 px-4 text-left text-sm text-[#261814] hover:bg-gray-50 ${FOCUS_RING}`}
                         >
                           Edit post
@@ -766,7 +626,6 @@ function PostModal({ post, onClose, onPostUpdated, onPrev, onNext }) {
                 )}
               </div>
             </div>
-          )}
         </div>
       </div>
 
@@ -837,19 +696,6 @@ function cuisinesIn(posts) {
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([cuisine]) => cuisine)
 }
 
-// Back to the feed shows it as you left it: same tab, filters, posts and
-// columns. So useMainScrollMemory lands on the same card. One entry per place
-// in the browser history (location.key).
-const VISITS_MAX = 10
-const visits = new Map()
-
-function rememberVisit(key, changes) {
-  const visit = { ...visits.get(key), ...changes }
-  visits.delete(key) // re-insert so the newest entries are kept
-  visits.set(key, visit)
-  while (visits.size > VISITS_MAX) visits.delete(visits.keys().next().value)
-}
-
 export default function Community() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -858,7 +704,7 @@ export default function Community() {
   const { user, token } = useAuth()
   // Set on Back, until another feed is opened
   const [restored, setRestored] = useState(() => {
-    const visit = navigationType === 'POP' ? visits.get(location.key) : null
+    const visit = navigationType === 'POP' ? getVisit(location.key) : null
     return visit?.posts && visit.token === token ? visit : null
   })
   const [feedTab, setFeedTab] = useState(restored?.feedTab ?? 'explore') // 'explore' | 'trending' | 'following' | 'foryou'
@@ -933,11 +779,10 @@ export default function Community() {
   }
 
   const handleClosePopup = () => {
-    if (window.history.state && window.history.state.idx > 0) {
-      navigate(-1)
-    } else {
-      navigate('/community', { replace: true })
-    }
+    // Opened by the recipe form after saving: close to the feed, not to the form
+    if (location.state?.fromForm) navigate('/community', { replace: true })
+    else if (window.history.state && window.history.state.idx > 0) navigate(-1)
+    else navigate('/community', { replace: true })
   }
 
   // Tab or login changed, or "Try again": show the skeleton and reset paging during render

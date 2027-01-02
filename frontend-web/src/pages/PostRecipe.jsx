@@ -1,12 +1,13 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { createRecipePost, uploadMedia } from '../api/posts'
+import { createRecipePost, updateRecipePost, uploadMedia } from '../api/posts'
 import { checkIngredients } from '../api/recipes'
 import PostCard from '../components/PostCard'
 import ConfirmDialog from '../components/ConfirmDialog'
 import IngredientInput from '../components/IngredientInput'
 import { suggestTags } from '../utils/foodTags'
+import { fromRows, toForm } from '../utils/editRecipe'
 
 const CUISINES = [
   'Malaysian', 'Chinese', 'Indian', 'Indonesian', 'Thai', 'Japanese', 'Korean',
@@ -58,6 +59,8 @@ const INGREDIENT_MAX = 60
 const spellingOf = (row) => (row.check?.name === row.name.trim() ? row.check : null)
 const needsALook = (check) => Boolean(check) && !check.known
 const isStepTextOk = (text) => hasLetters(text) && text.trim().length >= 3
+const MAIN_BTN = 'h-11 px-7 rounded-full bg-[#261814] text-white text-sm font-semibold hover:bg-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#261814] w-full sm:w-auto'
+const QUIET_BTN = 'h-11 px-4 rounded-full text-sm font-semibold text-[#594139] hover:text-[#261814] hover:bg-[#fff1ed] transition-colors flex-1 sm:flex-none'
 const ERROR_TEXT = 'text-[13px] text-[#b42318]'
 const INVALID = '!border-[#b42318] focus:!ring-[#b42318]/20'
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -99,36 +102,52 @@ function autoGrow(el) {
   el.style.height = `${el.scrollHeight}px`
 }
 
-export default function PostRecipe() {
+const EMPTY_FORM = {
+  title: '', description: '', cuisine: '', customCuisine: '', difficulty: 'Medium', prepTime: '', cookTime: '',
+  servings: 4, ingredients: [], steps: [], tags: [], caption: '', videoUrl: null, coverUrl: null,
+}
+
+/**
+ * New recipe, or with existing ({ post, recipe }) the same form to edit one.
+ * onClose(extra) and onSaved(post, extra) leave the edit page. extra: the leave
+ * guard has one more history entry in place.
+ */
+export default function PostRecipe({ existing = null, onClose, onSaved }) {
   const navigate = useNavigate()
   const { token, user } = useAuth()
+  const isEdit = Boolean(existing)
+  const [start] = useState(() => (existing ? toForm(existing.post, existing.recipe, CUISINES) : EMPTY_FORM))
 
   const [currentStep, setCurrentStep] = useState(0)
-  const [maxReached, setMaxReached] = useState(0) // highest step opened so far
+  const [maxReached, setMaxReached] = useState(isEdit ? STEPS.length - 1 : 0) // highest step opened so far
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState(null)
 
   // Recipe fields
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [cuisine, setCuisine] = useState('')
-  const [customCuisine, setCustomCuisine] = useState('') // custom "Other" input
-  const [difficulty, setDifficulty] = useState('Medium')
-  const [prepTime, setPrepTime] = useState('')
-  const [cookTime, setCookTime] = useState('')
-  const [servings, setServings] = useState(4)
-  const [ingredientRows, setIngredientRows] = useState(() => [newIngredientRow(), newIngredientRow(), newIngredientRow()])
-  const [stepRows, setStepRows] = useState(() => [newStepRow()])
-  const [tags, setTags] = useState([])
+  const [title, setTitle] = useState(start.title)
+  const [description, setDescription] = useState(start.description)
+  const [cuisine, setCuisine] = useState(start.cuisine)
+  const [customCuisine, setCustomCuisine] = useState(start.customCuisine) // custom "Other" input
+  const [difficulty, setDifficulty] = useState(start.difficulty)
+  const [prepTime, setPrepTime] = useState(start.prepTime)
+  const [cookTime, setCookTime] = useState(start.cookTime)
+  const [servings, setServings] = useState(start.servings)
+  const [ingredientRows, setIngredientRows] = useState(() => (start.ingredients.length
+    ? start.ingredients.map((row) => ({ ...newIngredientRow(), ...row }))
+    : [newIngredientRow(), newIngredientRow(), newIngredientRow()]))
+  const [stepRows, setStepRows] = useState(() => (start.steps.length
+    ? start.steps.map((text) => ({ ...newStepRow(), text, saved: text }))
+    : [newStepRow()]))
+  const [tags, setTags] = useState(start.tags)
   const [tagInput, setTagInput] = useState('')
 
   // Post & media fields
-  const [caption, setCaption] = useState('')
+  const [caption, setCaption] = useState(start.caption)
   const [mediaFile, setMediaFile] = useState(null)
-  const [mediaPreview, setMediaPreview] = useState(null)
-  const [mediaType, setMediaType] = useState(null) // 'image' | 'video'
-  const [coverUrl, setCoverUrl] = useState(null)
-  const [videoUrl, setVideoUrl] = useState(null)
+  const [mediaPreview, setMediaPreview] = useState(start.videoUrl || start.coverUrl)
+  const [mediaType, setMediaType] = useState(start.videoUrl ? 'video' : start.coverUrl ? 'image' : null)
+  const [coverUrl, setCoverUrl] = useState(start.coverUrl)
+  const [videoUrl, setVideoUrl] = useState(start.videoUrl)
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadError, setUploadError] = useState(null)
@@ -145,6 +164,11 @@ export default function PostRecipe() {
 
   // ── Cleanup on unmount only ───────────────────────────
   const activePreviewRef = useRef(null)
+  // A new step starts at the top, not where the last one was scrolled to
+  useEffect(() => {
+    document.querySelector('main')?.scrollTo(0, 0)
+  }, [currentStep])
+
   useEffect(() => {
     activePreviewRef.current = mediaPreview
   }, [mediaPreview])
@@ -407,20 +431,24 @@ export default function PostRecipe() {
   const namedIngredients = ingredientRows.filter((r) => r.name.trim())
   const filledSteps = stepRows.filter((s) => s.text.trim())
   const hasMedia = Boolean(coverUrl || videoUrl)
+  const mediaChanged = coverUrl !== start.coverUrl || videoUrl !== start.videoUrl
+  // An old post can be without a photo. Then it is not needed to save it.
+  const mediaOk = hasMedia || (isEdit && !mediaChanged)
 
   // ── Step validation ────────────────────────────────────
   // Errors only show for filled-in values, so a fresh empty form has none.
+  // In an edit, a row that did not change is never an error.
   // Empty rows are fine and are dropped on submit.
   const titleInvalid = title.trim() !== '' && !hasLetters(title)
   const badIngredientIds = new Set(
-    ingredientRows.filter((r) => r.name.trim() && !isIngredientNameOk(r.name)).map((r) => r.id)
+    ingredientRows.filter((r) => r.name.trim() && r.name !== r.saved?.name && !isIngredientNameOk(r.name)).map((r) => r.id)
   )
   const badStepIds = new Set(
-    stepRows.filter((r) => r.text.trim() && !isStepTextOk(r.text)).map((r) => r.id)
+    stepRows.filter((r) => r.text.trim() && r.text !== r.saved && !isStepTextOk(r.text)).map((r) => r.id)
   )
 
   const isStepValid = (idx) => {
-    if (idx === 0) return hasMedia && !uploading && title.trim().length > 0 && !titleInvalid
+    if (idx === 0) return mediaOk && !uploading && title.trim().length > 0 && !titleInvalid
     if (idx === 1) return cuisine === 'Other' ? customCuisine.trim().length > 0 : cuisine !== ''
     if (idx === 2) return namedIngredients.length > 0 && badIngredientIds.size === 0
     if (idx === 3) return filledSteps.length > 0 && badStepIds.size === 0
@@ -435,22 +463,31 @@ export default function PostRecipe() {
     return true
   }
 
+  const goal = isEdit ? 'save' : 'continue'
   const blockedMessage = (() => {
     if (currentStep === 0) {
-      return titleInvalid ? 'Use a dish name for the title to continue.' : 'Add a photo or video and a title to continue.'
+      return titleInvalid ? `Use a dish name for the title to ${goal}.` : `Add a photo or video and a title to ${goal}.`
     }
-    if (currentStep === 1) return 'Choose a cuisine to continue.'
+    if (currentStep === 1) return `Choose a cuisine to ${goal}.`
     if (currentStep === 2) {
-      return badIngredientIds.size ? 'Fix the highlighted ingredient to continue.' : 'Add at least one ingredient to continue.'
+      return badIngredientIds.size ? `Fix the highlighted ingredient to ${goal}.` : `Add at least one ingredient to ${goal}.`
     }
-    return badStepIds.size ? 'Fix the highlighted step to post your recipe.' : 'Add at least one step to continue.'
+    return badStepIds.size ? `Fix the highlighted step to ${isEdit ? 'save' : 'post your recipe'}.` : `Add at least one step to ${goal}.`
   })()
+  const firstBadStep = STEPS.findIndex((_, idx) => !isStepValid(idx)) // -1: all fine
 
   // ── Leave guard ────────────────────────────────────────
   // BrowserRouter has no useBlocker, so: links are caught on click, browser
   // Back is caught with one extra history entry, refresh/close with
   // beforeunload.
-  const isDirty = Boolean(
+  const values = JSON.stringify([
+    title.trim(), caption.trim(), description.trim(), cuisine, customCuisine.trim(), difficulty,
+    String(prepTime), String(cookTime), String(servings), coverUrl, videoUrl, tags,
+    namedIngredients.map((r) => [r.name.trim(), r.amount, r.unit]),
+    filledSteps.map((s) => s.text.trim()),
+  ])
+  const [savedValues] = useState(values) // as the page opened
+  const isDirty = isEdit ? values !== savedValues || uploading : Boolean(
     title.trim() || caption.trim() || description.trim() || mediaPreview || coverUrl || videoUrl ||
     cuisine || prepTime || cookTime || tags.length ||
     ingredientRows.some((r) => r.name.trim() || r.amount !== '') ||
@@ -526,6 +563,12 @@ export default function PostRecipe() {
     }
   }
 
+  // With changes, Back goes to the guard above, which asks first
+  const cancelEdit = () => {
+    if (isDirty) window.history.back()
+    else onClose(armedRef.current)
+  }
+
   // ── Submit ─────────────────────────────────────────────
   const handleSubmit = async () => {
     if (!videoUrl && !coverUrl) {
@@ -598,23 +641,64 @@ export default function PostRecipe() {
       const newPost = await createRecipePost(recipeData, postData)
       // Open the new post in the feed popup
       leavingRef.current = true
-      navigate(`/community?post=${newPost.id}`, { replace: armedRef.current })
+      navigate(`/community?post=${newPost.id}`, { replace: armedRef.current, state: { fromForm: true } })
     } catch (err) {
       setError(err.message || 'Failed to submit recipe')
       setIsSubmitting(false)
     }
   }
 
+  // True once for a name that looks wrong. The next press keeps it.
+  const shouldAskAboutNames = async () => {
+    const names = (await checkSpelling(namedIngredients)).filter((n) => !askedAbout.includes(n))
+    if (names.length) setAskedAbout((all) => [...all, ...names])
+    return names.length > 0
+  }
+
+  // ── Save an edit ───────────────────────────────────────
+  const handleSave = async () => {
+    if (!isDirty || isSubmitting) return
+    if (firstBadStep >= 0) {
+      setCurrentStep(firstBadStep) // the reason is shown there
+      return
+    }
+    setIsSubmitting(true)
+    setError(null)
+    if (await shouldAskAboutNames()) {
+      setCurrentStep(2)
+      setIsSubmitting(false)
+      return
+    }
+    const { lines, details } = fromRows(namedIngredients)
+    try {
+      const updated = await updateRecipePost(existing.post.id, {
+        caption: caption.trim(),
+        title: title.trim(),
+        description: description.trim() || null,
+        cuisine: getSelectedCuisine(),
+        // Not every old recipe has these two: the form shows a default for them
+        difficulty: difficulty === start.difficulty ? existing.recipe.difficulty : difficulty,
+        servings: servings === start.servings ? existing.recipe.servings : parseInt(servings) || null,
+        prep_time: prepTime === '' ? null : parseInt(prepTime),
+        cook_time: cookTime === '' ? null : parseInt(cookTime),
+        ingredients: lines,
+        ingredient_details: details,
+        steps: filledSteps.map((s) => s.text.trim()),
+        tags: tags.length ? tags : null,
+        // Only a new photo or video is sent, so the old one stays as it is
+        ...(mediaChanged && (videoUrl ? { video_url: videoUrl } : { cover_photo_url: coverUrl })),
+      })
+      leavingRef.current = true
+      onSaved(updated, armedRef.current)
+    } catch (err) {
+      setError(err.message || 'Could not save. Please try again.')
+      setIsSubmitting(false)
+    }
+  }
+
   const goNext = async () => {
     if (!canProceed()) return
-    if (currentStep === 2) {
-      // Stop once for a name that looks wrong. The next press keeps it.
-      const names = (await checkSpelling(namedIngredients)).filter((n) => !askedAbout.includes(n))
-      if (names.length) {
-        setAskedAbout((all) => [...all, ...names])
-        return
-      }
-    }
+    if (currentStep === 2 && await shouldAskAboutNames()) return
     if (currentStep < STEPS.length - 1) {
       const next = currentStep + 1
       setCurrentStep(next)
@@ -625,12 +709,13 @@ export default function PostRecipe() {
   const mockPost = {
     id: 0,
     caption: caption.trim() || undefined,
-    cover_photo_url: videoUrl ? undefined : (coverUrl || (mediaType !== 'video' ? mediaPreview : undefined)),
+    cover_photo_url: videoUrl ? (mediaChanged ? undefined : existing?.post.cover_photo_url) : (coverUrl || (mediaType !== 'video' ? mediaPreview : undefined)),
     video_url: videoUrl || (mediaType === 'video' ? mediaPreview : undefined),
-    likes_count: 0,
+    likes_count: existing?.post.likes_count || 0,
     is_liked: false,
     recipe: {
       title: title.trim() || 'Your recipe title',
+      comments_count: existing?.post.recipe?.comments_count || 0,
       cuisine: getSelectedCuisine() || undefined,
       difficulty,
       prep_time: prepTime ? parseInt(prepTime) : 0,
@@ -666,9 +751,11 @@ export default function PostRecipe() {
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 min-w-0">
       {/* ── Header ─────────────────────────────────────────────── */}
       <h1 className="text-[28px] font-bold text-[#261814] leading-tight" style={{ fontFamily: 'Plus Jakarta Sans' }}>
-        New recipe
+        {isEdit ? 'Edit recipe' : 'New recipe'}
       </h1>
-      <p className="text-[15px] text-[#8d7168] mt-1">Share a dish you love with the community.</p>
+      <p className="text-[15px] text-[#8d7168] mt-1">
+        {isEdit ? 'Change what you need, then save.' : 'Share a dish you love with the community.'}
+      </p>
 
       {/* ── Stepper ────────────────────────────────────────────── */}
       <p className="md:hidden mt-6 text-sm font-semibold text-[#261814]">
@@ -839,7 +926,7 @@ export default function PostRecipe() {
                     <p className="text-[13px] text-red-600 font-medium" role="alert">{uploadError}</p>
                   )}
 
-                  {hasMedia && !uploading && !uploadError && (
+                  {hasMedia && mediaChanged && !uploading && !uploadError && (
                     <p className="text-[13px] text-[#594139] flex items-center gap-1.5">
                       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3} aria-hidden="true">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -1083,7 +1170,7 @@ export default function PostRecipe() {
                           className={ING_INPUT}
                         >
                           <option value="">No unit</option>
-                          {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                          {(row.unit && !UNITS.includes(row.unit) ? [row.unit, ...UNITS] : UNITS).map((u) => <option key={u} value={u}>{u}</option>)}
                         </select>
                         <button
                           type="button"
@@ -1096,7 +1183,7 @@ export default function PostRecipe() {
                       </div>
                       {badIngredientIds.has(row.id) ? (
                         <p id={`ingredient-note-${row.id}`} className={`${ERROR_TEXT} mt-1.5`}>Add the ingredient name, e.g. Egg.</p>
-                      ) : startsWithNumber(row.name) ? (
+                      ) : startsWithNumber(row.name) && row.name !== row.saved?.name ? (
                         <p className="text-[13px] text-[#8d7168] mt-1.5">Put the amount in the Amount box</p>
                       ) : needsALook(spellingOf(row)) && (
                         <p id={`ingredient-note-${row.id}`} className="text-[13px] text-[#594139] mt-1.5">
@@ -1203,34 +1290,72 @@ export default function PostRecipe() {
 
           {/* ── Footer ────────────────────────────────────────── */}
           <div className="mt-8 pt-6 border-t border-[#f7ddd5] flex flex-col-reverse sm:flex-row sm:items-start sm:justify-between gap-3">
-            {currentStep > 0 ? (
-              <button
-                id="step-back-btn"
-                type="button"
-                onClick={() => setCurrentStep((s) => Math.max(0, s - 1))}
-                disabled={isSubmitting}
-                className={`h-11 px-4 rounded-full text-sm font-semibold text-[#594139] hover:text-[#261814] hover:bg-[#fff1ed] transition-colors w-full sm:w-auto ${FOCUS_RING}`}
-              >
-                Back
-              </button>
-            ) : <span className="hidden sm:block" />}
+            <div className="flex gap-1 max-sm:empty:hidden">
+              {isEdit && (
+                <button
+                  id="cancel-edit-btn"
+                  type="button"
+                  onClick={cancelEdit}
+                  disabled={isSubmitting}
+                  className={`${QUIET_BTN} ${FOCUS_RING}`}
+                >
+                  Cancel
+                </button>
+              )}
+              {currentStep > 0 && (
+                <button
+                  id="step-back-btn"
+                  type="button"
+                  onClick={() => setCurrentStep((s) => Math.max(0, s - 1))}
+                  disabled={isSubmitting}
+                  className={`${QUIET_BTN} ${FOCUS_RING}`}
+                >
+                  Back
+                </button>
+              )}
+            </div>
 
             <div className="flex flex-col items-stretch sm:items-end gap-2 w-full sm:w-auto">
-              <button
-                id={isLastStep ? 'submit-post-btn' : 'step-next-btn'}
-                type="button"
-                onClick={goNext}
-                disabled={nextDisabled}
-                className={`h-11 px-7 rounded-full bg-[#261814] text-white text-sm font-semibold hover:bg-black transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#261814] w-full sm:w-auto ${FOCUS_RING}`}
-              >
-                {isSubmitting ? 'Posting...' : isLastStep ? 'Post recipe' : 'Next'}
-              </button>
+              {isEdit ? (
+                <div className="flex flex-col-reverse sm:flex-row gap-3">
+                  {!isLastStep && (
+                    <button
+                      id="step-next-btn"
+                      type="button"
+                      onClick={goNext}
+                      disabled={!canProceed() || isSubmitting}
+                      className={`h-11 px-7 rounded-full bg-white text-[#261814] text-sm font-semibold ring-1 ring-inset ring-[#e1bfb5] hover:bg-[#fff1ed] transition-colors disabled:opacity-40 disabled:cursor-not-allowed w-full sm:w-auto ${FOCUS_RING}`}
+                    >
+                      Next
+                    </button>
+                  )}
+                  <button
+                    id="save-edit-btn"
+                    type="button"
+                    onClick={handleSave}
+                    disabled={!isDirty || uploading || isSubmitting}
+                    className={`${MAIN_BTN} ${FOCUS_RING}`}
+                  >
+                    {isSubmitting ? 'Saving...' : 'Save changes'}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  id={isLastStep ? 'submit-post-btn' : 'step-next-btn'}
+                  type="button"
+                  onClick={goNext}
+                  disabled={nextDisabled}
+                  className={`${MAIN_BTN} ${FOCUS_RING}`}
+                >
+                  {isSubmitting ? 'Posting...' : isLastStep ? 'Post recipe' : 'Next'}
+                </button>
+              )}
               {canProceed() && currentStep === 2 && namedIngredients.some((r) => needsALook(spellingOf(r)) && askedAbout.includes(r.name.trim())) && (
                 <p className="text-[13px] text-[#594139] text-center sm:text-right" role="status">
-                  Check the spelling, or press Next again to keep it.
+                  Check the spelling, or press {isEdit ? 'Save' : 'Next'} again to keep it.
                 </p>
               )}
-              {!canProceed() && !isSubmitting && (
+              {!isStepValid(currentStep) && !isSubmitting && (
                 <p className="text-[13px] text-[#8d7168] text-center sm:text-right">
                   {blockedMessage}
                 </p>
@@ -1248,8 +1373,8 @@ export default function PostRecipe() {
 
       <ConfirmDialog
         open={Boolean(pendingLeave)}
-        title="Discard this recipe?"
-        message="Your changes will be lost."
+        title={isEdit ? 'Discard your changes?' : 'Discard this recipe?'}
+        message={isEdit ? 'Your recipe stays as it was.' : 'Your changes will be lost.'}
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         danger
