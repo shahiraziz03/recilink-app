@@ -164,6 +164,8 @@ async def reset_password(data: ResetPasswordIn, db: AsyncSession = Depends(get_d
         await db.commit()
         raise invalid
     check_new_password(data.new_password)
+    if verify_password(data.new_password, user.hashed_password):
+        raise HTTPException(status_code=400, detail="New password must be different from the current one")
     user.hashed_password = hash_password(data.new_password)
     reset.used = True
     google = await db.get(GoogleAccount, user.id)

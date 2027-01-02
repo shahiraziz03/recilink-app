@@ -7,7 +7,7 @@ import Home from './pages/Home'
 import NotFound from './pages/NotFound'
 import useMainScrollMemory from './hooks/useMainScrollMemory'
 
-const AUTH_ROUTES = ['/login', '/register']
+const AUTH_ROUTES = ['/login', '/register', '/forgot-password']
 
 // Discover comes with the first load. The other pages are separate files,
 // fetched when they are opened or a moment after the first page is ready.
@@ -28,6 +28,7 @@ const PublicProfile = page(() => import('./pages/PublicProfile'))
 const Settings = page(() => import('./pages/Settings'))
 const Login = page(() => import('./pages/Login'))
 const Register = page(() => import('./pages/Register'))
+const ForgotPassword = page(() => import('./pages/ForgotPassword'))
 
 const PREPARE_PAGES_MS = 2000
 
@@ -58,6 +59,7 @@ function Layout() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
           </Routes>
         </Suspense>
       </ErrorBoundary>

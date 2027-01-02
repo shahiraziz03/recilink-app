@@ -27,7 +27,7 @@ export default function Register() {
     }
 
     if (!agreeToTerms) {
-      setError('You must agree to the Terms of Service.')
+      setError('Please agree to the terms first.')
       return
     }
 
@@ -35,7 +35,7 @@ export default function Register() {
 
     try {
       await register({ username, email, password })
-      navigate('/login', { state: { message: 'Registration successful! Please log in.' } })
+      navigate('/login', { state: { message: 'Account created. You can log in now.' } })
     } catch (err) {
       setError(errorMessage(err, 'Could not create your account. Please try again.'))
     } finally {
@@ -63,14 +63,11 @@ export default function Register() {
         </div>
 
         <div className="absolute bottom-12 left-12 right-12 text-white z-10">
-          <span className="inline-block bg-white/20 backdrop-blur-sm border border-white/20 text-white text-[10px] sm:text-xs font-bold px-3 py-1.5 rounded-full mb-4 uppercase tracking-wider shadow-lg">
-            Join the Community
-          </span>
           <h1 className="text-4xl xl:text-5xl font-bold mb-4 leading-tight drop-shadow-md">
-            Start your <span className="italic font-serif text-[#FE6B36]">culinary</span> <br /> journey today.
+            Cook something you will <span className="italic font-serif text-[#FE6B36]">love</span>.
           </h1>
           <p className="text-base xl:text-lg text-gray-200 max-w-md leading-relaxed drop-shadow-sm">
-            Discover and share recipes from around the world.
+            Save recipes you like, and we find more like them.
           </p>
         </div>
       </div>
@@ -87,8 +84,8 @@ export default function Register() {
           </div>
 
           <div className="text-left mb-6">
-            <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">Create an Account</h2>
-            <p className="text-xs sm:text-sm text-gray-500">Become a master chef today.</p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">Create an account</h2>
+            <p className="text-xs sm:text-sm text-gray-500">It only takes a minute.</p>
           </div>
 
           {error && (
@@ -198,7 +195,7 @@ export default function Register() {
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
               ) : (
-                'Register Account'
+                'Sign up'
               )}
             </button>
           </form>
@@ -208,7 +205,7 @@ export default function Register() {
           <p className="mt-6 text-center text-gray-600 text-xs sm:text-sm">
             Already have an account?{' '}
             <Link to="/login" className="text-[#FE6B36] font-bold hover:text-[#e55928] transition-colors">
-              Login
+              Log in
             </Link>
           </p>
         </div>
