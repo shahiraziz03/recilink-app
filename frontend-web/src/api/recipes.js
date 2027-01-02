@@ -74,6 +74,14 @@ export const getPopularIngredients = () =>
 export const searchIngredients = (q) =>
   API.get(`/recommendations/ingredients/search?q=${encodeURIComponent(q)}`)
 
+// Suggestions while typing. inRecipes: only names that recipes use
+export const suggestIngredients = (q, inRecipes = false) =>
+  API.get('/recommendations/ingredients/suggest', { params: { q, in_recipes: inRecipes } })
+
+// Is each name known, or probably a typo?
+export const checkIngredients = (ingredients) =>
+  API.post('/recommendations/ingredients/check', { ingredients })
+
 export const getSimilarRecipes = (recipeId, limit = 10) =>
   API.get(`/recommendations/recipes/${recipeId}/similar?limit=${limit}`)
 

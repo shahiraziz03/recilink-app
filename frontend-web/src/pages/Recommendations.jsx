@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate, useLocation, useNavigationType } from 'react-router-dom'
-import { getRecommendations, getPopularIngredients, searchIngredients, getMyProfile } from '../api/recipes'
+import { getRecommendations, getPopularIngredients, getMyProfile } from '../api/recipes'
 import { useAuth } from '../context/AuthContext'
+import IngredientInput from '../components/IngredientInput'
 import RecipeTile from '../components/RecipeTile'
 
 // Used when the popular list is short or the request fails
@@ -30,7 +31,7 @@ const TILE_NOTE = 'px-1 mt-1 text-xs text-[#8d7168]'
 
 // ── Back restore ──────────────────────────────────────────────────────────────
 // The last page state, kept for Back from a recipe (like Discover). Only used
-// for the same user: { userId, ingredients, diets, dietsTouched, results, excludeTitle }
+// for the same user: { userId, ingredients, diets, dietsTouched, profileDiets, results, excludeTitle }
 let lastPage = null
 
 // total = all ingredients of the recipe, so it explains a low percentage
@@ -63,7 +64,7 @@ async function fetchRecommendations(ingredients, diets, excludeTitle) {
 
   const closest = pick(jaccard_scores, (r) => ({ jaccard: r.jaccard_score, matched: r.matched_ingredients }))
   const more = pick(ingredient_matches, (r) => ({ matched: r.matched_ingredients }))
-  return { closest, more }
+  return { closest, more, unknown: res.data.not_in_recipes || [] }
 }
 
 // ── Pieces ────────────────────────────────────────────────────────────────────
@@ -136,6 +137,7 @@ export default function Recommendations() {
         ingredients: [...new Set(list.map((i) => i.toLowerCase().trim()))],
         diets: [],
         dietsTouched: false,
+        profileDiets: null,
         results: null,
         excludeTitle: (location.state.excludeTitle || '').toLowerCase().trim(),
         pending: [...new Set(list.map((i) => i.toLowerCase().trim()))],
@@ -149,13 +151,15 @@ export default function Recommendations() {
       return {
         ingredients: saved.ingredients,
         diets: saved.diets,
-        dietsTouched: saved.dietsTouched,
+        // Opened from the menu: the diets follow Settings again. Back: as it was
+        dietsTouched: isBack && saved.dietsTouched,
+        profileDiets: saved.profileDiets,
         results: fits ? saved.results : null,
         excludeTitle: saved.excludeTitle,
         pending: saved.results && !fits && hasIngredients ? saved.ingredients : null,
       }
     }
-    return { ingredients: [], diets: [], dietsTouched: false, results: null, excludeTitle: '', pending: null }
+    return { ingredients: [], diets: [], dietsTouched: false, profileDiets: null, results: null, excludeTitle: '', pending: null }
   })
 
   const [inputValue, setInputValue] = useState('')
@@ -172,33 +176,13 @@ export default function Recommendations() {
   const [diets, setDiets] = useState(start.diets)
   const [profileReady, setProfileReady] = useState(() => !token)
   const dietsTouchedRef = useRef(start.dietsTouched) // the user tapped a chip: the profile no longer overrides
+  const profileDietsRef = useRef(start.profileDiets) // diets in Settings when last read, null before that
   const dietsRef = useRef(start.diets)
   const pendingRef = useRef(start.pending)            // a search waiting for the profile diets
   const requestRef = useRef(0)                        // only the latest response is shown
   const ingredientsRef = useRef(start.ingredients)    // current ingredients, for searches started from callbacks
   const timerRef = useRef({ id: null })               // waiting search after an ingredient change
   const viewRef = useRef({ results: start.results, loading: Boolean(start.pending), error: false })
-
-  // Autocomplete states
-  const [suggestionsList, setSuggestionsList] = useState([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
-  const [selectedIndex, setSelectedIndex] = useState(-1)
-  const autocompleteRef = useRef(null)
-
-  // Reset selected index when suggestions change
-  useEffect(() => {
-    setSelectedIndex(-1)
-  }, [suggestionsList])
-
-  // Scroll selected suggestion into view when navigating with arrow keys
-  useEffect(() => {
-    if (selectedIndex >= 0) {
-      const activeEl = document.querySelector('.autocomplete-item-active')
-      if (activeEl) {
-        activeEl.scrollIntoView({ block: 'nearest' })
-      }
-    }
-  }, [selectedIndex])
 
   // Popular ingredients on mount (the fallback list fills any gap)
   useEffect(() => {
@@ -214,7 +198,11 @@ export default function Recommendations() {
     dietsRef.current = diets
     ingredientsRef.current = ingredients
     viewRef.current = { results, loading, error }
-    lastPage = { userId, ingredients, diets, dietsTouched: dietsTouchedRef.current, results, excludeTitle }
+    lastPage = {
+      userId, ingredients, diets, results, excludeTitle,
+      dietsTouched: dietsTouchedRef.current,
+      profileDiets: profileDietsRef.current,
+    }
   })
 
   // Leaving the page: drop a waiting search
@@ -259,7 +247,7 @@ export default function Recommendations() {
   }, [runSearch])
 
   // Usual ingredients and saved diets from the profile, once. No token: no call. Failure: chips
-  // stay as they are. A chip the user tapped wins.
+  // stay as they are. A chip the user tapped wins, until the diets in Settings change.
   useEffect(() => {
     if (!token) return
     let cancelled = false
@@ -268,11 +256,15 @@ export default function Recommendations() {
         if (cancelled) return
         const mine = (res.data?.frequently_used_ingredients || []).map((i) => String(i).trim().toLowerCase())
         setUsual([...new Set(mine)].filter(Boolean))
-        if (dietsTouchedRef.current) return
         const saved = (res.data?.dietary_preferences || [])
           .map((p) => String(p).trim().toLowerCase())
           .filter((p) => DIET_VALUES.includes(p))
         const next = [...new Set(saved)]
+        const before = profileDietsRef.current
+        profileDietsRef.current = next
+        const changed = before !== null && !sameDiets(next, before)
+        if (dietsTouchedRef.current && !changed) return
+        dietsTouchedRef.current = false
         if (sameDiets(next, dietsRef.current)) return
         setDiets(next)
         // A waiting search picks up the new diets by itself
@@ -293,41 +285,6 @@ export default function Recommendations() {
     pendingRef.current = null
     runSearch(ings, diets)
   }, [profileReady, diets, runSearch])
-
-  // Close dropdown on click outside
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (autocompleteRef.current && !autocompleteRef.current.contains(event.target)) {
-        setShowSuggestions(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  // Fetch autocomplete suggestions as the user types
-  useEffect(() => {
-    const cleaned = inputValue.trim()
-    if (!cleaned) {
-      setSuggestionsList([])
-      return
-    }
-
-    const delayDebounce = setTimeout(async () => {
-      try {
-        const res = await searchIngredients(cleaned)
-        // Filter out already selected ingredients
-        const filtered = (res.data.ingredients || []).filter(
-          item => !ingredients.includes(item.toLowerCase())
-        )
-        setSuggestionsList(filtered)
-      } catch (err) {
-        console.error(err)
-      }
-    }, 150) // Short debounce to minimize requests
-
-    return () => clearTimeout(delayDebounce)
-  }, [inputValue, ingredients])
 
   // Clear all: no ingredients, no results, no error. A waiting or running
   // search is cancelled (its response is ignored). Diets stay on.
@@ -375,8 +332,6 @@ export default function Recommendations() {
     if (!cleaned) return
     if (!ingredients.includes(cleaned)) updateIngredients([...ingredients, cleaned])
     setInputValue('')
-    setSuggestionsList([])
-    setShowSuggestions(false)
     inputRef.current?.focus()
   }
 
@@ -385,28 +340,6 @@ export default function Recommendations() {
   }
 
   const handleKeyDown = (e) => {
-    if (showSuggestions && suggestionsList.length > 0) {
-      if (e.key === 'ArrowDown') {
-        e.preventDefault()
-        setSelectedIndex(prev => (prev + 1) % suggestionsList.length)
-        return
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault()
-        setSelectedIndex(prev => (prev <= 0 ? suggestionsList.length - 1 : prev - 1))
-        return
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault()
-        const selected = selectedIndex >= 0 ? suggestionsList[selectedIndex] : suggestionsList[0]
-        addIngredient(selected)
-        return
-      }
-    }
-    if ((e.key === 'Enter' || e.key === ',') && inputValue.trim()) {
-      e.preventDefault()
-      addIngredient(inputValue)
-    }
     if (e.key === 'Backspace' && !inputValue && ingredients.length > 0) {
       removeIngredient(ingredients[ingredients.length - 1])
     }
@@ -455,6 +388,9 @@ export default function Recommendations() {
   const closest = results?.closest || []
   const more = results?.more || []
   const foundCount = new Set([...closest, ...more].map((r) => r.id)).size
+  // The reason is the ingredients, not the diet
+  const noneInRecipes = Boolean(results) && foundCount === 0 && results.unknown.length > 0 &&
+    results.unknown.length >= results.ingredients.length
   // Results for other ingredients or diets than the chips on screen are dimmed
   const stale = Boolean(results) && (!sameIngredients(ingredients, results.ingredients) || !sameDiets(diets, results.diets))
   const dimmed = loading || stale
@@ -469,53 +405,24 @@ export default function Recommendations() {
       </h1>
       <p className="text-[15px] text-[#8d7168] mt-1">Add the ingredients you have and find recipes that use them.</p>
 
-      {/* ── Ingredient search with autocomplete ────────────────────── */}
-      <div className="relative mt-5" ref={autocompleteRef}>
+      {/* ── Ingredient search with suggestions ─────────────────────── */}
+      <div className="relative mt-5">
+        <label htmlFor="ingredient-search" className="sr-only">Add an ingredient</label>
+        <IngredientInput
+          id="ingredient-search"
+          inputRef={inputRef}
+          value={inputValue}
+          onChange={setInputValue}
+          onPick={addIngredient}
+          onKeyDown={handleKeyDown}
+          added={ingredients}
+          placeholder="Add an ingredient, like chicken or garlic"
+          className="w-full h-12 pl-11 pr-4 rounded-full bg-white border border-[#e1bfb5] text-[15px] text-[#261814] placeholder:text-[#8d7168] focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30"
+        />
         <svg className="absolute left-4 top-6 -translate-y-1/2 w-[18px] h-[18px] text-[#8d7168] pointer-events-none"
           fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
         </svg>
-        <label htmlFor="ingredient-search" className="sr-only">Add an ingredient</label>
-        <input
-          id="ingredient-search"
-          ref={inputRef}
-          type="text"
-          autoComplete="off"
-          value={inputValue}
-          onChange={(e) => {
-            setInputValue(e.target.value)
-            setShowSuggestions(true)
-          }}
-          onFocus={() => setShowSuggestions(true)}
-          onKeyDown={handleKeyDown}
-          placeholder="Add an ingredient, like chicken or garlic"
-          className="w-full h-12 pl-11 pr-4 rounded-full bg-white border border-[#e1bfb5] text-[15px] text-[#261814] placeholder:text-[#8d7168] focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30"
-        />
-
-        {showSuggestions && inputValue.trim() && (
-          <div className="absolute left-0 right-0 mt-1 bg-white border border-[#e1bfb5] rounded-xl shadow-lg z-50 overflow-y-auto max-h-60">
-            {suggestionsList.length > 0 ? (
-              suggestionsList.map((suggestion, idx) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => addIngredient(suggestion)}
-                  className={`w-full text-left px-4 py-2.5 text-sm border-b border-[#f7ddd5] last:border-0 transition-colors capitalize focus:outline-none focus-visible:bg-[#fff1ed] ${
-                    idx === selectedIndex
-                      ? 'bg-[#fff1ed] text-[#261814] font-semibold autocomplete-item-active'
-                      : 'text-[#261814] hover:bg-[#fff1ed]'
-                  }`}
-                >
-                  {suggestion}
-                </button>
-              ))
-            ) : (
-              <p className="px-4 py-3 text-sm text-[#8d7168]">
-                Press Enter to add "<span className="font-semibold text-[#261814]">{inputValue.trim()}</span>"
-              </p>
-            )}
-          </div>
-        )}
       </div>
 
       {/* ── Selected ingredients ───────────────────────────────────── */}
@@ -655,7 +562,16 @@ export default function Recommendations() {
               onOpen={openRecipe}
             />
 
-            {foundCount === 0 && results.diets.length > 0 && (
+            {noneInRecipes && (
+              <div className="text-center py-16">
+                <p className="text-base font-semibold text-[#261814]">
+                  {results.unknown.length === 1 ? `No recipe uses "${results.unknown[0]}" yet` : 'No recipe uses these ingredients yet'}
+                </p>
+                <p className="text-sm text-[#8d7168] mt-1">Try a common ingredient like garlic, onion or chicken.</p>
+              </div>
+            )}
+
+            {foundCount === 0 && !noneInRecipes && results.diets.length > 0 && (
               <div className="text-center py-16">
                 <p className="text-base font-semibold text-[#261814]">No recipes fit this diet</p>
                 <p className="text-sm text-[#8d7168] mt-1">Try other ingredients or turn off a diet.</p>
@@ -665,7 +581,7 @@ export default function Recommendations() {
               </div>
             )}
 
-            {foundCount === 0 && results.diets.length === 0 && (
+            {foundCount === 0 && !noneInRecipes && results.diets.length === 0 && (
               <div className="text-center py-16">
                 <p className="text-base font-semibold text-[#261814]">No matches found</p>
                 <p className="text-sm text-[#8d7168] mt-1">Try a common ingredient like garlic, onion or chicken.</p>

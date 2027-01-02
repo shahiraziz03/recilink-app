@@ -10,6 +10,7 @@ from app.models.social import SavedRecipe, Comment
 from app.models.user import User
 from app.core.security import get_current_user, get_optional_user_dep
 from app.models.user import Profile
+from app.core.ingredient_search import check_names, recipe_names, suggest_names
 from app.routers.recipes import passes_dietary_filter
 from pydantic import BaseModel
 from typing import List, Optional
@@ -96,6 +97,31 @@ async def search_ingredients(q: str = ""):
     return {"ingredients": [r["ingredient"] for r in results]}
 
 
+@router.get("/ingredients/suggest")
+async def suggest_ingredients(
+    q: str = Query("", max_length=80),
+    in_recipes: bool = False,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user_dep),
+):
+    """
+    Names for the ingredient boxes while the user types, with the number of
+    recipes. Without a match: the names that were probably meant ("chiken").
+    in_recipes: only names that recipes use, for boxes that search recipes.
+    """
+    return suggest_names(q, await recipe_names(db), current_user and current_user.id, in_recipes)
+
+
+@router.post("/ingredients/check")
+async def check_ingredients(
+    data: IngredientsInput,
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user_dep),
+):
+    """The same spelling check for a list of names, before a recipe is posted."""
+    return {"checks": check_names(data.ingredients[:100], await recipe_names(db), current_user and current_user.id)}
+
+
 @router.post("/recipes")
 async def recommend_recipes(
     data: RecommendInput,
@@ -169,9 +195,12 @@ async def recommend_recipes(
         jaccard_results = [r for r in jaccard_results if normalize_title(r["recipe"]) in allowed][:5]
 
     cards = await _cards(db, {normalize_title(r["recipe"]) for r in match_results + jaccard_results})
+    known = await recipe_names(db)
     return {
         "ingredient_matches": [{**r, **cards.get(normalize_title(r["recipe"]), {})} for r in match_results],
         "jaccard_scores": [{**r, **cards.get(normalize_title(r["recipe"]), {})} for r in jaccard_results],
+        # So the app can say why nothing was found
+        "not_in_recipes": [n for n in normalized_inputs if n not in known],
     }
 
 

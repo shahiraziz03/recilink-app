@@ -9,12 +9,17 @@ How it matches:
   - Safe phrases are removed first, so "coconut milk", "santan" and
     "peanut butter" do not count as dairy for vegans.
   - English and Malay ingredient names.
+  - Typos count too: "prok" is hidden like "pork". Only for words that are not
+    a food name we know, so "beet" is never read as "beer".
 
 Limitation: this checks ingredient names only. It cannot confirm halal
 slaughter or certification.
 """
 
 import re
+from functools import lru_cache
+
+from app.core.food_words import closest, single_words
 
 # ── Word lists ──────────────────────────────────────────────────────────────
 
@@ -105,6 +110,21 @@ def _pattern(words):
 
 _PATTERNS = {diet: _pattern(words) for diet, words in RULES.items()}
 _SAFE = {diet: _pattern(words) for diet, words in SAFE_PHRASES.items()}
+_SINGLE = {diet: {w for w in words if " " not in w} for diet, words in RULES.items()}
+_WORD = re.compile(r"[a-z]+")
+# Ordinary words that are one letter away from a word above
+_NOT_TYPOS = {"baba", "batter", "better", "brand", "korang", "made", "mapo", "melt", "safe", "same",
+              "whisk", "wide", "wins"}
+
+
+@lru_cache(maxsize=4096)
+def _typo_of(word: str, diet: str):
+    """The word of this diet that was probably meant: "prok" gives "pork"."""
+    if word in single_words() or word in _NOT_TYPOS:
+        return None
+    # People almost never get the first letter wrong: "fork" is not "pork"
+    found = closest(word, [w for w in _SINGLE[diet] if w[0] == word[0]], limit=1)
+    return found[0][1] if found else None
 
 
 # ── API ─────────────────────────────────────────────────────────────────────
@@ -122,8 +142,9 @@ def violations(ingredients: list, diet: str) -> list:
         if safe is not None:
             text = safe.sub(" ", text)
         m = pattern.search(text)
-        if m:
-            found.append((str(ing), m.group(1)))
+        word = m.group(1) if m else next(filter(None, (_typo_of(w, diet) for w in _WORD.findall(text))), None)
+        if word:
+            found.append((str(ing), word))
     return found
 
 

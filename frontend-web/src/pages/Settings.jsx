@@ -6,6 +6,7 @@ import { uploadMedia } from '../api/posts'
 import { errorMessage } from '../api/errors'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Avatar from '../components/Avatar'
+import IngredientInput from '../components/IngredientInput'
 
 const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 const BIO_MAX = 500 // bio column is 500 characters
@@ -268,11 +269,9 @@ export default function Settings() {
     )
   }
 
-  const addIngredient = () => {
-    const value = newIngredient.trim().slice(0, INGREDIENT_MAX)
-    if (!value) return
-    const exists = ingredients.some((i) => i.toLowerCase() === value.toLowerCase())
-    if (!exists) setIngredients((prev) => [...prev, value])
+  const addIngredient = (name) => {
+    const exists = ingredients.some((i) => i.toLowerCase() === name.toLowerCase())
+    if (!exists) setIngredients((prev) => [...prev, name.charAt(0).toUpperCase() + name.slice(1)])
     setNewIngredient('')
   }
 
@@ -478,30 +477,16 @@ export default function Settings() {
         <label htmlFor="settings-ingredient" className="block text-sm font-semibold text-[#261814] mb-2">
           Add an ingredient
         </label>
-        <div className="flex gap-2">
-          <input
-            id="settings-ingredient"
-            type="text"
-            maxLength={INGREDIENT_MAX}
-            value={newIngredient}
-            onChange={(e) => setNewIngredient(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                addIngredient()
-              }
-            }}
-            placeholder="e.g. eggs, rice, santan"
-            className="input-field"
-          />
-          <button
-            type="button"
-            onClick={addIngredient}
-            className={`btn-outline w-auto px-5 text-[#261814] border-[#f7ddd5] ${FOCUS_RING}`}
-          >
-            Add
-          </button>
-        </div>
+        <IngredientInput
+          id="settings-ingredient"
+          maxLength={INGREDIENT_MAX}
+          value={newIngredient}
+          onChange={setNewIngredient}
+          onPick={addIngredient}
+          added={ingredients.map((i) => i.trim().toLowerCase())}
+          placeholder="Type a name, like egg or rice, and pick it"
+          className="input-field"
+        />
         <div className="mt-4">
           {ingredients.length === 0 ? (
             <p className="text-sm text-[#8d7168]">No ingredients added yet</p>

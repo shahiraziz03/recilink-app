@@ -2,8 +2,10 @@ import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { createRecipePost, uploadMedia } from '../api/posts'
+import { checkIngredients } from '../api/recipes'
 import PostCard from '../components/PostCard'
 import ConfirmDialog from '../components/ConfirmDialog'
+import IngredientInput from '../components/IngredientInput'
 import { suggestTags } from '../utils/foodTags'
 
 const CUISINES = [
@@ -30,6 +32,7 @@ const INPUT = 'w-full h-11 px-4 rounded-xl border border-[#e1bfb5] bg-white text
 const TEXTAREA = 'w-full px-4 py-3 rounded-xl border border-[#e1bfb5] bg-white text-[15px] text-[#261814] placeholder:text-[#8d7168] leading-relaxed focus:outline-none focus:border-[#FF6B35] focus:ring-2 focus:ring-[#FF6B35]/30'
 const ICON_BTN = `w-9 h-9 rounded-full flex items-center justify-center text-[#8d7168] hover:text-[#261814] hover:bg-[#fff1ed] transition-colors flex-shrink-0 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent ${FOCUS_RING}`
 const TEXT_BTN = `inline-flex items-center gap-1.5 h-9 text-sm font-semibold text-[#261814] hover:text-[#FF6B35] rounded transition-colors ${FOCUS_RING}`
+const NAME_BTN = `font-semibold text-[#C2410C] underline underline-offset-4 decoration-[#e1bfb5] hover:decoration-[#C2410C] rounded ${FOCUS_RING}`
 // Ingredient rows: one grid for the header and every row (Name | Amount | Unit | remove).
 // Below sm the Name spans the first line, then Amount | Unit | remove.
 const ING_GRID = 'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.5rem] sm:grid-cols-[minmax(0,1fr)_6.5rem_7.5rem_2.5rem] gap-3 items-center'
@@ -48,7 +51,12 @@ const hasLetters = (text) => /\p{L}/u.test(text)
 // An ingredient name like "200g" or "2 cups" is only an amount: drop a
 // leading number and a known unit word, then the rest needs letters.
 const LEADING_AMOUNT = /^\s*[\d.,/\s-]+(?:(?:g|gm|grams?|kg|ml|l|litres?|liters?|tsp|tbsp|cups?|cloves?|pieces?|pcs|slices?|cans?|pinch(?:es)?|oz|lbs?)\b)?/i
-const isIngredientNameOk = (name) => hasLetters(name.replace(LEADING_AMOUNT, ''))
+const LINK = /https?:|www\.|@/i
+const isIngredientNameOk = (name) => hasLetters(name.replace(LEADING_AMOUNT, '')) && !LINK.test(name)
+const INGREDIENT_MAX = 60
+// The spelling check of a row, if it is for the name that is in it now
+const spellingOf = (row) => (row.check?.name === row.name.trim() ? row.check : null)
+const needsALook = (check) => Boolean(check) && !check.known
 const isStepTextOk = (text) => hasLetters(text) && text.trim().length >= 3
 const ERROR_TEXT = 'text-[13px] text-[#b42318]'
 const INVALID = '!border-[#b42318] focus:!ring-[#b42318]/20'
@@ -130,6 +138,7 @@ export default function PostRecipe() {
   const fileInputRef = useRef(null)
   const abortControllerRef = useRef(null)
 
+  const [askedAbout, setAskedAbout] = useState([]) // names Next already stopped for
   // Ingredient name inputs, so Enter can move to the next row
   const ingredientInputsRef = useRef({})
   const focusRowRef = useRef(null)
@@ -315,10 +324,35 @@ export default function PostRecipe() {
     setIngredientRows((rows) => [...rows, row])
   }
 
+  // A name from the list needs no check. A new one the user chose to add does not either.
+  const pickIngredient = (id, name) => {
+    const text = name.charAt(0).toUpperCase() + name.slice(1)
+    updateIngredientRow(id, { name: text, check: { name: text, known: true, did_you_mean: [] } })
+  }
+
+  // Ask about names that were typed and not chosen: a typo, or a new ingredient?
+  // Gives back the names that need a look. No connection: nothing to ask.
+  const checkSpelling = async (rows) => {
+    const checks = new Map(rows.map(spellingOf).filter(Boolean).map((c) => [c.name, c]))
+    const names = [...new Set(rows.filter((r) => isIngredientNameOk(r.name)).map((r) => r.name.trim()))]
+    const missing = names.filter((n) => !checks.has(n))
+    if (missing.length) {
+      try {
+        const { data } = await checkIngredients(missing)
+        data.checks.forEach((c) => checks.set(c.name, c))
+        setIngredientRows((all) => all.map((r) => {
+          const check = checks.get(r.name.trim())
+          return check && !spellingOf(r) ? { ...r, check } : r
+        }))
+      } catch {
+        return []
+      }
+    }
+    return names.filter((n) => needsALook(checks.get(n)))
+  }
+
   // Enter in a name box: go to the next row, adding one at the end
-  const handleIngredientEnter = (e, index) => {
-    if (e.key !== 'Enter') return
-    e.preventDefault()
+  const handleIngredientEnter = (index) => {
     const next = ingredientRows[index + 1]
     if (next) ingredientInputsRef.current[next.id]?.focus()
     else addIngredientRow()
@@ -571,8 +605,16 @@ export default function PostRecipe() {
     }
   }
 
-  const goNext = () => {
+  const goNext = async () => {
     if (!canProceed()) return
+    if (currentStep === 2) {
+      // Stop once for a name that looks wrong. The next press keeps it.
+      const names = (await checkSpelling(namedIngredients)).filter((n) => !askedAbout.includes(n))
+      if (names.length) {
+        setAskedAbout((all) => [...all, ...names])
+        return
+      }
+    }
     if (currentStep < STEPS.length - 1) {
       const next = currentStep + 1
       setCurrentStep(next)
@@ -1001,21 +1043,26 @@ export default function PostRecipe() {
                     <li key={row.id} className="relative">
                       <div className={`grid ${ING_GRID}`}>
                         <label htmlFor={`ingredient-name-${row.id}`} className="sr-only">Ingredient {idx + 1} name</label>
-                        <input
-                          id={`ingredient-name-${row.id}`}
-                          ref={(el) => {
-                            if (el) ingredientInputsRef.current[row.id] = el
-                            else delete ingredientInputsRef.current[row.id]
-                          }}
-                          type="text"
-                          value={row.name}
-                          onChange={(e) => updateIngredientRow(row.id, { name: e.target.value })}
-                          onKeyDown={(e) => handleIngredientEnter(e, idx)}
-                          placeholder="e.g. Coconut milk"
-                          aria-invalid={badIngredientIds.has(row.id) || undefined}
-                          aria-describedby={badIngredientIds.has(row.id) ? `ingredient-error-${row.id}` : undefined}
-                          className={`${ING_INPUT} col-span-3 sm:col-span-1 ${badIngredientIds.has(row.id) ? INVALID : ''}`}
-                        />
+                        <div className="col-span-3 sm:col-span-1 min-w-0">
+                          <IngredientInput
+                            id={`ingredient-name-${row.id}`}
+                            inputRef={(el) => {
+                              if (el) ingredientInputsRef.current[row.id] = el
+                              else delete ingredientInputsRef.current[row.id]
+                            }}
+                            maxLength={INGREDIENT_MAX}
+                            value={row.name}
+                            onChange={(name) => updateIngredientRow(row.id, { name })}
+                            onPick={(name) => pickIngredient(row.id, name)}
+                            onEnter={() => handleIngredientEnter(idx)}
+                            onBlur={() => checkSpelling([row])}
+                            allowNew={isIngredientNameOk}
+                            placeholder="e.g. Coconut milk"
+                            aria-invalid={badIngredientIds.has(row.id) || undefined}
+                            aria-describedby={badIngredientIds.has(row.id) || needsALook(spellingOf(row)) ? `ingredient-note-${row.id}` : undefined}
+                            className={`${ING_INPUT} ${badIngredientIds.has(row.id) ? INVALID : ''}`}
+                          />
+                        </div>
                         <label htmlFor={`ingredient-amount-${row.id}`} className="sr-only">Ingredient {idx + 1} amount</label>
                         <input
                           id={`ingredient-amount-${row.id}`}
@@ -1048,9 +1095,26 @@ export default function PostRecipe() {
                         </button>
                       </div>
                       {badIngredientIds.has(row.id) ? (
-                        <p id={`ingredient-error-${row.id}`} className={`${ERROR_TEXT} mt-1.5`}>Add the ingredient name, e.g. Egg.</p>
-                      ) : startsWithNumber(row.name) && (
+                        <p id={`ingredient-note-${row.id}`} className={`${ERROR_TEXT} mt-1.5`}>Add the ingredient name, e.g. Egg.</p>
+                      ) : startsWithNumber(row.name) ? (
                         <p className="text-[13px] text-[#8d7168] mt-1.5">Put the amount in the Amount box</p>
+                      ) : needsALook(spellingOf(row)) && (
+                        <p id={`ingredient-note-${row.id}`} className="text-[13px] text-[#594139] mt-1.5">
+                          {row.check.did_you_mean.length > 0 ? (
+                            <>
+                              Did you mean{' '}
+                              {row.check.did_you_mean.map(({ name }, i) => (
+                                <span key={name}>
+                                  {i > 0 && ' or '}
+                                  <button type="button" onClick={() => pickIngredient(row.id, name)} className={NAME_BTN}>
+                                    {name.charAt(0).toUpperCase() + name.slice(1)}
+                                  </button>
+                                </span>
+                              ))}
+                              ?
+                            </>
+                          ) : 'We don\'t know this one yet. Check the spelling, or keep it as new.'}
+                        </p>
                       )}
                     </li>
                   ))}
@@ -1161,6 +1225,11 @@ export default function PostRecipe() {
               >
                 {isSubmitting ? 'Posting...' : isLastStep ? 'Post recipe' : 'Next'}
               </button>
+              {canProceed() && currentStep === 2 && namedIngredients.some((r) => needsALook(spellingOf(r)) && askedAbout.includes(r.name.trim())) && (
+                <p className="text-[13px] text-[#594139] text-center sm:text-right" role="status">
+                  Check the spelling, or press Next again to keep it.
+                </p>
+              )}
               {!canProceed() && !isSubmitting && (
                 <p className="text-[13px] text-[#8d7168] text-center sm:text-right">
                   {blockedMessage}
