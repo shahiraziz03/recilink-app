@@ -11,6 +11,7 @@ env/
 .env.development
 .env.production
 .env.staging
+.env.online
 
 # --- Node / Frontend (React & React Native) ---
 node_modules/

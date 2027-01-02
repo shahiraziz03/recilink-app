@@ -183,7 +183,7 @@ export default function Register() {
               </div>
               <div className="ml-3 text-xs sm:text-sm">
                 <label htmlFor="terms" className="font-medium text-gray-600">
-                  I agree to the <a href="#" className="text-[#FE6B36] hover:underline font-semibold transition-colors">Terms</a> and <a href="#" className="text-[#FE6B36] hover:underline font-semibold transition-colors">Privacy Policy</a>.
+                  I agree to the <Link to="/privacy#terms" className="text-[#FE6B36] hover:underline font-semibold transition-colors">Terms</Link> and <Link to="/privacy" className="text-[#FE6B36] hover:underline font-semibold transition-colors">Privacy Policy</Link>.
                 </label>
               </div>
             </div>

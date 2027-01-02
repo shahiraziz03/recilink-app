@@ -9,6 +9,7 @@
 - `clean_data.py` — one approved list of data fixes (names, tags, cuisines, seeded accounts); dry run by default, with backup, undo and check
 - `seed_dataset_posts.py` — makes testuser11 to testuser20 and gives the first dataset a post; dry run by default, with undo
 - `add_recipes.py` — real cuisines for the "Asian" recipes and the 25 recipes of `new_recipes.json`; dry run by default, with a preview page, backup and undo
+- `copy_to_online.py` — copies the database of this computer to an empty Supabase one; dry run by default, asks for passwords and never shows them
 - `check_algorithms.py` — calculates every recommendation by hand and compares it with the app (read-only)
 - `evaluate_recommenders.py` — compares the recommendation methods offline, and how different the feeds of two people are (read-only)
 - `normalize_ingredients.py` — maps raw Malay/English ingredient text to canonical ingredients (see below)

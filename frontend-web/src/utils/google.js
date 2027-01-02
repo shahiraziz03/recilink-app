@@ -23,6 +23,8 @@ function loadScript() {
 /** Resolves to true when the button can be shown, false when Google is not set up. */
 export function prepareGoogle() {
   ready ??= (async () => {
+    // The address of a shared link is new each time, so Google does not know it
+    if (import.meta.env.MODE === 'share') return false
     const clientId = (await getGoogleClient()).data.client_id
     if (!clientId) return false
     await loadScript()

@@ -1,7 +1,9 @@
 // Time limits and friendly texts for every request
 
+import { IS_ONLINE } from './config'
+
 // The backend waits up to 10 seconds for Neo4j, so this must be longer
-export const REQUEST_LIMIT_MS = 20000
+export const REQUEST_LIMIT_MS = IS_ONLINE ? 90000 : 20000
 
 export const NO_ANSWER = "Can't reach ReciLink right now. Check your connection and try again."
 

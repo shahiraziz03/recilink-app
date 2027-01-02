@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react'
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import Sidebar from './components/Sidebar'
+import WakingUp from './components/WakingUp'
 import ErrorBoundary from './components/ErrorBoundary'
 import Home from './pages/Home'
 import NotFound from './pages/NotFound'
@@ -29,6 +30,7 @@ const Settings = page(() => import('./pages/Settings'))
 const Login = page(() => import('./pages/Login'))
 const Register = page(() => import('./pages/Register'))
 const ForgotPassword = page(() => import('./pages/ForgotPassword'))
+const Privacy = page(() => import('./pages/Privacy'))
 
 const PREPARE_PAGES_MS = 2000
 
@@ -91,6 +93,7 @@ function Layout() {
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/users/:id" element={<PublicProfile />} />
+              <Route path="/privacy" element={<Privacy />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="*" element={<NotFound />} />
@@ -107,6 +110,7 @@ function App() {
     <AuthProvider>
       <BrowserRouter>
         <Layout />
+        <WakingUp />
       </BrowserRouter>
     </AuthProvider>
   )
