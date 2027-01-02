@@ -392,8 +392,8 @@ async def ingredient_status(data: IngredientStatusRequest):
     home or already has it on their shopping list. Uses the same canonical
     matching as /match and /can-cook, so "santan" at home covers
     "1 box coconut milk". Pure computation, no database access."""
-    at_home = {c for c in (canonical_ingredients.pantry_item(p) for p in data.pantry) if c}
-    on_list = {c for c in (_canon_any(s) for s in data.shopping) if c}
+    at_home = canonical_ingredients.pantry_keys(data.pantry)  # compared by match_key
+    on_list = {canonical_ingredients.match_key(c) for c in (_canon_any(s) for s in data.shopping) if c}
     pantry_text = {p.strip().lower() for p in data.pantry}
     list_text = {s.strip().lower() for s in data.shopping}
     out = []
@@ -402,8 +402,8 @@ async def ingredient_status(data: IngredientStatusRequest):
         low = line.strip().lower()
         out.append(IngredientStatus(
             canonical=canon,
-            at_home=(canon in at_home) if canon else low in pantry_text,
-            on_list=(canon in on_list) if canon else low in list_text,
+            at_home=(canonical_ingredients.match_key(canon) in at_home) if canon else low in pantry_text,
+            on_list=(canonical_ingredients.match_key(canon) in on_list) if canon else low in list_text,
         ))
     return out
 
@@ -434,7 +434,7 @@ async def match_recipes(
     if data.all_matches:
         return _all_matches(data.ingredients, recipes, fits_diet)
 
-    pantry = {c for c in (canonical_ingredients.pantry_item(i) for i in data.ingredients) if c}
+    pantry = canonical_ingredients.pantry_keys(data.ingredients)  # compared by match_key
     if not pantry:
         return []
 
@@ -443,7 +443,7 @@ async def match_recipes(
         needed = canonical_ingredients.recipe_ingredients(recipe.ingredients)
         if not needed or not fits_diet(recipe.ingredients, needed):
             continue
-        missing = [ing for ing in needed if ing not in pantry]
+        missing = [ing for ing in needed if canonical_ingredients.match_key(ing) not in pantry]
 
         max_missing = 5 if len(pantry) <= 2 else 3
         if 1 <= len(missing) <= max_missing:
@@ -470,7 +470,7 @@ async def can_cook_recipes(
     user=Depends(get_optional_user_dep),
 ):
     """Find recipes the user can cook right now — every canonical ingredient is in the pantry."""
-    pantry = {c for c in (canonical_ingredients.pantry_item(i) for i in data.ingredients) if c}
+    pantry = canonical_ingredients.pantry_keys(data.ingredients)  # compared by match_key
     if not pantry:
         return []
 
@@ -480,7 +480,8 @@ async def can_cook_recipes(
     suggestions: List[CanCookSuggestion] = []
     for recipe in recipes:
         needed = canonical_ingredients.recipe_ingredients(recipe.ingredients)
-        if needed and all(ing in pantry for ing in needed) and fits_diet(recipe.ingredients, needed):
+        if needed and all(canonical_ingredients.match_key(ing) in pantry for ing in needed) \
+                and fits_diet(recipe.ingredients, needed):
             suggestions.append(CanCookSuggestion(
                 id=recipe.id,
                 title=recipe.title,
@@ -503,35 +504,43 @@ async def grocery_suggestions(
     user's diet, the canonical ingredients not in the pantry are "missing". An
     ingredient that is the ONLY thing missing from a recipe unlocks it. Ranked by
     recipes unlocked, then by recipes it brings within one ingredient."""
-    pantry = {c for c in (canonical_ingredients.pantry_item(i) for i in data.ingredients) if c}
+    # Keys, so "tomato" and "tomatoes" are one suggestion and count together
+    pantry = canonical_ingredients.pantry_keys(data.ingredients)
     if not pantry:
         return []
-    on_list = {c for c in (_canon_any(s) for s in data.shopping) if c}
+    on_list = {canonical_ingredients.match_key(c) for c in (_canon_any(s) for s in data.shopping) if c}
     fits_diet = await _diet_check(data.dietary, user, db)
-
     unlocks: dict = {}
     closer: dict = {}
+    spelling: dict = {}  # key -> how often each canonical name is used, to pick the label
     for recipe in await _match_candidates(db):
         needed = canonical_ingredients.recipe_ingredients(recipe.ingredients)
         if not needed or not fits_diet(recipe.ingredients, needed):
             continue
-        missing = [i for i in needed if i not in pantry]
+        missing = {}
+        for ing in needed:
+            key = canonical_ingredients.match_key(ing)
+            if key not in pantry:
+                missing.setdefault(key, ing)
+        for key, ing in missing.items():
+            spelling.setdefault(key, {}).setdefault(ing, 0)
+            spelling[key][ing] += 1
         if len(missing) == 1:
-            unlocks.setdefault(missing[0], []).append(GroceryRecipe(id=recipe.id, title=recipe.title))
+            unlocks.setdefault(next(iter(missing)), []).append(GroceryRecipe(id=recipe.id, title=recipe.title))
         elif len(missing) == 2:
-            for m in missing:
-                closer[m] = closer.get(m, 0) + 1
-
-    names = set(unlocks) | {n for n, c in closer.items() if c >= 2}
-    ranked = sorted(names, key=lambda n: (-len(unlocks.get(n, [])), -closer.get(n, 0), n))
+            for key in missing:
+                closer[key] = closer.get(key, 0) + 1
+    keys = set(unlocks) | {k for k, c in closer.items() if c >= 2}
+    label = {k: max(spelling[k].items(), key=lambda kv: (kv[1], -len(kv[0])))[0] for k in keys}
+    ranked = sorted(keys, key=lambda k: (-len(unlocks.get(k, [])), -closer.get(k, 0), label[k]))
     return [GrocerySuggestion(
-        name=n,
-        category=dietary.category(n),
-        unlocks=len(unlocks.get(n, [])),
-        closer=closer.get(n, 0),
-        on_list=n in on_list,
-        recipes=unlocks.get(n, [])[:3],
-    ) for n in ranked[:10]]
+        name=label[k],
+        category=dietary.category(label[k]),
+        unlocks=len(unlocks.get(k, [])),
+        closer=closer.get(k, 0),
+        on_list=k in on_list,
+        recipes=unlocks.get(k, [])[:3],
+    ) for k in ranked[:10]]
 
 
 @router.get("/{recipe_id}", response_model=RecipeResponse)

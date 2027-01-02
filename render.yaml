@@ -1,0 +1,55 @@
+# Render blueprint for the ReciLink API (FastAPI backend).
+# Secrets are NOT stored here: every "sync: false" value is entered in the
+# Render dashboard (Environment tab), copied from backend/.env.
+services:
+  - type: web
+    name: recilink-api
+    runtime: python
+    plan: free
+    region: singapore            # closest Render region to the Supabase / Aura data
+    repo: https://github.com/shahiraziz03/recilink-app
+    branch: ktest-merge-shahir
+    rootDir: backend
+    buildCommand: pip install -r requirements-server.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.2            # the version the app is tested with locally
+      - key: SECRET_KEY
+        sync: false
+      - key: POSTGRES_SERVER
+        sync: false
+      - key: POSTGRES_PORT
+        sync: false
+      - key: POSTGRES_USER
+        sync: false
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: POSTGRES_DB
+        sync: false
+      - key: POSTGRES_SSL
+        sync: false
+      - key: NEO4J_URI
+        sync: false
+      - key: NEO4J_USERNAME
+        sync: false
+      - key: NEO4J_PASSWORD
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
