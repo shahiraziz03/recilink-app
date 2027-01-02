@@ -298,11 +298,11 @@ def card_reasons(signals: list) -> list:
         if match >= FOOD_MATCH_MIN:
             options.append((by_match(match), 3, f"Similar to {similar_to}"))
         if cooks:
-            who = "a cook" if cooks == 1 else f"{cooks} cooks"
-            options.append((by_aa(aa), 2, f"Picked by {who} like you"))
+            who = "someone" if cooks == 1 else f"{cooks} people"
+            options.append((by_aa(aa), 2, f"Loved by {who} with your taste"))
         if follows:
             who = "someone" if follows == 1 else f"{follows} people"
-            options.append((by_follows(follows), 1, f"Picked by {who} you follow"))
+            options.append((by_follows(follows), 1, f"Loved by {who} you follow"))
         reasons.append(max(options)[2])
     return reasons
 

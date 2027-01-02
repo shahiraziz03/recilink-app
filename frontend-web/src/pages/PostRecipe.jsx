@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { createRecipePost, uploadMedia } from '../api/posts'
 import PostCard from '../components/PostCard'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { suggestTags } from '../utils/foodTags'
 
 const CUISINES = [
   'Malaysian', 'Chinese', 'Indian', 'Indonesian', 'Thai', 'Japanese', 'Korean',
@@ -13,11 +14,6 @@ const CUISINES = [
 const DIFFICULTY_OPTIONS = ['Easy', 'Medium', 'Hard']
 
 const UNITS = ['g', 'kg', 'ml', 'l', 'tsp', 'tbsp', 'cup', 'clove', 'piece', 'slice', 'can', 'pinch']
-
-const SUGGESTED_TAGS = [
-  'halal', 'vegetarian', 'vegan', 'gluten-free', 'spicy',
-  'healthy', 'quick', 'breakfast', 'lunch', 'dinner', 'dessert', 'snack'
-]
 
 const STEPS = [
   { id: 'media', label: 'Photo or video', title: 'Photo or video', helper: 'Start with how your dish looks, then give it a name.' },
@@ -947,7 +943,7 @@ export default function PostRecipe() {
                   />
                 </Field>
 
-                <Field label="Tags" htmlFor="tag-input" helper="Press Enter or a comma to add a tag.">
+                <Field label="Tags" htmlFor="tag-input" helper="Say what kind of dish it is, so the right people see it. Tap one or type your own.">
                   <div className="w-full min-h-11 px-3 py-1.5 rounded-xl border border-[#e1bfb5] bg-white flex flex-wrap items-center gap-2 focus-within:border-[#FF6B35] focus-within:ring-2 focus-within:ring-[#FF6B35]/30">
                     {tags.map((tag) => (
                       <span key={tag} className="inline-flex items-center gap-1 h-8 pl-3 pr-1 rounded-full bg-[#fff1ed] text-[13px] font-medium text-[#261814]">
@@ -975,7 +971,7 @@ export default function PostRecipe() {
                     />
                   </div>
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {SUGGESTED_TAGS.filter((t) => !tags.includes(t)).slice(0, 6).map((tag) => (
+                    {suggestTags(title, tags).map((tag) => (
                       <button
                         key={tag}
                         id={`suggested-tag-${tag}`}

@@ -473,7 +473,7 @@ export default function Settings() {
       <section>
         <SectionHeading
           title="Ingredients I usually have"
-          helper="Saved to your profile. Grocery and 'what can I cook' suggestions will use this."
+          helper="In Recommendations you can add these with one tap."
         />
         <label htmlFor="settings-ingredient" className="block text-sm font-semibold text-[#261814] mb-2">
           Add an ingredient

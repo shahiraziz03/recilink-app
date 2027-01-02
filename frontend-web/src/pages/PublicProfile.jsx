@@ -4,17 +4,17 @@ import { useAuth } from '../context/AuthContext'
 import {
   getUserProfile,
   getUserPosts,
-  getUserRecipes,
+  getUserSaved,
+  getUserLiked,
   followUser,
   unfollowUser,
 } from '../api/recipes'
 import { isNotFound } from '../api/errors'
 import PageMessage from '../components/PageMessage'
-import RecipeTile from '../components/RecipeTile'
+import ProfileTabs from '../components/ProfileTabs'
 import UserListModal from '../components/UserListModal'
 import Avatar from '../components/Avatar'
 import { PHOTO } from '../utils/photo'
-import { postAsRecipe } from '../utils/post'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
 
@@ -25,13 +25,13 @@ export default function PublicProfile() {
 
   const [profile, setProfile] = useState(null)
   const [posts, setPosts] = useState([])
-  const [recipes, setRecipes] = useState([])
+  const [savedRecipes, setSavedRecipes] = useState([])
+  const [likedPosts, setLikedPosts] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null) // null, 'not_found' or 'failed'
   const [attempt, setAttempt] = useState(0) // goes up on "Try again"
   const [isFollowing, setIsFollowing] = useState(false)
   const [followersCount, setFollowersCount] = useState(0)
-  const [activeTab, setActiveTab] = useState('posts') // 'posts' or 'recipes'
 
   const [followBusy, setFollowBusy] = useState(false)
   const [listType, setListType] = useState(null) // popup: 'followers' or 'following'
@@ -50,22 +50,27 @@ export default function PublicProfile() {
       setLoading(true)
       setError(null)
       try {
-        const [profRes, postsRes, recRes] = await Promise.all([
+        const [profRes, postsRes, savedRes, likedRes] = await Promise.all([
           getUserProfile(id),
           getUserPosts(id).catch(err => {
             console.error('Error fetching user posts:', err)
             return { data: [] }
           }),
-          getUserRecipes(id).catch(err => {
-            console.error('Error fetching user recipes:', err)
+          token ? getUserSaved(id).catch(err => {
+            console.error('Error fetching saved recipes:', err)
             return { data: [] }
-          }),
+          }) : { data: [] },
+          token ? getUserLiked(id).catch(err => {
+            console.error('Error fetching liked posts:', err)
+            return { data: [] }
+          }) : { data: [] },
         ])
         setProfile(profRes.data)
         setIsFollowing(Boolean(profRes.data.is_following))
         setFollowersCount(profRes.data.followers_count || 0)
         setPosts(postsRes.data || [])
-        setRecipes(recRes.data || [])
+        setSavedRecipes(savedRes.data || [])
+        setLikedPosts(likedRes.data || [])
       } catch (err) {
         console.error('Error loading public profile:', err)
         setError(isNotFound(err) ? 'not_found' : 'failed')
@@ -75,7 +80,7 @@ export default function PublicProfile() {
     }
 
     loadProfile()
-  }, [id, isSelf, navigate, attempt])
+  }, [id, isSelf, navigate, attempt, token])
 
   const handleFollowToggle = async () => {
     if (!token) {
@@ -137,12 +142,14 @@ export default function PublicProfile() {
     navigate(currentUser && Number(currentUser.id) === Number(u.id) ? '/profile' : `/users/${u.id}`)
   }
 
-  const tabs = [
-    { key: 'posts', label: 'Posts', count: posts.length },
-    { key: 'recipes', label: 'Recipes', count: recipes.length },
-  ]
-  const showPosts = activeTab === 'posts'
-  const tiles = showPosts ? posts : recipes
+  const tabs = {
+    posts: { label: 'Posts', items: posts, empty: 'No posts yet.' },
+    // Only logged in users can see what someone saved and liked
+    ...(token && {
+      saved: { label: 'Saved', items: savedRecipes, isRecipes: true, empty: 'No saved recipes yet.' },
+      liked: { label: 'Liked', items: likedPosts, empty: 'No liked posts yet.' },
+    }),
+  }
 
   return (
     <div className="min-h-screen bg-white py-6 sm:py-8 max-w-[1600px] mx-auto w-full px-4 sm:px-6 lg:px-8">
@@ -210,48 +217,8 @@ export default function PublicProfile() {
         </div>
       </div>
 
-      {/* ── Posts and Recipes ─────────────────────────────────────── */}
-      <div className="space-y-6 mt-8 sm:mt-10">
-        <div className="flex border-b border-gray-100 text-sm font-semibold gap-6 justify-center">
-          {tabs.map(({ key, label, count }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setActiveTab(key)}
-              aria-pressed={activeTab === key}
-              className={`pb-3 text-center transition-all rounded-sm ${FOCUS_RING} ${
-                activeTab === key
-                  ? 'border-b-2 border-[#261814] text-[#261814] font-bold'
-                  : 'text-gray-400 hover:text-gray-600'
-              }`}
-            >
-              {label} ({count})
-            </button>
-          ))}
-        </div>
-
-        {/* Posts open the post popup, recipes open the recipe page */}
-        {tiles.length === 0 ? (
-          <p className="text-center text-sm text-gray-400 py-16">
-            {showPosts ? 'No posts yet.' : 'No recipes yet.'}
-          </p>
-        ) : (
-          <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
-            {tiles.map((item) => (
-              <div key={`${activeTab}-${item.id}`} className="break-inside-avoid mb-5">
-                {showPosts ? (
-                  <RecipeTile
-                    recipe={postAsRecipe(item)}
-                    likesCount={item.likes_count || 0}
-                    onClick={() => navigate(`/community?post=${item.id}`)}
-                  />
-                ) : (
-                  <RecipeTile recipe={item} onClick={() => navigate(`/recipes/${item.id}`)} />
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+      <div className="mt-8 sm:mt-10">
+        <ProfileTabs tabs={tabs} />
       </div>
 
       {listType && (

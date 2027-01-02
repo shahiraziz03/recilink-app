@@ -115,10 +115,21 @@ async def get_saved_recipes(
     db: AsyncSession = Depends(get_db),
 ):
     """Return all recipes saved by the current user."""
+    return await _saved_recipes(db, current_user.id)
+
+
+@router.get("/users/{user_id}/saved", response_model=List[RecipeSummary],
+            dependencies=[Depends(get_current_user_dep)])
+async def get_user_saved(user_id: int, db: AsyncSession = Depends(get_db)):
+    """Recipes another user saved, for their profile. Only for logged in users."""
+    return await _saved_recipes(db, user_id)
+
+
+async def _saved_recipes(db: AsyncSession, user_id: int) -> List[RecipeSummary]:
     result = await db.execute(
         select(Recipe)
         .join(SavedRecipe, SavedRecipe.recipe_id == Recipe.id)
-        .where(SavedRecipe.user_id == current_user.id)
+        .where(SavedRecipe.user_id == user_id)
         .order_by(SavedRecipe.created_at.desc())
     )
     recipes = result.scalars().all()
@@ -472,10 +483,21 @@ async def get_liked_posts(
     current_user: User = Depends(get_current_user_dep),
     db: AsyncSession = Depends(get_db),
 ):
-    """Posts the current user liked, the newest like first. Only for yourself."""
+    """Posts the current user liked, the newest like first."""
+    return await _liked_posts(db, current_user.id)
+
+
+@router.get("/users/{user_id}/liked", response_model=List[PostSummary],
+            dependencies=[Depends(get_current_user_dep)])
+async def get_user_liked(user_id: int, db: AsyncSession = Depends(get_db)):
+    """Posts another user liked, for their profile. Only for logged in users."""
+    return await _liked_posts(db, user_id)
+
+
+async def _liked_posts(db: AsyncSession, user_id: int) -> List[PostSummary]:
     return await _post_summaries(db, select(Post)
                                  .join(PostLike, PostLike.post_id == Post.id)
-                                 .where(PostLike.user_id == current_user.id)
+                                 .where(PostLike.user_id == user_id)
                                  .order_by(PostLike.created_at.desc(), PostLike.id.desc()))
 
 

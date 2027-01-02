@@ -141,8 +141,11 @@ export const getStreak = () =>
 export const dailyCheckin = () =>
   API.post('/profile/checkin')
 
-export const getUserRecipes = (userId) =>
-  API.get(`/social/users/${userId}/recipes`)
+export const getUserSaved = (userId) =>
+  API.get(`/social/users/${userId}/saved`)
+
+export const getUserLiked = (userId) =>
+  API.get(`/social/users/${userId}/liked`)
 
 export const getUserPosts = (userId) =>
   API.get(`/social/users/${userId}/posts`)

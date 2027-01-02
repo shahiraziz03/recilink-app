@@ -10,8 +10,9 @@ import { photoUrl, PHOTO } from '../utils/photo'
  * photo loads (use in a regular grid). Default: natural height for masonry.
  * likesCount (optional): for posts. When given, the muted row shows a heart
  * and the likes count instead of the bookmark and saves count.
+ * match (optional): a percentage, shown next to the title.
  */
-export default function RecipeTile({ recipe, onClick, likesCount, fixedRatio = false }) {
+export default function RecipeTile({ recipe, onClick, likesCount, match, fixedRatio = false }) {
   const [imgError, setImgError] = useState(false)
 
   const totalTime = (recipe?.prep_time || 0) + (recipe?.cook_time || 0)
@@ -95,9 +96,16 @@ export default function RecipeTile({ recipe, onClick, likesCount, fixedRatio = f
 
       {/* ── Text below media ──────────────────────────────────── */}
       <div className="pt-2 px-1">
-        <p className="text-sm font-semibold text-[#261814] leading-snug line-clamp-2 capitalize">
-          {recipe?.title || 'Untitled Recipe'}
-        </p>
+        <div className="flex items-start justify-between gap-2 text-sm leading-snug">
+          <p className="min-w-0 font-semibold text-[#261814] line-clamp-2 capitalize">
+            {recipe?.title || 'Untitled Recipe'}
+          </p>
+          {match !== undefined && (
+            <span className="flex-shrink-0 font-bold text-[#C2410C] tabular-nums">
+              {match}%<span className="sr-only"> match</span>
+            </span>
+          )}
+        </div>
 
         {(first > 0 || comments > 0) && (
           <div className="flex items-center gap-3 mt-1 text-xs text-[#8d7168]">

@@ -119,11 +119,15 @@ async def recommend_recipes(
         WHERE i.name IN $ingredients
         WITH c, count(i) AS matched_ingredients
         ORDER BY matched_ingredients DESC, c.name
+        LIMIT $limit
+        MATCH (c)-[:CONTAINS]->(all_i:Ingredient)
+        WITH c, matched_ingredients, count(all_i) AS total_ingredients
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
                c.cuisine AS cuisine,
-               matched_ingredients
-        LIMIT $limit
+               matched_ingredients,
+               total_ingredients
+        ORDER BY matched_ingredients DESC, recipe
     """
 
     # Step 2 — Jaccard similarity via central DishConcept
@@ -133,14 +137,15 @@ async def recommend_recipes(
         WITH c, count(i) AS intersection
         MATCH (c)-[:CONTAINS]->(all_i:Ingredient)
         WITH c, intersection, count(all_i) AS recipe_total
-        WITH c, intersection,
+        WITH c, intersection, recipe_total,
              (recipe_total + $user_count - intersection) AS union_count
-        WITH c, intersection, toFloat(intersection) / toFloat(union_count) AS jaccard
+        WITH c, intersection, recipe_total, toFloat(intersection) / toFloat(union_count) AS jaccard
         ORDER BY jaccard DESC, c.name
         RETURN c.name AS recipe,
                c.difficulty AS difficulty,
                round(jaccard * 100) / 100 AS jaccard_score,
-               intersection AS matched_ingredients
+               intersection AS matched_ingredients,
+               recipe_total AS total_ingredients
         LIMIT $limit
     """
 

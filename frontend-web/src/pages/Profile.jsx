@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import {
   getMyProfile,
@@ -9,10 +9,9 @@ import {
   getLikedPosts
 } from '../api/recipes'
 import { uploadMedia } from '../api/posts'
-import RecipeTile from '../components/RecipeTile'
+import ProfileTabs from '../components/ProfileTabs'
 import PageMessage from '../components/PageMessage'
 import { PHOTO } from '../utils/photo'
-import { postAsRecipe } from '../utils/post'
 import UserListModal from '../components/UserListModal'
 import Avatar from '../components/Avatar'
 
@@ -22,6 +21,8 @@ const MAX_AVATAR_MB = 10 // same limit as the /uploads endpoint for images
 const ACTION_BTN = 'bg-white ring-1 ring-inset ring-[#f7ddd5] hover:bg-[#fff1ed] text-[#261814] text-xs px-5 py-2 rounded-full font-bold transition-colors flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
 
 const FOCUS_RING = 'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B35] focus-visible:ring-offset-2'
+
+const VISIBLE = 'People who open your profile can see this too.'
 
 // Display only: "halal" -> "Halal", and one tag per spelling (saved data unchanged)
 function displayDietTags(list) {
@@ -46,8 +47,6 @@ export default function Profile() {
   const [myPosts, setMyPosts] = useState([])
   const [savedRecipes, setSavedRecipes] = useState([])
   const [likedPosts, setLikedPosts] = useState([])
-  // The open tab is in the address (?tab=liked), so Back returns to it
-  const [searchParams, setSearchParams] = useSearchParams()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0) // goes up on "Try again"
@@ -129,21 +128,14 @@ export default function Profile() {
       empty: "You haven't shared any recipes yet.", button: 'Share A Recipe', goTo: '/post',
     },
     saved: {
-      label: 'Saved', items: savedRecipes,
+      label: 'Saved', items: savedRecipes, isRecipes: true, note: VISIBLE,
       empty: "You haven't saved any recipes yet.", button: 'Browse Recipes', goTo: '/',
     },
     liked: {
-      label: 'Liked', items: likedPosts,
+      label: 'Liked', items: likedPosts, note: VISIBLE,
       empty: "You haven't liked any posts yet.", button: 'Explore Posts', goTo: '/community',
     },
   }
-  // Nothing chosen yet: the first tab that has something
-  const names = Object.keys(tabs)
-  const activeTab = names.find((name) => name === searchParams.get('tab'))
-    || names.find((name) => tabs[name].items.length > 0)
-    || 'created'
-  const tab = tabs[activeTab]
-
   const profileLink = `${window.location.origin}/users/${profile?.user_id || user?.id || ''}`
 
   const handleShareProfile = async () => {
@@ -370,57 +362,7 @@ export default function Profile() {
         )}
       </div>
 
-      {/* ── Created, Saved and Liked tabs ─────────────────────────── */}
-      <div className="space-y-6">
-        <div className="flex border-b border-gray-100 text-sm font-semibold gap-6 justify-center">
-          {Object.entries(tabs).map(([name, { label, items }]) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={name === activeTab}
-              onClick={() => setSearchParams({ tab: name }, { replace: true })}
-              className={`pb-3 text-center transition-all rounded-sm ${FOCUS_RING} ${
-                name === activeTab
-                  ? 'border-b-2 border-[#261814] text-[#261814] font-bold'
-                  : 'text-gray-400 hover:text-gray-600'
-              }`}
-            >
-              {label} ({items.length})
-            </button>
-          ))}
-        </div>
-
-        {/* Masonry (same columns as the Community feed).
-            Created and Liked = posts, open the post popup.
-            Saved = recipes, open the recipe page. */}
-        {tab.items.length === 0 ? (
-          <div className="text-center py-16 text-gray-400 space-y-3">
-            <p className="text-sm">{tab.empty}</p>
-            <button
-              onClick={() => navigate(tab.goTo)}
-              className="bg-gray-100 hover:bg-[#ffe9e3] text-[#FF6B35] text-xs font-bold px-4 py-2 rounded-full active:scale-95 transition-all"
-            >
-              {tab.button}
-            </button>
-          </div>
-        ) : (
-          <div className="columns-2 md:columns-3 xl:columns-4 2xl:columns-5 gap-4">
-            {tab.items.map(item => (
-              <div key={item.id} className="break-inside-avoid mb-5">
-                {activeTab === 'saved' ? (
-                  <RecipeTile recipe={item} onClick={() => navigate(`/recipes/${item.id}`)} />
-                ) : (
-                  <RecipeTile
-                    recipe={postAsRecipe(item)}
-                    likesCount={item.likes_count || 0}
-                    onClick={() => navigate(`/community?post=${item.id}`)}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <ProfileTabs tabs={tabs} />
 
       {listType && (
         <UserListModal

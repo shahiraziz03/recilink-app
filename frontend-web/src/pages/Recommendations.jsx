@@ -33,7 +33,9 @@ const TILE_NOTE = 'px-1 mt-1 text-xs text-[#8d7168]'
 // for the same user: { userId, ingredients, diets, dietsTouched, results, excludeTitle }
 let lastPage = null
 
-const usesLine = (matched, total) => `Uses ${matched} of your ${total} ingredient${total === 1 ? '' : 's'}`
+// total = all ingredients of the recipe, so it explains a low percentage
+const matchLine = ({ matched, total_ingredients: total }) =>
+  total ? `${matched} of ${total} ingredients ${matched === 1 ? 'matches' : 'match'}` : null
 
 const sameDiets = (a = [], b = []) => [...a].sort().join(',') === [...b].sort().join(',')
 // Same set of ingredients, in any order
@@ -82,7 +84,7 @@ function XIcon() {
   )
 }
 
-function ResultSection({ title, subtitle, recipes, note, onOpen }) {
+function ResultSection({ title, subtitle, recipes, onOpen }) {
   if (recipes.length === 0) return null
   return (
     <section aria-label={title}>
@@ -92,10 +94,15 @@ function ResultSection({ title, subtitle, recipes, note, onOpen }) {
       </div>
       <div className={GRID}>
         {recipes.map((recipe) => {
-          const line = note(recipe)
+          const line = matchLine(recipe)
           return (
             <div key={recipe.id}>
-              <RecipeTile fixedRatio recipe={recipe} onClick={() => onOpen(recipe)} />
+              <RecipeTile
+                fixedRatio
+                recipe={recipe}
+                match={typeof recipe.jaccard === 'number' ? Math.round(recipe.jaccard * 100) : undefined}
+                onClick={() => onOpen(recipe)}
+              />
               {line && <p className={TILE_NOTE}>{line}</p>}
             </div>
           )
@@ -154,6 +161,7 @@ export default function Recommendations() {
   const [inputValue, setInputValue] = useState('')
   const [ingredients, setIngredients] = useState(start.ingredients)
   const [apiPopular, setApiPopular] = useState([])
+  const [usual, setUsual] = useState([]) // "Ingredients I usually have" in Settings
   const [loading, setLoading] = useState(Boolean(start.pending))
   const [error, setError] = useState(false)
   // { closest, more, ingredients, diets }: ingredients and diets of that search
@@ -250,14 +258,17 @@ export default function Recommendations() {
     if ((shown || busy) && ings.length) runSearch(ings, nextDiets)
   }, [runSearch])
 
-  // Saved diets from the profile, once. No token: no call. Failure: chips
+  // Usual ingredients and saved diets from the profile, once. No token: no call. Failure: chips
   // stay as they are. A chip the user tapped wins.
   useEffect(() => {
     if (!token) return
     let cancelled = false
     getMyProfile()
       .then((res) => {
-        if (cancelled || dietsTouchedRef.current) return
+        if (cancelled) return
+        const mine = (res.data?.frequently_used_ingredients || []).map((i) => String(i).trim().toLowerCase())
+        setUsual([...new Set(mine)].filter(Boolean))
+        if (dietsTouchedRef.current) return
         const saved = (res.data?.dietary_preferences || [])
           .map((p) => String(p).trim().toLowerCase())
           .filter((p) => DIET_VALUES.includes(p))
@@ -425,13 +436,13 @@ export default function Recommendations() {
   const openRecipe = (recipe) => navigate(`/recipes/${recipe.id}`)
 
   // Popular: API list first, then the fallback, no basics or duplicates, up to 8.
-  // An ingredient already added is hidden.
+  // An ingredient already added, or a usual one, is hidden.
   const popularShown = (() => {
     const seen = new Set()
     const out = []
     for (const raw of [...apiPopular, ...FALLBACK_POPULAR]) {
       const name = String(raw).toLowerCase().trim()
-      if (!name || BASIC_INGREDIENTS.has(name) || seen.has(name)) continue
+      if (!name || BASIC_INGREDIENTS.has(name) || usual.includes(name) || seen.has(name)) continue
       seen.add(name)
       out.push(name)
       if (out.length === POPULAR_MAX) break
@@ -439,10 +450,11 @@ export default function Recommendations() {
     return out.filter((name) => !ingredients.includes(name))
   })()
 
+  const usualShown = usual.filter((name) => !ingredients.includes(name))
+
   const closest = results?.closest || []
   const more = results?.more || []
   const foundCount = new Set([...closest, ...more].map((r) => r.id)).size
-  const searchedCount = results?.ingredients?.length || 0
   // Results for other ingredients or diets than the chips on screen are dimmed
   const stale = Boolean(results) && (!sameIngredients(ingredients, results.ingredients) || !sameDiets(diets, results.diets))
   const dimmed = loading || stale
@@ -529,6 +541,30 @@ export default function Recommendations() {
         </div>
       )}
 
+      {/* ── Usual ingredients, from Settings ───────────────────────── */}
+      {usualShown.length > 0 && (
+        <div className="mt-5">
+          <p className={SECTION_LABEL}>Your usual ingredients</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {usualShown.map((ing) => (
+              <button
+                key={ing}
+                type="button"
+                onClick={() => addIngredient(ing)}
+                className={`${CHIP_SMALL} ${CHIP_OFF} capitalize`}
+              >
+                {ing}
+              </button>
+            ))}
+            {usualShown.length > 1 && (
+              <button type="button" onClick={() => updateIngredients([...ingredients, ...usualShown])} className={TEXT_LINK}>
+                Add all
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* ── Popular ingredients ────────────────────────────────────── */}
       {popularShown.length > 0 && (
         <div className="mt-5">
@@ -612,18 +648,11 @@ export default function Recommendations() {
               subtitle="The best overall match with your ingredients."
               recipes={closest}
               onOpen={openRecipe}
-              note={(r) => {
-                const parts = []
-                if (typeof r.matched === 'number' && searchedCount) parts.push(usesLine(r.matched, searchedCount))
-                if (typeof r.jaccard === 'number') parts.push(`${Math.round(r.jaccard * 100)}% match`)
-                return parts.length ? parts.join(' · ') : null
-              }}
             />
             <ResultSection
               title="More that use your ingredients"
               recipes={more}
               onOpen={openRecipe}
-              note={(r) => (typeof r.matched === 'number' && searchedCount ? usesLine(r.matched, searchedCount) : null)}
             />
 
             {foundCount === 0 && results.diets.length > 0 && (
