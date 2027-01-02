@@ -375,7 +375,7 @@
   "recipes": 1
  },
  "blended chilli": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 14
  },
@@ -860,7 +860,7 @@
   "recipes": 2
  },
  "large red chilli": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -1100,7 +1100,7 @@
   "recipes": 3
  },
  "1 cili merah": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -1185,7 +1185,7 @@
   "recipes": 1
  },
  "2 cili api": {
-  "canonical": "chilli",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -1200,7 +1200,7 @@
   "recipes": 1
  },
  "3 cili besar": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -1250,7 +1250,7 @@
   "recipes": 2
  },
  "cili merah": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -1330,7 +1330,7 @@
   "recipes": 2
  },
  "cili api hijau": {
-  "canonical": "chilli",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -1355,12 +1355,12 @@
   "recipes": 2
  },
  "3 cili merah besar": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
  "3 cili api hijau": {
-  "canonical": "chilli",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -1415,7 +1415,7 @@
   "recipes": 1
  },
  "2 cili hijau": {
-  "canonical": "green chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -1425,12 +1425,12 @@
   "recipes": 1
  },
  "3 cili merah": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
  "5 cili api merah": {
-  "canonical": "chilli",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -2105,7 +2105,7 @@
   "recipes": 0
  },
  "instant sambal": {
-  "canonical": "instant sambal",
+  "canonical": "sambal",
   "method": "lookup",
   "recipes": 0
  },
@@ -2240,7 +2240,7 @@
   "recipes": 1
  },
  "green chilli": {
-  "canonical": "green chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -2270,7 +2270,7 @@
   "recipes": 0
  },
  "1 handful dried chillies": {
-  "canonical": "handful dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 7
  },
@@ -2340,7 +2340,7 @@
   "recipes": 13
  },
  "6 bird's eye chillies, chopped": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -2360,7 +2360,7 @@
   "recipes": 1
  },
  "for the drink: 1/4 can sweetened condensed creamer": {
-  "canonical": "for the drink",
+  "canonical": "sweetened condensed creamer",
   "method": "kept",
   "recipes": 0
  },
@@ -2480,13 +2480,13 @@
   "recipes": 0
  },
  "2 large red chillies": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 2
  },
  "9 red chillies (cili kuali)": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 1
  },
  "1 inch belacan (shrimp paste)": {
@@ -2550,7 +2550,7 @@
   "recipes": 29
  },
  "6 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -2720,8 +2720,8 @@
   "recipes": 0
  },
  "for the topping: 1/3 cup sugar": {
-  "canonical": "for the topping",
-  "method": "kept",
+  "canonical": "sugar",
+  "method": "lookup",
   "recipes": 0
  },
  "3 tbsp butter, at room temperature": {
@@ -2735,8 +2735,8 @@
   "recipes": 1
  },
  "for the choux: 3/4 cup water": {
-  "canonical": "for the choux",
-  "method": "kept",
+  "canonical": "water",
+  "method": "lookup",
   "recipes": 0
  },
  "1 tbsp butter or margarine": {
@@ -2765,8 +2765,8 @@
   "recipes": 8
  },
  "for the filling: non-dairy whipping cream, chilled": {
-  "canonical": "for the filling",
-  "method": "kept",
+  "canonical": "whipping cream",
+  "method": "lookup",
   "recipes": 0
  },
  "beef or lamb": {
@@ -2880,7 +2880,7 @@
   "recipes": 0
  },
  "thai chilli sauce, to serve": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 0
  },
@@ -2965,8 +2965,8 @@
   "recipes": 1
  },
  "for the béchamel: 2 tbsp butter": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "butter",
+  "method": "lookup",
   "recipes": 0
  },
  "3 tbsp plain flour": {
@@ -3030,7 +3030,7 @@
   "recipes": 0
  },
  "bird's eye chillies (optional)": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -3165,7 +3165,7 @@
   "recipes": 0
  },
  "bird's eye chillies, cut": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -3485,7 +3485,7 @@
   "recipes": 0
  },
  "3 large red chillies": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 8
  },
@@ -3715,7 +3715,7 @@
   "recipes": 7
  },
  "2 tbsp thai chilli sauce": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 0
  },
@@ -3990,7 +3990,7 @@
   "recipes": 1
  },
  "bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -4005,7 +4005,7 @@
   "recipes": 3
  },
  "2 red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -4210,7 +4210,7 @@
   "recipes": 5
  },
  "1/2 red chilli": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 3
  },
@@ -4250,7 +4250,7 @@
   "recipes": 4
  },
  "4–5 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -4375,7 +4375,7 @@
   "recipes": 5
  },
  "3 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 8
  },
@@ -4430,7 +4430,7 @@
   "recipes": 1
  },
  "5 tbsp blended chilli": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 1
  },
@@ -4455,12 +4455,12 @@
   "recipes": 1
  },
  "3 red chillies": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 3
  },
  "5 green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 4
  },
@@ -4550,7 +4550,7 @@
   "recipes": 1
  },
  "red and green chillies, celery leaves and fried shallots, to garnish": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -4585,7 +4585,7 @@
   "recipes": 1
  },
  "3 tbsp thai chilli sauce": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 0
  },
@@ -4665,7 +4665,7 @@
   "recipes": 2
  },
  "3–4 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 3
  },
@@ -4705,7 +4705,7 @@
   "recipes": 1
  },
  "5 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -4820,7 +4820,7 @@
   "recipes": 1
  },
  "2 green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -4920,12 +4920,12 @@
   "recipes": 0
  },
  "3 large green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 4
  },
  "5 red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 4
  },
@@ -5135,7 +5135,7 @@
   "recipes": 1
  },
  "5 bird's eye chillies, sliced": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -5190,12 +5190,12 @@
   "recipes": 0
  },
  "3–5 green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
  "7 green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -5375,17 +5375,17 @@
   "recipes": 0
  },
  "for the sambal: 4 large shallots or red onions": {
-  "canonical": "for the sambal",
-  "method": "kept",
+  "canonical": "shallots",
+  "method": "lookup",
   "recipes": 0
  },
  "7–8 red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
  "8–10 green and red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -5510,7 +5510,7 @@
   "recipes": 0
  },
  "10–15 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -5535,8 +5535,8 @@
   "recipes": 0
  },
  "for the garlic toast: french bread or white bread": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "bread",
+  "method": "lookup",
   "recipes": 0
  },
  "butter or margarine": {
@@ -5570,7 +5570,7 @@
   "recipes": 1
  },
  "2–3 handfuls dried chillies (large and small)": {
-  "canonical": "handfuls dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 1
  },
@@ -5580,7 +5580,7 @@
   "recipes": 6
  },
  "1 large red chilli": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -5695,7 +5695,7 @@
   "recipes": 0
  },
  "2 handfuls dried chillies": {
-  "canonical": "handfuls dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 10
  },
@@ -5740,7 +5740,7 @@
   "recipes": 1
  },
  "8–9 bird's eye chillies, sliced": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -5765,12 +5765,12 @@
   "recipes": 1
  },
  "for the sambal: 5–6 cloves garlic": {
-  "canonical": "for the sambal",
-  "method": "kept",
+  "canonical": "garlic",
+  "method": "lookup",
   "recipes": 0
  },
  "9 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -5830,7 +5830,7 @@
   "recipes": 0
  },
  "bird's eye chillies, pounded": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -6010,12 +6010,12 @@
   "recipes": 0
  },
  "4 large red and green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
  "10 red and green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 4
  },
@@ -6140,7 +6140,7 @@
   "recipes": 3
  },
  "for the ganache: 200 g milk compound chocolate": {
-  "canonical": "for the ganache",
+  "canonical": "milk compound chocolate",
   "method": "kept",
   "recipes": 0
  },
@@ -6245,7 +6245,7 @@
   "recipes": 0
  },
  "3–4 bird's eye chillies, pounded": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -6260,7 +6260,7 @@
   "recipes": 0
  },
  "2 packs instant sambal": {
-  "canonical": "instant sambal",
+  "canonical": "sambal",
   "method": "lookup",
   "recipes": 1
  },
@@ -6395,7 +6395,7 @@
   "recipes": 0
  },
  "bird's eye chillies, sliced": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -6475,12 +6475,12 @@
   "recipes": 1
  },
  "3–4 large red chillies": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 3
  },
  "10–12 red and green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -6550,7 +6550,7 @@
   "recipes": 2
  },
  "bird's eye chillies, pounded (optional)": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -6600,7 +6600,7 @@
   "recipes": 1
  },
  "4 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -6695,7 +6695,7 @@
   "recipes": 1
  },
  "10 green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 3
  },
@@ -6750,7 +6750,7 @@
   "recipes": 0
  },
  "2 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 4
  },
@@ -6775,7 +6775,7 @@
   "recipes": 2
  },
  "bird's eye chillies, chopped": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -6865,7 +6865,7 @@
   "recipes": 0
  },
  "8–10 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -7035,7 +7035,7 @@
   "recipes": 0
  },
  "red chilli, sliced": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -7055,7 +7055,7 @@
   "recipes": 0
  },
  "for the drink: flower tea, canned longans with their syrup, soaked basil seeds, lemon": {
-  "canonical": "for the drink",
+  "canonical": "flower tea",
   "method": "kept",
   "recipes": 0
  },
@@ -7065,7 +7065,7 @@
   "recipes": 0
  },
  "instant sambal tumis": {
-  "canonical": "instant sambal tumis",
+  "canonical": "sambal",
   "method": "kept",
   "recipes": 0
  },
@@ -7130,7 +7130,7 @@
   "recipes": 0
  },
  "5–6 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -7200,7 +7200,7 @@
   "recipes": 0
  },
  "10 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 3
  },
@@ -7210,7 +7210,7 @@
   "recipes": 1
  },
  "5 large red chillies": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 1
  },
@@ -7260,8 +7260,8 @@
   "recipes": 0
  },
  "for the fritters: fish balls, fish cakes, tofu or tempeh": {
-  "canonical": "for the fritters",
-  "method": "kept",
+  "canonical": "fish balls",
+  "method": "lookup",
   "recipes": 0
  },
  "a little coriander seeds": {
@@ -7300,7 +7300,7 @@
   "recipes": 2
  },
  "3 handfuls dried chillies": {
-  "canonical": "handfuls dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 1
  },
@@ -7420,7 +7420,7 @@
   "recipes": 1
  },
  "5–6 bird's eye chillies, pounded": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 3
  },
@@ -7475,7 +7475,7 @@
   "recipes": 2
  },
  "for the rice: 3 tbsp ghee": {
-  "canonical": "rice",
+  "canonical": "ghee",
   "method": "lookup",
   "recipes": 0
  },
@@ -7505,8 +7505,8 @@
   "recipes": 1
  },
  "for the air asam: 6 large red chillies, divided": {
-  "canonical": "water",
-  "method": "lookup",
+  "canonical": "chilli",
+  "method": "fuzzy",
   "recipes": 0
  },
  "2–3 tomatoes, divided": {
@@ -7570,8 +7570,8 @@
   "recipes": 0
  },
  "for the sambal: 4 large red chillies": {
-  "canonical": "for the sambal",
-  "method": "kept",
+  "canonical": "chilli",
+  "method": "fuzzy",
   "recipes": 0
  },
  "3 calamansi, seeded": {
@@ -7605,7 +7605,7 @@
   "recipes": 1
  },
  "15 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -7640,7 +7640,7 @@
   "recipes": 4
  },
  "4 large red chillies, sliced": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 1
  },
@@ -7655,12 +7655,12 @@
   "recipes": 0
  },
  "for the sambal belacan: 8 bird's eye chillies": {
-  "canonical": "shrimp paste",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
  "4 large red chillies": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 3
  },
@@ -7760,7 +7760,7 @@
   "recipes": 1
  },
  "thai chilli sauce": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 0
  },
@@ -7810,7 +7810,7 @@
   "recipes": 1
  },
  "spring onion and bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -7860,7 +7860,7 @@
   "recipes": 1
  },
  "6–7 bird's eye chillies, plus red ones to garnish": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -7870,7 +7870,7 @@
   "recipes": 0
  },
  "1/2 handful dried chillies": {
-  "canonical": "handful dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 1
  },
@@ -7950,7 +7950,7 @@
   "recipes": 0
  },
  "4 bird's eye chillies, pounded": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -7975,8 +7975,8 @@
   "recipes": 0
  },
  "for the sambal hijau: 6 green bird's eye chillies": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "bird's eye chilli",
+  "method": "lookup",
   "recipes": 0
  },
  "salt and chicken stock powder": {
@@ -8010,8 +8010,8 @@
   "recipes": 0
  },
  "for the mint chutney: 1 handful mint leaves": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "handful mint leaves",
+  "method": "kept",
   "recipes": 0
  },
  "1 handful coriander leaves": {
@@ -8020,7 +8020,7 @@
   "recipes": 1
  },
  "4 green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -8030,8 +8030,8 @@
   "recipes": 0
  },
  "for the tamarind chutney: 1 tbsp tamarind paste": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "tamarind paste",
+  "method": "lookup",
   "recipes": 0
  },
  "a little chilli powder": {
@@ -8130,7 +8130,7 @@
   "recipes": 1
  },
  "2 bird's eye chillies, sliced": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -8170,7 +8170,7 @@
   "recipes": 5
  },
  "5–6 red and green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -8180,7 +8180,7 @@
   "recipes": 2
  },
  "1 handful dried chillies (large and small)": {
-  "canonical": "handful dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 2
  },
@@ -8200,7 +8200,7 @@
   "recipes": 1
  },
  "1 large red chilli, plus extra sliced": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -8350,13 +8350,13 @@
   "recipes": 1
  },
  "for the chilli sauce: 3–4 dried chillies": {
-  "canonical": "chilli sauce",
-  "method": "lookup",
+  "canonical": "dried chilli",
+  "method": "fuzzy",
   "recipes": 0
  },
  "for the ginger sauce: 3 inch ginger": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "ginger",
+  "method": "lookup",
   "recipes": 0
  },
  "4–5 tbsp cornflour": {
@@ -8370,7 +8370,7 @@
   "recipes": 0
  },
  "1 handful dried chillies, soaked": {
-  "canonical": "handful dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 1
  },
@@ -8430,7 +8430,7 @@
   "recipes": 0
  },
  "large red chilli, sliced": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -8470,7 +8470,7 @@
   "recipes": 1
  },
  "4 bird's eye chillies, sliced": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -8485,7 +8485,7 @@
   "recipes": 0
  },
  "5–6 red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -8510,12 +8510,12 @@
   "recipes": 2
  },
  "6 red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
  "2 heaped tbsp taucu (salted soybeans)": {
-  "canonical": "heaped taucu",
+  "canonical": "taucu",
   "method": "kept",
   "recipes": 1
  },
@@ -8550,8 +8550,8 @@
   "recipes": 0
  },
  "for the tumis darat: dried chillies": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "dried chilli",
+  "method": "fuzzy",
   "recipes": 0
  },
  "shallots, garlic and ginger, sliced": {
@@ -8605,13 +8605,13 @@
   "recipes": 0
  },
  "for the chilli oil: 3 tbsp chilli flakes": {
-  "canonical": "chilli oil",
+  "canonical": "chilli flakes",
   "method": "lookup",
   "recipes": 0
  },
  "for the sauce: roasted sesame mayonnaise": {
-  "canonical": "for the sauce",
-  "method": "kept",
+  "canonical": "mayonnaise",
+  "method": "lookup",
   "recipes": 0
  },
  "100 g beef, thinly sliced": {
@@ -8655,7 +8655,7 @@
   "recipes": 1
  },
  "4 bird's eye chillies, sliced, plus red ones to garnish": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -8775,8 +8775,8 @@
   "recipes": 1
  },
  "for the masak lemak: 1/3 shallot, sliced": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "shallots",
+  "method": "fuzzy",
   "recipes": 0
  },
  "1 turmeric leaf, knotted": {
@@ -8795,7 +8795,7 @@
   "recipes": 0
  },
  "red and green chillies, sliced": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -8825,7 +8825,7 @@
   "recipes": 0
  },
  "7–10 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -8855,7 +8855,7 @@
   "recipes": 0
  },
  "spring onion and red chilli, cut": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -8925,7 +8925,7 @@
   "recipes": 1
  },
  "for the roti jala: 3 cups water": {
-  "canonical": "bread",
+  "canonical": "water",
   "method": "lookup",
   "recipes": 0
  },
@@ -9030,7 +9030,7 @@
   "recipes": 0
  },
  "spring onion and red chilli, sliced": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -9120,7 +9120,7 @@
   "recipes": 1
  },
  "1 tsp bird's eye chillies, sliced": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -9285,7 +9285,7 @@
   "recipes": 1
  },
  "2–3 bird's eye chillies, sliced": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -9320,7 +9320,7 @@
   "recipes": 0
  },
  "1 1/2 handfuls dried chillies": {
-  "canonical": "handfuls dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 1
  },
@@ -9420,7 +9420,7 @@
   "recipes": 3
  },
  "10 green and red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -9455,7 +9455,7 @@
   "recipes": 2
  },
  "2 large red chillies, sliced": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 1
  },
@@ -9680,7 +9680,7 @@
   "recipes": 1
  },
  "7–8 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -9765,12 +9765,12 @@
   "recipes": 0
  },
  "green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
  "large red chillies": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 0
  },
@@ -9800,8 +9800,8 @@
   "recipes": 0
  },
  "for the clear soup: 3 cloves garlic, chopped": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "garlic",
+  "method": "lookup",
   "recipes": 0
  },
  "1 tsp spring onion, cut": {
@@ -9925,12 +9925,12 @@
   "recipes": 1
  },
  "4–5 red bird's eye chillies (optional), plus extra for the sauce": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
  "bird's eye chillies, cut (optional)": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -9955,7 +9955,7 @@
   "recipes": 1
  },
  "2–3 tbsp blended dried chillies": {
-  "canonical": "blended dried chillies",
+  "canonical": "chilli paste",
   "method": "kept",
   "recipes": 1
  },
@@ -10025,7 +10025,7 @@
   "recipes": 0
  },
  "red chilli": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -10055,7 +10055,7 @@
   "recipes": 0
  },
  "8 red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -10095,8 +10095,8 @@
   "recipes": 1
  },
  "red chillies": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 0
  },
  "2–4 tbsp oyster sauce": {
@@ -10120,12 +10120,12 @@
   "recipes": 1
  },
  "1 red chilli": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 6
  },
  "3 green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -10150,8 +10150,8 @@
   "recipes": 0
  },
  "2 red chillies": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 2
  },
  "cooked rice, to serve": {
@@ -10195,12 +10195,12 @@
   "recipes": 1
  },
  "4 red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 3
  },
  "1 cup thai chilli sauce": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 0
  },
@@ -10215,8 +10215,8 @@
   "recipes": 2
  },
  "4 red chillies": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 2
  },
  "2 tbsp palm sugar (gula melaka)": {
@@ -10300,7 +10300,7 @@
   "recipes": 1
  },
  "4 green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -10370,7 +10370,7 @@
   "recipes": 0
  },
  "fried noodle sambal": {
-  "canonical": "fried noodle sambal",
+  "canonical": "sambal",
   "method": "kept",
   "recipes": 0
  },
@@ -10420,8 +10420,8 @@
   "recipes": 0
  },
  "10 red chillies": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 2
  },
  "3 tbsp lemon juice": {
@@ -10595,7 +10595,7 @@
   "recipes": 1
  },
  "3–5 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -10625,7 +10625,7 @@
   "recipes": 1
  },
  "1 green chilli": {
-  "canonical": "green chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -10750,7 +10750,7 @@
   "recipes": 0
  },
  "green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -10870,7 +10870,7 @@
   "recipes": 1
  },
  "1 tbsp blended chilli": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 3
  },
@@ -10885,12 +10885,12 @@
   "recipes": 1
  },
  "4–5 bird's eye chillies, plus red and green to finish": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
  "2 tbsp blended chilli": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 1
  },
@@ -10980,7 +10980,7 @@
   "recipes": 3
  },
  "1 small bowl blended chilli": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 1
  },
@@ -11080,7 +11080,7 @@
   "recipes": 2
  },
  "red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -11095,7 +11095,7 @@
   "recipes": 1
  },
  "2 handfuls dried chillies, soaked in hot water": {
-  "canonical": "handfuls dried chillies",
+  "canonical": "dried chilli",
   "method": "kept",
   "recipes": 1
  },
@@ -11135,7 +11135,7 @@
   "recipes": 4
  },
  "4 red and green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -11160,12 +11160,12 @@
   "recipes": 1
  },
  "3 red and green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
  "1/2 red and 1/2 green chilli": {
-  "canonical": "green chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -11240,8 +11240,8 @@
   "recipes": 0
  },
  "5 red chillies, chopped": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 1
  },
  "1 bowl cold cooked rice": {
@@ -11260,7 +11260,7 @@
   "recipes": 1
  },
  "1/2 green chilli": {
-  "canonical": "green chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -11270,7 +11270,7 @@
   "recipes": 0
  },
  "3–4 bird's eye chillies (optional)": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -11320,8 +11320,8 @@
   "recipes": 1
  },
  "8 red chillies": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 1
  },
  "2 candlenuts": {
@@ -11440,7 +11440,7 @@
   "recipes": 1
  },
  "6 tbsp blended chilli, divided": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 1
  },
@@ -11525,7 +11525,7 @@
   "recipes": 1
  },
  "1–4 tbsp blended chilli": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 1
  },
@@ -11695,7 +11695,7 @@
   "recipes": 1
  },
  "20 bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -11710,7 +11710,7 @@
   "recipes": 1
  },
  "red and green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 0
  },
@@ -11770,7 +11770,7 @@
   "recipes": 1
  },
  "5 green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -11815,8 +11815,8 @@
   "recipes": 1
  },
  "for the air asam: 5 red chillies": {
-  "canonical": "water",
-  "method": "lookup",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 0
  },
  "belacan (shrimp paste), toasted": {
@@ -11835,12 +11835,12 @@
   "recipes": 0
  },
  "a little blended chilli, turmeric powder and salt": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 0
  },
  "8 red and green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -11870,8 +11870,8 @@
   "recipes": 0
  },
  "6 red chillies": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 1
  },
  "4 shallots, plus 2 sliced": {
@@ -11955,7 +11955,7 @@
   "recipes": 1
  },
  "3 green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -12110,7 +12110,7 @@
   "recipes": 1
  },
  "1 red chilli, sliced": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -12138,6 +12138,51 @@
   "canonical": "water",
   "method": "lookup",
   "recipes": 1
+ },
+ "kacang tanah": {
+  "canonical": "peanuts",
+  "method": "lookup",
+  "recipes": 0
+ },
+ "air asam jawa": {
+  "canonical": "tamarind",
+  "method": "lookup",
+  "recipes": 0
+ },
+ "4 1/2 santan + air": {
+  "canonical": "coconut milk",
+  "method": "lookup",
+  "recipes": 0
+ },
+ "1-2 inci halia": {
+  "canonical": "ginger",
+  "method": "lookup",
+  "recipes": 0
+ },
+ "minyak": {
+  "canonical": "cooking oil",
+  "method": "lookup",
+  "recipes": 0
+ },
+ "3 cawan beras": {
+  "canonical": "rice",
+  "method": "lookup",
+  "recipes": 0
+ },
+ "2-5 helai daun pandan": {
+  "canonical": "pandan leaves",
+  "method": "lookup",
+  "recipes": 0
+ },
+ "cili kering rebus": {
+  "canonical": "dried chilli",
+  "method": "lookup",
+  "recipes": 0
+ },
+ "ikan bilis": {
+  "canonical": "anchovies",
+  "method": "lookup",
+  "recipes": 0
  },
  "Chinese sausage": {
   "canonical": "chinese sausage",
@@ -12270,7 +12315,7 @@
   "recipes": 1
  },
  "Instant sambal": {
-  "canonical": "instant sambal",
+  "canonical": "sambal",
   "method": "lookup",
   "recipes": 2
  },
@@ -12340,7 +12385,7 @@
   "recipes": 118
  },
  "For the drink: 1/4 can sweetened condensed creamer": {
-  "canonical": "for the drink",
+  "canonical": "sweetened condensed creamer",
   "method": "kept",
   "recipes": 1
  },
@@ -12505,18 +12550,18 @@
   "recipes": 1
  },
  "For the topping: 1/3 cup sugar": {
-  "canonical": "for the topping",
-  "method": "kept",
+  "canonical": "sugar",
+  "method": "lookup",
   "recipes": 1
  },
  "For the choux: 3/4 cup water": {
-  "canonical": "for the choux",
-  "method": "kept",
+  "canonical": "water",
+  "method": "lookup",
   "recipes": 1
  },
  "For the filling: non-dairy whipping cream, chilled": {
-  "canonical": "for the filling",
-  "method": "kept",
+  "canonical": "whipping cream",
+  "method": "lookup",
   "recipes": 1
  },
  "Beef or lamb": {
@@ -12575,7 +12620,7 @@
   "recipes": 10
  },
  "Thai chilli sauce, to serve": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 7
  },
@@ -12625,8 +12670,8 @@
   "recipes": 5
  },
  "For the béchamel: 2 tbsp butter": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "butter",
+  "method": "lookup",
   "recipes": 1
  },
  "A little cabbage": {
@@ -12635,7 +12680,7 @@
   "recipes": 1
  },
  "Bird's eye chillies (optional)": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -12725,7 +12770,7 @@
   "recipes": 1
  },
  "Bird's eye chillies, cut": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -12970,7 +13015,7 @@
   "recipes": 4
  },
  "2 tbsp Thai chilli sauce": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 4
  },
@@ -13095,7 +13140,7 @@
   "recipes": 1
  },
  "Bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -13215,7 +13260,7 @@
   "recipes": 3
  },
  "Red and green chillies, celery leaves and fried shallots, to garnish": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -13225,7 +13270,7 @@
   "recipes": 1
  },
  "3 tbsp Thai chilli sauce": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 1
  },
@@ -13595,8 +13640,8 @@
   "recipes": 1
  },
  "For the sambal: 4 large shallots or red onions": {
-  "canonical": "for the sambal",
-  "method": "kept",
+  "canonical": "shallots",
+  "method": "lookup",
   "recipes": 1
  },
  "Tamarind paste": {
@@ -13685,8 +13730,8 @@
   "recipes": 3
  },
  "For the garlic toast: French bread or white bread": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "bread",
+  "method": "lookup",
   "recipes": 1
  },
  "Butter or margarine": {
@@ -13765,8 +13810,8 @@
   "recipes": 2
  },
  "For the sambal: 5–6 cloves garlic": {
-  "canonical": "for the sambal",
-  "method": "kept",
+  "canonical": "garlic",
+  "method": "lookup",
   "recipes": 1
  },
  "Boneless chicken thighs (chicken chop cut)": {
@@ -13805,7 +13850,7 @@
   "recipes": 1
  },
  "Bird's eye chillies, pounded": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -13930,7 +13975,7 @@
   "recipes": 2
  },
  "For the ganache: 200 g milk compound chocolate": {
-  "canonical": "for the ganache",
+  "canonical": "milk compound chocolate",
   "method": "kept",
   "recipes": 1
  },
@@ -14060,7 +14105,7 @@
   "recipes": 1
  },
  "Bird's eye chillies, sliced": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 4
  },
@@ -14140,7 +14185,7 @@
   "recipes": 3
  },
  "Bird's eye chillies, pounded (optional)": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -14225,7 +14270,7 @@
   "recipes": 1
  },
  "Bird's eye chillies, chopped": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -14320,7 +14365,7 @@
   "recipes": 1
  },
  "Red chilli, sliced": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -14340,7 +14385,7 @@
   "recipes": 3
  },
  "For the drink: flower tea, canned longans with their syrup, soaked basil seeds, lemon": {
-  "canonical": "for the drink",
+  "canonical": "flower tea",
   "method": "kept",
   "recipes": 1
  },
@@ -14350,7 +14395,7 @@
   "recipes": 1
  },
  "Instant sambal tumis": {
-  "canonical": "instant sambal tumis",
+  "canonical": "sambal",
   "method": "kept",
   "recipes": 1
  },
@@ -14440,8 +14485,8 @@
   "recipes": 1
  },
  "For the fritters: fish balls, fish cakes, tofu or tempeh": {
-  "canonical": "for the fritters",
-  "method": "kept",
+  "canonical": "fish balls",
+  "method": "lookup",
   "recipes": 1
  },
  "A little coriander seeds": {
@@ -14500,13 +14545,13 @@
   "recipes": 2
  },
  "For the rice: 3 tbsp ghee": {
-  "canonical": "rice",
+  "canonical": "ghee",
   "method": "lookup",
   "recipes": 1
  },
  "For the air asam: 6 large red chillies, divided": {
-  "canonical": "water",
-  "method": "lookup",
+  "canonical": "chilli",
+  "method": "fuzzy",
   "recipes": 1
  },
  "Boiled water": {
@@ -14535,8 +14580,8 @@
   "recipes": 1
  },
  "For the sambal: 4 large red chillies": {
-  "canonical": "for the sambal",
-  "method": "kept",
+  "canonical": "chilli",
+  "method": "fuzzy",
   "recipes": 1
  },
  "Assorted fish balls and meatballs on skewers": {
@@ -14560,7 +14605,7 @@
   "recipes": 1
  },
  "For the sambal belacan: 8 bird's eye chillies": {
-  "canonical": "shrimp paste",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -14590,7 +14635,7 @@
   "recipes": 1
  },
  "Thai chilli sauce": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 3
  },
@@ -14630,7 +14675,7 @@
   "recipes": 3
  },
  "Spring onion and bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -14700,8 +14745,8 @@
   "recipes": 1
  },
  "For the sambal hijau: 6 green bird's eye chillies": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "bird's eye chilli",
+  "method": "lookup",
   "recipes": 1
  },
  "Salt and chicken stock powder": {
@@ -14735,8 +14780,8 @@
   "recipes": 1
  },
  "For the mint chutney: 1 handful mint leaves": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "handful mint leaves",
+  "method": "kept",
   "recipes": 1
  },
  "A little cumin powder": {
@@ -14745,8 +14790,8 @@
   "recipes": 1
  },
  "For the tamarind chutney: 1 tbsp tamarind paste": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "tamarind paste",
+  "method": "lookup",
   "recipes": 1
  },
  "A little chilli powder": {
@@ -14910,13 +14955,13 @@
   "recipes": 1
  },
  "For the chilli sauce: 3–4 dried chillies": {
-  "canonical": "chilli sauce",
-  "method": "lookup",
+  "canonical": "dried chilli",
+  "method": "fuzzy",
   "recipes": 1
  },
  "For the ginger sauce: 3 inch ginger": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "ginger",
+  "method": "lookup",
   "recipes": 1
  },
  "Instant fried noodles with seasoning and fried shallots": {
@@ -14960,7 +15005,7 @@
   "recipes": 2
  },
  "Large red chilli, sliced": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -15015,8 +15060,8 @@
   "recipes": 1
  },
  "For the tumis darat: dried chillies": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "dried chilli",
+  "method": "fuzzy",
   "recipes": 1
  },
  "Shallots, garlic and ginger, sliced": {
@@ -15065,13 +15110,13 @@
   "recipes": 1
  },
  "For the chilli oil: 3 tbsp chilli flakes": {
-  "canonical": "chilli oil",
+  "canonical": "chilli flakes",
   "method": "lookup",
   "recipes": 1
  },
  "For the sauce: roasted sesame mayonnaise": {
-  "canonical": "for the sauce",
-  "method": "kept",
+  "canonical": "mayonnaise",
+  "method": "lookup",
   "recipes": 1
  },
  "Broccoli": {
@@ -15125,8 +15170,8 @@
   "recipes": 1
  },
  "For the masak lemak: 1/3 shallot, sliced": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "shallots",
+  "method": "fuzzy",
   "recipes": 1
  },
  "Pumpkin, cut": {
@@ -15140,7 +15185,7 @@
   "recipes": 2
  },
  "Red and green chillies, sliced": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -15170,12 +15215,12 @@
   "recipes": 1
  },
  "Spring onion and red chilli, cut": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
  "For the roti jala: 3 cups water": {
-  "canonical": "bread",
+  "canonical": "water",
   "method": "lookup",
   "recipes": 1
  },
@@ -15215,7 +15260,7 @@
   "recipes": 1
  },
  "Spring onion and red chilli, sliced": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -15520,12 +15565,12 @@
   "recipes": 1
  },
  "Green bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
  "Large red chillies": {
-  "canonical": "large red chilli",
+  "canonical": "chilli",
   "method": "fuzzy",
   "recipes": 1
  },
@@ -15540,8 +15585,8 @@
   "recipes": 1
  },
  "For the clear soup: 3 cloves garlic, chopped": {
-  "canonical": null,
-  "method": "review",
+  "canonical": "garlic",
+  "method": "lookup",
   "recipes": 1
  },
  "Boneless, skinless chicken thighs": {
@@ -15565,7 +15610,7 @@
   "recipes": 1
  },
  "Bird's eye chillies, cut (optional)": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -15605,7 +15650,7 @@
   "recipes": 1
  },
  "Red chilli": {
-  "canonical": "red chilli",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -15630,8 +15675,8 @@
   "recipes": 1
  },
  "Red chillies": {
-  "canonical": "red chilli",
-  "method": "fuzzy",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 1
  },
  "Chicken nuggets": {
@@ -15665,7 +15710,7 @@
   "recipes": 1
  },
  "1 cup Thai chilli sauce": {
-  "canonical": "thai chilli sauce",
+  "canonical": "chilli sauce",
   "method": "lookup",
   "recipes": 1
  },
@@ -15705,7 +15750,7 @@
   "recipes": 1
  },
  "Fried noodle sambal": {
-  "canonical": "fried noodle sambal",
+  "canonical": "sambal",
   "method": "kept",
   "recipes": 1
  },
@@ -15835,7 +15880,7 @@
   "recipes": 1
  },
  "Green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -15940,7 +15985,7 @@
   "recipes": 2
  },
  "Red bird's eye chillies": {
-  "canonical": "bird's eye chillies",
+  "canonical": "bird's eye chilli",
   "method": "lookup",
   "recipes": 2
  },
@@ -16090,7 +16135,7 @@
   "recipes": 2
  },
  "Red and green chillies": {
-  "canonical": "green chillies",
+  "canonical": "chilli",
   "method": "lookup",
   "recipes": 1
  },
@@ -16130,8 +16175,8 @@
   "recipes": 1
  },
  "For the air asam: 5 red chillies": {
-  "canonical": "water",
-  "method": "lookup",
+  "canonical": "chilli",
+  "method": "kept",
   "recipes": 1
  },
  "Belacan (shrimp paste), toasted": {
@@ -16150,7 +16195,7 @@
   "recipes": 1
  },
  "A little blended chilli, turmeric powder and salt": {
-  "canonical": "blended chilli",
+  "canonical": "chilli paste",
   "method": "lookup",
   "recipes": 1
  },

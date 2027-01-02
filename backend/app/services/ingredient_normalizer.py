@@ -29,6 +29,7 @@ UNITS = [
 QUANTITY_WORDS = [
     "setengah", "separuh", "suku", "sedikit", "sikit", "secukupnya", "secukup rasa", "satu", "dua",
     "tiga", "empat", "lima", "enam", "a few", "some", "to taste", "half", "a little",
+    "heaped", "heaping", "level",
 ]
 _unit_re = re.compile(r"\b(" + "|".join(map(re.escape, UNITS)) + r")\b")
 _qty_re = re.compile(r"\b(" + "|".join(map(re.escape, QUANTITY_WORDS)) + r")\b")
@@ -78,8 +79,8 @@ def cut_chatter(text: str) -> str:
 MALAY = {
     "bawang putih": "garlic", "bawang merah": "shallots", "bawang ros": "shallots",
     "bawang besar": "onion", "bawang holland": "onion", "daun bawang": "spring onion",
-    "cili padi": "bird's eye chilli", "cili merah": "red chilli", "cili hijau": "green chilli",
-    "cili besar": "red chilli", "cili kering": "dried chilli", "cili kisar": "chilli paste",
+    "cili padi": "bird's eye chilli", "cili api": "bird's eye chilli", "cili merah": "chilli",
+    "cili hijau": "chilli", "cili besar": "chilli", "cili kering": "dried chilli", "cili kisar": "chilli paste",
     "cili boh": "chilli paste", "cili benggala": "bell pepper", "serbuk cili": "chilli powder",
     "cili": "chilli", "halia": "ginger", "lengkuas": "galangal", "serai": "lemongrass",
     "kunyit": "turmeric", "santan": "coconut milk", "garam": "salt",
@@ -168,17 +169,57 @@ def fuzzy_match(text: str, vocab: set[str]) -> str | None:
 
 
 # ---------------------------------------------------------------- pipeline
+# ---------------------------------------------------------------- stage 5
+# Keep the chilli family short and clear (decided by Qam, 2027-01-02):
+# fresh chilli of any colour or size is "chilli", cili api / padi is "bird's
+# eye chilli", and each chilli PRODUCT has one name. 23 names became 9.
+def simplify(canon: str | None) -> str | None:
+    if not canon:
+        return canon
+    c = canon.lower()
+    if "sambal" in c:
+        return "sambal"
+    if not re.search(r"\bchil+(?:l?i|ie|y)e?s?\b|\bcili\b", c):
+        return canon
+    if "bird" in c or "padi" in c or "cili api" in c:
+        return "bird's eye chilli"
+    if "sauce" in c:
+        return "chilli sauce"
+    if "paste" in c or "blended" in c or "kisar" in c or "boh" in c:
+        return "chilli paste"
+    if "powder" in c:
+        return "chilli powder"
+    if "flake" in c:
+        return "chilli flakes"
+    if "oil" in c:
+        return "chilli oil"
+    if "dried" in c or "kering" in c:
+        return "dried chilli"
+    # only colour / size / freshness words around "chilli": plain fresh chilli
+    rest = re.sub(r"\b(chil+(?:l?i|ie|y)e?s?|cili|red|green|large|small|big|long|fresh|handfuls?)\b", " ", c)
+    return "chilli" if not rest.strip() else canon
+
+
+_HEADING = re.compile(r"^\s*(for the|for|untuk|bahan(?:-bahan)?)\b[^:]*:\s*$", re.IGNORECASE)
+_HEADED = re.compile(r"^\s*(for the|for|untuk|bahan(?:-bahan)?)\b[^:]{1,40}:\s*(.+)$", re.IGNORECASE)
+
+
 def normalize(raw: str, vocab: set[str]) -> tuple[str | None, str]:
     """Returns (canonical or None, method). method is the stage that decided."""
+    if _HEADING.match(raw or ""):
+        return None, "heading"  # "For the sambal:" is a section title, not an ingredient
+    m = _HEADED.match(raw or "")
+    if m:  # "For the chilli sauce: 3 tbsp chilli sauce" -> read the part after the colon
+        raw = m.group(2)
     t = cut_chatter(strip_quantities(raw))
     if not t:
         return None, "empty"
     hit = lookup(t, vocab)
     if hit:
-        return hit, "lookup"
+        return simplify(hit), "lookup"
     hit = fuzzy_match(t, vocab)
     if hit:
-        return hit, "fuzzy"
+        return simplify(hit), "fuzzy"
     if len(t.split()) <= MAX_WORDS_UNMATCHED:
-        return t, "kept"
+        return simplify(t), "kept"
     return None, "review"

@@ -331,7 +331,7 @@ export default function RecipesScreen({ navigation }: any) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#FE6B36" />}
           onEndReached={() => !search && cuisine === 'All' && difficulty === 'All' && fetchRecipes()}
           onEndReachedThreshold={0.4}
-          ListFooterComponent={loadingMore ? <ActivityIndicator color="#FE6B36" style={{ paddingVertical: 16 }} /> : null}
+          ListFooterComponent={loadingMore ? <ActivityIndicator color="#FE6B36" style={{ paddingVertical: 16 }} /> : undefined}
           ListEmptyComponent={
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80 }}>
               <Ionicons name="restaurant-outline" size={48} color="#d1d5db" />

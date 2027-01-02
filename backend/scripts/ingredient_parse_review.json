@@ -1,16 +1,5 @@
 [
  {
-  "recipe_id": 373,
-  "title": "Teriyaki Chicken Tsukune with Instant Noodles",
-  "raw": "2 packs instant fried noodles with seasoning and fried shallots",
-  "name": "instant fried noodles with seasoning and fried shallots",
-  "quantity": 2,
-  "quantity_max": null,
-  "unit": "packet",
-  "note": null,
-  "group": null
- },
- {
   "recipe_id": 146,
   "title": "Oyster Sauce Chicken with Cheesy Korean Pasta",
   "raw": "1 pack Korean-style instant pasta with its sauce sachet",
@@ -50,6 +39,17 @@
   "name": "instant fried noodles with seasoning and fried shallots",
   "quantity": 2,
   "quantity_max": 3,
+  "unit": "packet",
+  "note": null,
+  "group": null
+ },
+ {
+  "recipe_id": 373,
+  "title": "Teriyaki Chicken Tsukune with Instant Noodles",
+  "raw": "2 packs instant fried noodles with seasoning and fried shallots",
+  "name": "instant fried noodles with seasoning and fried shallots",
+  "quantity": 2,
+  "quantity_max": null,
   "unit": "packet",
   "note": null,
   "group": null
