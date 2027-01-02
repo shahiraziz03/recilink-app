@@ -59,7 +59,7 @@ Uncommitted work in this copy was made in Qamarul's working copy (not yet attrib
 | FR04 | The system shall notify the user once registration is successful | Met | `RegisterScreen.tsx:45` "Account created" alert | None |
 | FR05 | The system shall allow registered users to log in using their username and password | Met | `LoginScreen.tsx:96`; smoke test TC01 PASS | Say "username **or email**" (the API takes either) |
 | FR06 | The system shall display an error message if the user enters invalid login credentials | Met | `LoginScreen.tsx` catch → "Couldn't sign in" with the server message; smoke TC02 (401) PASS | None |
-| FR07 | The system shall allow users to reset their password via a registered email address | **Partial** | Flow exists: `POST /auth/forgot-password`, `POST /auth/reset-password`, `LoginScreen.tsx:62`. It sends a **6-digit code, not a link**, and the code is e-mailed **only if SMTP is configured**. `backend/.env` has no `SMTP_HOST` value (checked key present/absent only), so today the code is only printed in the server log | Describe the code-based flow; either configure SMTP or state the limitation |
+| FR07 | The system shall allow users to reset their password via a registered email address | Met **(updated 2027-01-02)** | SMTP (Gmail) configured in `backend/.env` and on Render; flow `POST /auth/forgot-password` → 6-digit code by e-mail → `POST /auth/reset-password` (`routers/auth.py`). Qam reset his own password from the phone: 2 codes marked `used=True`, 0 wrong attempts (`password_resets`, read 2027-01-02). Error cases tested: unknown e-mail → 200 (no account disclosure), bad e-mail → 422, code never sent → 400 | Describe a 6-digit code, not a link (UC-3) |
 | FR08 | The system shall allow users to log out of their account | Met | `ProfileScreen.tsx` logout | None |
 | FR09 | The system shall display a confirmation prompt before logging the user out | Met | `ProfileScreen.tsx:275` "Log out" confirmation | None |
 | FR10 | The system shall allow users to view their current account information including profile photo, username, bio, and email address | Met | `ProfileScreen.tsx` (avatar, username, bio; email in account settings, line 183) | None |
@@ -112,8 +112,8 @@ Uncommitted work in this copy was made in Qamarul's working copy (not yet attrib
 | FR57 | The system shall allow users to filter the dashboard by cuisine or ingredient | Met | `DashboardScreen.tsx:197` `pickCuisine`, ingredient chips `pickIngredient` | None |
 
 ### Totals (VERIFIED against code as above)
-- **Met: 53** **(updated, was 50)**
-- **Partial: 3**: FR07, FR13, FR41 **(updated: FR25, FR34, FR40 now met)**
+- **Met: 54** **(updated, was 50)**
+- **Partial: 2**: FR13, FR41 **(updated: FR07, FR25, FR34, FR40 now met)**
 - **Not met: 1**: FR15
 
 ### The earlier audit's "6 partial FRs"
@@ -137,7 +137,7 @@ Performance measured in this audit: backend on the audit PC (AMD Ryzen 5 5500, 6
 | ID | Exact wording | Target | Measured result | How measured | Result |
 |---|---|---|---|---|---|
 | NFR-01 | The system shall display recipe recommendations within 3 seconds of the user submitting an ingredient input under normal network conditions | ≤ 3 s | Pantry almost-ready avg 0.39 s (max 0.47); can-cook 0.38 (0.42); grocery 0.37 (0.38); web ingredient recs 0.08 (0.23); For You recipes 0.71 (0.91); Similar 1.27 (1.46). **For You feed page avg 6.37 s, max 8.84 s** | Python `urllib` timing, 5 runs per endpoint, section 8d | **Pass** for ingredient-input recommendations (what NFR-01 names). **Fail** for the For You feed (not ingredient input, but a recommendation screen) |
-| NFR-02 | The system shall be available 99% of the time excluding scheduled maintenance periods | 99% | Not deployed: backend runs on a PC and is reached through a temporary tunnel; free-tier Supabase and Aura pause when idle (both had to be restored on 2026-12-31) | Deployment review | **Not tested** (and not achievable as deployed) |
+| NFR-02 | The system shall be available 99% of the time excluding scheduled maintenance periods | 99% | **(updated 2027-01-02)** Backend hosted on Render free plan at `recilink-app.onrender.com` (`render.yaml`); `/health` healthy, smoke test 16/16 against it. Free plan sleeps after 15 min idle (first request 34–40 s); an uptime ping is recommended. Availability over time not measured | Health checks + smoke test | **Not tested** (deployed; uptime not yet measured) |
 | NFR-03 | The system shall support a minimum of 100 concurrent users without degradation in response time | 100 users | — | NOT RUN: a 100-user load test against the shared production free-tier database could disrupt it; needs a hosted staging copy | **Not tested** |
 | NFR-04 | The system shall be accessible on both iOS and Android mobile platforms via the React Native application and on web browsers via the React.js application | iOS, Android, web | Expo config has `ios`, `android`, `web` sections (`frontend-mobile/app.json`); Android bundle builds (`npx expo export --platform android`, run 2027-01-01 before the audit). No device test in this audit | Config review | **Not tested** on devices |
 | NFR-05 | The system shall encrypt all user passwords using a hashing algorithm before storing them in the database | Hashed | bcrypt with salt (`backend/app/core/security.py:21`); `users.hashed_password` column | Code review | **Pass** |
@@ -377,6 +377,7 @@ Actual results are only for tests run in this audit; everything else is NOT RUN.
 | A-02 | FR03 / UC-1 exc | Username exists | POST /auth/register | existing username | 400 | — | NOT RUN (writes on success path) |
 | A-03 | FR02 | — | Register with an empty field | blank e-mail | App alert, no request | — | NOT RUN (phone) |
 | FT15–16 | FR07 | — | forgot / reset password | unknown e-mail; wrong code | 200; 400 | — | NOT RUN (writes) |
+| A-05 | FR07 / UC-3 **(updated)** | SMTP configured | Forgot password on the phone, read the code from the inbox, set a new password | author's own account | e-mail arrives; password changed | 2 codes used, 0 wrong attempts; unknown e-mail 200, bad e-mail 422, unsent code 400 | PASS |
 | A-04 | FR09 / UC-4 | Logged in | Tap Log out, then Cancel | — | Stays logged in | — | NOT RUN (phone) |
 
 **Module 2: Profile**
@@ -506,7 +507,7 @@ Cold-start times (first request after a restart) were not measured in this audit
 | FR03 | A-02 (NOT RUN) |
 | FR05 | TC01 |
 | FR06 | TC02 |
-| FR07 | FT15–16 (NOT RUN) |
+| FR07 | A-05, FT15–16 (NOT RUN) |
 | FR10 | TC05 |
 | FR11, FR13, FR14 | FT04–06, FT17 (NOT RUN), P-01 (NOT RUN this audit) |
 | FR12 | P-04 (NOT RUN) |
@@ -536,7 +537,7 @@ Cold-start times (first request after a restart) were not measured in this audit
 | FR56 | P-03 |
 
 **FRs with no test at all:** FR04, FR08, FR09, FR15 (not implemented), FR16, FR18, FR24, FR26, FR27, FR32, FR33, FR36.
-**FRs with only NOT RUN tests in this audit:** FR02, FR03, FR07, FR11–14, FR21, FR23, FR28–31, FR37, FR38, FR41, FR44, FR47–55, FR57.
+**FRs with only NOT RUN tests in this audit:** FR02, FR03, FR11–14, FR21, FR23, FR28–31, FR37, FR38, FR41, FR44, FR47–55, FR57.
 
 ### 8g. Manual checklist for the phone
 Use the APK or Expo Go. Record pass/fail and a screenshot for each item.
@@ -571,7 +572,7 @@ Use the APK or Expo Go. Record pass/fail and a screenshot for each item.
 2. **Link prediction is not validly evaluated.** Only one user has enough interactions (32 saves, 0 likes in total). On that one user, popularity beats Adamic-Adar (NDCG@10 0.231 vs 0.103). Ingredient recommendation is evaluated (516 recipes, Jaccard NDCG@10 0.329).
 3. **For You feed is slow**: 6.4 s average, 8.8 s slowest (NFR-01 target 3 s). GET /posts loads all 484 posts in one request (4.9 s).
 4. **Google sign-in (FR15)** not implemented.
-5. **Password reset e-mail** needs SMTP; without it the code only appears in the server log (FR07).
+5. **Password reset e-mail** works through a Gmail account (FR07, **updated**); a dedicated mail service would be better for a real deployment.
 6. **Web gap:** e-mail is read-only on web (FR13). (FR25, FR34 and FR40 gaps on mobile are fixed, **updated**.)
 7. **Canonical ingredient graph** is refreshed only by running `scripts/normalize_ingredients.py`; new posts don't join it automatically.
 8. **Two Recipe node shapes** in Neo4j (ID-keyed and title-keyed), maintained separately (delete now cleans both, **updated**).
