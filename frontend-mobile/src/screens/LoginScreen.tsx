@@ -101,7 +101,7 @@ export default function LoginScreen({ navigation }: any) {
       const token = response.data.access_token;
       await AsyncStorage.setItem('token', token);
       await AsyncStorage.setItem('user', JSON.stringify(response.data.user));
-      navigation.replace('Main');
+      navigation.reset({ index: 0, routes: [{ name: 'Main' }] });  // no Login/Register left underneath
     } catch (error: any) {
       const msg = error.response?.data?.detail || 'Check your connection and try again.';
       Alert.alert('Couldn’t sign in', msg);

@@ -104,8 +104,11 @@ export default function ListEditor({
 
   const label = kind === 'ingredient' ? 'ingredient' : 'step';
   const example = kind === 'ingredient'
-    ? '“2 cawan beras next 1 sudu garam next 3 ulas bawang putih, dicincang”'
-    : '“Basuh beras next Tumis bawang sampai wangi next Masukkan santan”';
+    ? '“2 cups rice next 1 teaspoon salt next 3 cloves garlic, chopped”'
+    : '“Wash the rice next Fry the onion until fragrant next Add the coconut milk”';
+  const exampleMalay = kind === 'ingredient'
+    ? '“2 cawan beras seterusnya 1 sudu garam seterusnya 3 ulas bawang putih”'
+    : '“Basuh beras seterusnya Tumis bawang sampai wangi seterusnya Masukkan santan”';
 
   return (
     <View>
@@ -173,6 +176,10 @@ export default function ListEditor({
               Tap the mic on your keyboard and say each {label}. Say “next” (or “seterusnya”) between them, or press Enter. You can also paste a list.
             </Text>
             <Text style={{ fontSize: 13, lineHeight: 19, color: color.textMuted }}>e.g. {example}</Text>
+            <Text style={{ fontSize: 13, lineHeight: 19, color: color.textMuted }}>In Malay: {exampleMalay}</Text>
+            <Text style={{ fontSize: 13, lineHeight: 19, color: color.textMuted }}>
+              The keyboard listens in its own language. To speak Malay, switch the keyboard to Bahasa Melayu first (the globe key), then tap the mic.
+            </Text>
             <TextInput
               value={draft}
               onChangeText={setDraft}

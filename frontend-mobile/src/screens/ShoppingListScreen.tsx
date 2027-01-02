@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { userStorage } from '../userStorage';
 import apiClient from '../api/apiClient';
 import { Text, TextInput, Button, Check, Empty, Pressable } from '../ui';
 import { color, space, radius, icon } from '../theme';
@@ -38,7 +39,7 @@ const QUICK_ADD_CATEGORIES = [
 function Panel({
   title, count, sub, expanded, onToggle, right, children,
 }: {
-  title: string; count?: number; sub: string; expanded: boolean; onToggle: () => void;
+  title: string; count?: number; sub?: string; expanded: boolean; onToggle: () => void;
   right?: React.ReactNode; children: React.ReactNode;
 }) {
   return (
@@ -52,7 +53,7 @@ function Panel({
           <Text style={{ fontSize: 17, fontWeight: '600' }}>{title}</Text>
           {count !== undefined && count > 0 ? <Text mono style={{ fontSize: 13, color: color.textMuted }}>{count}</Text> : null}
         </View>
-        <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2 }}>{sub}</Text>
+        {sub ? <Text style={{ fontSize: 13, color: color.textMuted, marginTop: 2 }}>{sub}</Text> : null}
       </View>
       {right}
       <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={icon.s} color={color.textMuted} />
@@ -127,9 +128,9 @@ export default function ShoppingListScreen({ navigation }: any) {
   useFocusEffect(
     useCallback(() => {
       Promise.all([
-        AsyncStorage.getItem(SHOPPING_KEY),
-        AsyncStorage.getItem(PANTRY_KEY),
-        AsyncStorage.getItem('user_profile'),
+        userStorage.getItem(SHOPPING_KEY),
+        userStorage.getItem(PANTRY_KEY),
+        userStorage.getItem('user_profile'),
       ]).then(([shopRaw, pantryRaw, profileRaw]) => {
         setUsual(profileRaw ? (JSON.parse(profileRaw).usual ?? []) : []);
         if (dietsRef.current === null) {
@@ -213,7 +214,7 @@ export default function ShoppingListScreen({ navigation }: any) {
 
   const savePantry = (updated: PantryItem[], debounce = false) => {
     setPantry(updated);
-    AsyncStorage.setItem(PANTRY_KEY, JSON.stringify(updated));
+    userStorage.setItem(PANTRY_KEY, JSON.stringify(updated));
     debounce ? refreshRecipeSectionsDebounced(updated) : refreshRecipeSections(updated);
   };
 
@@ -306,7 +307,7 @@ export default function ShoppingListScreen({ navigation }: any) {
   // ── Shopping list helpers ──────────────────────────────────
   const saveList = (updated: ShoppingItem[]) => {
     setItems(updated);
-    AsyncStorage.setItem(SHOPPING_KEY, JSON.stringify(updated));
+    userStorage.setItem(SHOPPING_KEY, JSON.stringify(updated));
   };
 
   const addToShoppingList = (ingredientName: string, category = 'Produce') => {
@@ -354,7 +355,7 @@ export default function ShoppingListScreen({ navigation }: any) {
 
     saveList(items.filter(i => !i.checked));
     setPantry(nextPantry);
-    AsyncStorage.setItem(PANTRY_KEY, JSON.stringify(nextPantry));
+    userStorage.setItem(PANTRY_KEY, JSON.stringify(nextPantry));
     setPantryExpanded(true);
     setCanCookExpanded(true);
     listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true });
@@ -445,7 +446,7 @@ export default function ShoppingListScreen({ navigation }: any) {
       <Panel
         title="At home"
         count={pantry.length}
-        sub={pantry.length === 0 ? 'Add what’s in your kitchen to see what you can cook' : 'Your pantry, used to match recipes'}
+        sub={pantry.length === 0 ? 'Add what’s in your kitchen to see what you can cook' : undefined}
         expanded={pantryExpanded}
         onToggle={() => setPantryExpanded(e => !e)}
         right={pantry.length > 0 ? (
@@ -486,6 +487,17 @@ export default function ShoppingListScreen({ navigation }: any) {
           </ScrollView>
         </View>
       </Panel>
+
+      {/* FR41 / UC-14: recipes appear automatically from 2 ingredients (no
+          button to press); with only 1, say so instead of showing nothing */}
+      {pantry.length === 1 && (
+        <View style={{ marginHorizontal: space.l, marginBottom: space.m, padding: space.l, borderRadius: radius.card, backgroundColor: color.card, borderWidth: 1, borderColor: color.hairline, flexDirection: 'row', gap: space.m, alignItems: 'center' }}>
+          <Ionicons name="add-circle-outline" size={icon.l} color={color.accent} />
+          <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, color: color.textSecondary }}>
+            Add one more ingredient to see recipes you can cook and what to buy.
+          </Text>
+        </View>
+      )}
 
       {/* Diet for these results (FR40) */}
       {pantry.length >= 2 && (
@@ -560,7 +572,7 @@ export default function ShoppingListScreen({ navigation }: any) {
         <Panel
           title="Almost ready"
           count={suggestionsLoading ? undefined : suggestions.length}
-          sub={suggestionsLoading ? 'Checking recipes' : 'One to three ingredients short'}
+          sub={suggestionsLoading ? 'Checking recipes' : undefined}
           expanded={suggestionsExpanded}
           onToggle={() => setSuggestionsExpanded(e => !e)}
         >
@@ -628,7 +640,7 @@ export default function ShoppingListScreen({ navigation }: any) {
         <Panel
           title="Ingredients to buy"
           count={toBuyLoading ? undefined : toBuy.length}
-          sub={toBuyLoading ? 'Checking recipes' : 'Ranked by how many recipes each one unlocks'}
+          sub={toBuyLoading ? 'Checking recipes' : undefined}
           expanded={toBuyExpanded}
           onToggle={() => setToBuyExpanded(e => !e)}
         >
